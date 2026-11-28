@@ -1,14 +1,14 @@
 # Mac App Store sandbox check: builds Cutout's Mac App Store version (sandboxed), signs it ad-hoc and checks
 # on a Mac that what the sandbox could break still works: files from Finder, the real Save panel, saving
 # again, JPEG, the clipboard, the network and settings (tests/mas/sandbox-check.mjs). Runs when the code
-# it depends on changes, on version tags and by hand. Needs no Apple certificate. Runs by hand also keep the
-# sandboxed app for a day, to try by hand on a Mac (see the last steps).
+# it depends on changes, by hand, and for each version tag from channels.yml (before the store upload).
+# Needs no Apple certificate. Runs by hand also keep the sandboxed app for a day, to try by hand on a Mac
+# (see the last steps).
 name: Mac App Store sandbox
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths:
       - main.js
       - preload.js
@@ -27,6 +27,11 @@ on:
       - tests/mas/**
       - .github/workflows/mas-sandbox.yml
   workflow_dispatch:
+  workflow_call: # from channels.yml for a release tag
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read # the check only reads the code
@@ -37,6 +42,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*

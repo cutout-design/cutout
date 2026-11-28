@@ -1,6 +1,7 @@
-# Builds the Mac App Store version for an existing release tag and uploads it to App Store Connect, by hand
-# (Actions tab → Mac App Store → Run workflow → tag, e.g. v1.4.0). The upload lands in TestFlight; submitting
-# it for review stays a step in App Store Connect. Run it with "main" (or another branch) to check the signing
+# Builds the Mac App Store version for a release tag, uploads it to App Store Connect and, with submit on,
+# submits it for review (scripts/channels/appstore.mjs). Called by channels.yml for every release; by hand from
+# the Actions tab (Mac App Store → Run workflow → tag, e.g. v1.4.0) it uploads to TestFlight without submitting
+# unless Submit is ticked. Run it with "main" (or another branch) to check the signing
 # without a release: it builds, signs and has App Store Connect validate the package, but never uploads. Kept apart from release.yml, like the Microsoft Store
 # packages (store.yml): the GitHub Release keeps exactly its files.
 #
@@ -26,6 +27,16 @@ on:
         description: Upload to App Store Connect (release tags only; off = build and check only)
         type: boolean
         default: true
+      submit:
+        description: After the upload, make the App Store version and submit it for review (scripts/channels/appstore.mjs)
+        type: boolean
+        default: false
+  workflow_call: # from channels.yml for each release tag: upload and submit
+    inputs:
+      ref: { type: string, required: true }
+      upload: { type: boolean, default: true }
+      submit: { type: boolean, default: true }
+      dry_run: { type: boolean, default: false } # submit step only reads and prints
 
 permissions:
   contents: read
@@ -103,3 +114,18 @@ jobs:
             echo "Validated only, not uploaded (a branch, or upload off)."
           fi
           rm -f "$key"
+      # The version in App Store Connect: renamed or created, build attached, What's New from CHANGELOG.md,
+      # released by itself once approved, submitted for review. Needs the API key's App Manager role.
+      - uses: actions/setup-node@v7
+        if: inputs.submit && startsWith(inputs.ref, 'v')
+        with:
+          node-version: lts/*
+      - name: Submit for review
+        if: inputs.submit && startsWith(inputs.ref, 'v')
+        env:
+          TAG: ${{ inputs.ref }}
+          DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: node scripts/channels/appstore.mjs "${TAG#v}" $DRY

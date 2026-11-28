@@ -228,3 +228,13 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "Cutout $version" \
             --notes-file notes.md
+
+  # Then the stores, Homebrew and winget (channels.yml): the yes to a release covers them all.
+  channels:
+    needs: release
+    uses: ./.github/workflows/channels.yml
+    secrets: inherit
+    permissions:
+      contents: read
+    with:
+      tag: ${{ github.ref_name }}
