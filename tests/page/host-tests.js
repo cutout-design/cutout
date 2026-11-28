@@ -1,0 +1,110 @@
+// Cutout inside a host (the Figma plugin): the hooks a host relies on, with a stand-in host
+// (tests/host-stub.js) set before app.js. Run by tests/run.mjs (npm test), which loads the page
+// with the stand-in, then reloads it without. Made-up images only. Each check is built so it would
+// fail without the host behavior it names (see the notes next to them).
+window.hostTests = async () => {
+  const C = window.Cutout, S = C.state, H = window.__host, $ = s => document.querySelector(s);
+  const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+  const vc = $('#view');
+  window.dispatchEvent(new Event('resize')); await wait(50);
+  const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: o.code || (k.length === 1 ? 'Key' + k.toUpperCase() : k), bubbles: true, cancelable: true, ...o }));
+  const client = (x, y) => { const r = vc.getBoundingClientRect(), d = devicePixelRatio || 1; return { clientX: r.left + (Math.round(C.view.ox) + x * C.view.s) / d, clientY: r.top + (Math.round(C.view.oy) + y * C.view.s) / d }; };
+  const ptr = (type, x, y, o = {}) => vc.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'mouse', button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, ...client(x, y), ...o }));
+  const drag = async (x0, y0, x1, y1) => { ptr('pointerdown', x0, y0); for (let i = 1; i <= 5; i++) ptr('pointermove', x0 + (x1 - x0) * i / 5, y0 + (y1 - y0) * i / 5); ptr('pointerup', x1, y1); await wait(20); };
+  const menu = async (x, y, label) => {
+    vc.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...client(x, y) })); await wait(20);
+    const all = [...document.querySelectorAll('#menu .menu-item')], items = all.map(b => b.getAttribute('aria-label'));
+    const item = all.find(b => b.getAttribute('aria-label') === label);
+    if (item) { item.click(); await wait(30); } else key('Escape');
+    return items;
+  };
+  const toastText = () => $('#toast').textContent;
+  const image = (w, h) => { const c = C.makeCanvas(w, h), g = C.ctx2d(c); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1e66f5'; g.fillRect(40, 20, 30, 30); return c; };
+  const paste = data => { const dt = new DataTransfer(); for (const [k, v] of Object.entries(data)) dt.setData(k, v); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); };
+  const origin = () => { const o = S.artboard.origin; return o ? `${o.x},${o.y} ×${o.sx},${o.sy}` : 'none'; };
+
+  // What the host switched off is gone; what's left works through the host
+  check('the Cutout menu is hidden', $('#appMenu').hidden);
+  check('the Copy button is hidden', $('.topbar [data-cmd="copy"]').hidden);
+  check('settings come from the host', S.opts.wandTol === 77, String(S.opts.wandTol));
+  // (flip the host's theme both ways, so the machine's own theme can't make this pass)
+  const themeWas = document.documentElement.dataset.theme;
+  H.theme = themeWas === 'dark' ? 'light' : 'dark'; C.applyTheme();
+  const flipped = document.documentElement.dataset.theme;
+  H.theme = themeWas; C.applyTheme();
+  check('the theme comes from the host', flipped !== themeWas && document.documentElement.dataset.theme === themeWas, `${themeWas} → ${flipped}`);
+  const lsBefore = localStorage.getItem('cutout.prefs.v1');
+  const tol = $('#wandTol'); tol.value = '40'; tol.dispatchEvent(new Event('input', { bubbles: true })); tol.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+  check('settings are saved through the host, not localStorage', H.prefs && H.prefs.wandTol === 40 && localStorage.getItem('cutout.prefs.v1') === lsBefore, H.prefs ? String(H.prefs.wandTol) : 'none');
+
+  // Opening the host's image: the document, no undo step, nothing unsaved; an earlier history is cleared
+  C.addImageLayer(image(30, 30), 'Before'); await wait(10); // leaves an undo step behind
+  const base = C.openImageDocument(image(200, 100), 'Card');
+  S.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
+  await wait(20);
+  check('the image is the document', S.layers.length === 1 && S.artboard.w === 200 && S.artboard.h === 100 && S.layers[0] === base);
+  check('opening clears undo and leaves nothing unsaved', $('#btnUndo').disabled && !C.isDirty());
+  key('z', { ctrlKey: true }); await wait(20);
+  check('Undo can’t empty it', S.layers.length === 1 && S.layers[0] === base);
+  key('n', { ctrlKey: true }); await wait(20);
+  check('New is off', S.layers.length === 1 && S.artboard.w === 200);
+
+  // With a host, an image added to an EMPTY document is a layer, not a new document (without a host
+  // the first image would take over the artboard's size)
+  S.layers.length = 0; C.changed();
+  C.addImageLayer(image(50, 50), 'Extra'); await wait(20);
+  check('an image in an emptied document is a layer, artboard kept', S.layers.length === 1 && S.artboard.w === 200 && S.artboard.h === 100 && S.artboard.origin && S.artboard.origin.x === 0, `${S.artboard.w} × ${S.artboard.h}`);
+  C.undo(); await wait(20);
+  S.layers.splice(0, S.layers.length, base); S.selected = new Set([base.id]); S.active = base.id; C.changed();
+
+  // Where the image's top left is, through artboard changes and undo/redo
+  C.setTool('marquee'); await drag(20, 10, 70, 50);
+  const selItems = await menu(40, 30, 'Trim to selection');
+  check('no Save selection as… in the selection menu', !selItems.includes('Save selection as…') && selItems.includes('Trim to selection'), `${selItems.length} items`);
+  check('Trim to selection moves the origin', S.artboard.w === 50 && S.artboard.origin.x === -20 && S.artboard.origin.y === -10, origin());
+  C.undo(); await wait(20);
+  check('undo puts the origin back', S.artboard.w === 200 && S.artboard.origin.x === 0 && S.artboard.origin.y === 0, origin());
+  C.redo(); await wait(20);
+  check('redo moves it again', S.artboard.origin.x === -20 && S.artboard.origin.y === -10, origin());
+  C.undo(); await wait(20);
+  key('i', { ctrlKey: true, altKey: true, code: 'KeyI' }); await wait(30); // Image size…
+  const dlg = $('#dlgImage');
+  if (dlg.open) {
+    $('#iw').value = '400'; $('#iw').dispatchEvent(new Event('change', { bubbles: true })); await wait(10);
+    dlg.querySelector('form').requestSubmit(dlg.querySelector('button[value="ok"]')); await wait(30);
+  }
+  check('Image size scales the origin', S.artboard.w === 400 && S.artboard.origin.sx === 2 && S.artboard.origin.sy === 2 && S.artboard.origin.x === 0, origin());
+  C.undo(); await wait(20);
+  check('undo puts its scale back', S.artboard.w === 200 && S.artboard.origin.sx === 1, origin());
+
+  // Layer menu and dragging a layer row: no Save layer as…, and only a private drag type
+  C.setTool('pointer'); S.sel = null; S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
+  const layerItems = await menu(100, 50, '');
+  check('no Save layer as… in the layer menu', layerItems.length > 0 && !layerItems.includes('Save layer as…'), `${layerItems.length} items`);
+  const row = document.querySelector(`.layer[data-id="${base.id}"]`), dt = new DataTransfer();
+  if (row) row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  check('a layer drag carries only a private type', !!row && dt.types.includes('application/x-cutout-layer') && !dt.types.includes('text/uri-list'), row ? dt.types.join(', ') : 'no row');
+  if (row) row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+
+  // Copy and paste stay inside Cutout (the next check proves the copy is Cutout's own: the paste
+  // event below carries only text, so a layer can only come from Cutout's copy)
+  key('c', { ctrlKey: true }); await wait(30);
+  check('Copy says Copied', /^Copied/.test(toastText()), toastText());
+  paste({ 'text/plain': 'something else' }); await wait(30);
+  check('Ctrl+V pastes Cutout’s own copy, in place', S.layers.length === 2 && S.layers[1].x === 0 && S.layers[1].y === 0, `${S.layers.length} layers`);
+  window.dispatchEvent(new Event('blur')); await wait(10);
+  paste({ 'text/html': '<meta charset="utf-8"><span data-buffer="(figmeta)abc"></span>' }); await wait(30);
+  check('after leaving the window, a Figma copy gets the plain message (not Cutout’s copy)', /can’t be pasted here/.test(toastText()) && S.layers.length === 2, `${toastText()}; ${S.layers.length} layers`);
+
+  // Save hands the document to the host; Save as does nothing
+  H.done = null;
+  key('s', { ctrlKey: true, shiftKey: true }); await wait(30);
+  check('Save as is off', H.done === null && !document.querySelector('dialog[open]'));
+  key('s', { ctrlKey: true }); await wait(30);
+  const d = H.done;
+  check('Save hands the document to the host', !!d && d.artboard.w === 200 && d.layers.length === 2 && d.layers[0].id === base.id && d.layers[0].canvas.width === 200 && !!d.artboard.origin, d ? `${d.layers.length} layers` : 'no call');
+
+  S.layers.length = 0; C.changed(); // nothing unsaved, so the page can reload
+  return results;
+};

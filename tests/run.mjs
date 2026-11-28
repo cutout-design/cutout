@@ -78,6 +78,30 @@ try {
       report('a11y (real key and mouse input)', await a11y({ send, ev, wait }));
     } catch (e) { report('a11y', [`FAIL  the suite stopped: ${e.message}`]); }
   }
+  if (wanted('host')) { // Cutout inside a host (the Figma plugin): the page reloads with a stand-in host
+    let id = null;
+    // Waits for the NEW page: with the stand-in host it has window.__host, without it it hasn't (the
+    // old page is the opposite, so a reload that hasn't started yet can't pass for a finished one)
+    const reload = async withHost => {
+      await ev('window.Cutout && (Cutout.state.layers.length = 0), true'); // nothing unsaved: no prompt
+      await send('Page.reload', { ignoreCache: true });
+      const ready = `!!(window.Cutout && document.readyState === "complete" && ${withHost ? '' : '!'}window.__host)`;
+      let ok = false;
+      for (let i = 0; i < 100 && !(ok = await ev(ready).catch(() => false)); i++) await wait(200);
+      if (!ok) throw new Error('the page did not reload');
+      await wait(300);
+    };
+    try {
+      await send('Page.enable');
+      id = (await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(here, 'host-stub.js'), 'utf8') })).result.identifier;
+      await reload(true);
+      await ev(fs.readFileSync(path.join(here, 'page', 'host-tests.js'), 'utf8'));
+      report('hostTests (inside a host, e.g. the Figma plugin)', await ev('hostTests()'));
+    } catch (e) { report('hostTests', [`FAIL  the suite stopped: ${e.message}`]); }
+    finally {
+      if (id) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id }); await reload(false); }
+    }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;
