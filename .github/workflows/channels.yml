@@ -141,6 +141,13 @@ jobs:
           DRY: ${{ needs.check.outputs.dry }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "::warning::No WINGET_TOKEN secret: no pull request opened"; exit 0; fi
+          # The token must work, be ggolcher's (the fork's owner) and have the public_repo scope
+          login=$(gh api user -q .login) || { echo "::error::WINGET_TOKEN doesn't work (expired or revoked?)"; exit 1; }
+          scopes=$(gh api -i user | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: //p' | tr -d ' ')
+          echo "WINGET_TOKEN: $login, scopes: ${scopes:-none}"
+          [ "$login" = ggolcher ] || { echo "::error::WINGET_TOKEN belongs to $login, not ggolcher"; exit 1; }
+          echo ",$scopes," | grep -qE ',(public_repo|repo),' || { echo "::error::WINGET_TOKEN needs the public_repo scope (a classic token)"; exit 1; }
+          gh api repos/ggolcher/winget-pkgs -q '"Fork: " + .full_name' || { echo "::error::No fork ggolcher/winget-pkgs"; exit 1; }
           dir=manifests/c/CutoutDesign/Cutout
           if ! gh api "repos/microsoft/winget-pkgs/contents/$dir" --silent 2>/dev/null; then
             echo "::warning::CutoutDesign.Cutout isn't in winget-pkgs yet (first pull request not merged): skipped"; exit 0; fi
