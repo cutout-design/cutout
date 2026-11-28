@@ -29,91 +29,17 @@
   }
 
   /* ======================================================================
-   * Canvas helpers
+   * Pixel core (cutout/pixels.js, shared with anything else that edits pixels the Cutout way)
    * ==================================================================== */
-  function makeCanvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w));
-    c.height = Math.max(1, Math.round(h));
-    return c;
-  }
-  function ctx2d(c) { return c.getContext('2d', { willReadFrequently: true }); }
-  function cloneCanvas(src) { const c = makeCanvas(src.width, src.height); ctx2d(c).drawImage(src, 0, 0); return c; }
-  function getData(c) { return ctx2d(c).getImageData(0, 0, c.width, c.height); }
-  /** Pixels of a layer canvas for reading only, kept for the last canvas asked about: repeat wand
-   *  clicks on a big image don't read it again. (Layer canvases are never changed once made; an
-   *  eraser stroke paints into a fresh copy, which isn't read until the stroke ends.) */
-  let pixelsCache = null;
-  function pixelsOf(c) {
-    if (!pixelsCache || pixelsCache.canvas !== c) pixelsCache = { canvas: c, data: getData(c).data };
-    return pixelsCache.data;
-  }
-  function canvasToBlob(c, type = 'image/png', q) {
-    return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not encode image'))), type, q));
-  }
-  function opaqueBounds(c) {
-    const w = c.width, h = c.height, d = getData(c).data;
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) {
-      let row = y * w * 4 + 3;
-      for (let x = 0; x < w; x++, row += 4) {
-        if (d[row] !== 0) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
-  }
-  /** Crops a canvas to its non-transparent pixels. Returns null if fully transparent. */
-  function trimmed(c) {
-    const b = opaqueBounds(c);
-    if (!b) return null;
-    if (b.x === 0 && b.y === 0 && b.w === c.width && b.h === c.height) return { canvas: c, dx: 0, dy: 0 };
-    const n = makeCanvas(b.w, b.h);
-    ctx2d(n).drawImage(c, -b.x, -b.y);
-    return { canvas: n, dx: b.x, dy: b.y };
-  }
-  async function blobToCanvas(blob) {
-    try {
-      const bmp = await createImageBitmap(blob);
-      const c = makeCanvas(bmp.width, bmp.height);
-      ctx2d(c).drawImage(bmp, 0, 0);
-      if (bmp.close) bmp.close();
-      return c;
-    } catch (_) {
-      const url = URL.createObjectURL(blob);
-      try {
-        const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-        const c = makeCanvas(img.naturalWidth || 300, img.naturalHeight || 150);
-        ctx2d(c).drawImage(img, 0, 0, c.width, c.height);
-        return c;
-      } finally { URL.revokeObjectURL(url); }
-    }
-  }
-  function hexToRgb(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  const toHex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
-
-  /* ======================================================================
-   * Rect helpers
-   * ==================================================================== */
-  function rectIntersect(a, b) {
-    const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
-    const r = Math.min(a.x + a.w, b.x + b.w), bt = Math.min(a.y + a.h, b.y + b.h);
-    return r > x && bt > y ? { x, y, w: r - x, h: bt - y } : null;
-  }
-  function rectUnion(a, b) {
-    if (!a) return b; if (!b) return a;
-    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-  }
-  const layerRect = l => ({ x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height });
-  const containsPt = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  const {
+    makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
+    blobToCanvas, resample, hexToRgb, toHex,
+    rectIntersect, rectUnion, imageRect: layerRect, containsPt, expandRect,
+    selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath,
+    matchMaskData,
+    applyMask, extractPixels, clearPixels, paintMask, paintWhere,
+    smartFillRegion, runPatchFill,
+  } = window.CutoutPixels;
 
   /* ======================================================================
    * Platform (file + clipboard I/O)
@@ -364,7 +290,7 @@
     if (!top) return;
     const live = liveCanvases(), keep = new Set();
     // Pixels kept for repeat wand clicks: let them go once their layer is gone or edited.
-    if (pixelsCache && !live.has(pixelsCache.canvas)) pixelsCache = null;
+    releasePixels(live);
     if (lastWand && !live.has(lastWand.canvas)) lastWand = null;
     for (const s of redoStack) for (const l of s.layers) if (l.canvas.canvas) keep.add(l.canvas.canvas);
     for (const l of top.layers) {
@@ -453,55 +379,10 @@
   /* ======================================================================
    * Selection masks
    * ==================================================================== */
-  function selFromRect(r) { return { x: r.x, y: r.y, w: r.w, h: r.h, mask: new Uint8Array(r.w * r.h).fill(1) }; }
-  /** Shrinks the mask's box to its content; null if empty. */
-  function selNormalize(s) {
-    if (!s) return null;
-    const { w, h, mask } = s;
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) {
-      const row = y * w;
-      for (let x = 0; x < w; x++) {
-        if (mask[row + x]) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    if (maxX < 0) return null;
-    if (minX === 0 && minY === 0 && maxX === w - 1 && maxY === h - 1) return s;
-    const nw = maxX - minX + 1, nh = maxY - minY + 1, m = new Uint8Array(nw * nh);
-    for (let y = 0; y < nh; y++) {
-      const src = (y + minY) * w + minX;
-      m.set(mask.subarray(src, src + nw), y * nw);
-    }
-    return { x: s.x + minX, y: s.y + minY, w: nw, h: nh, mask: m, matte: s.matte };
-  }
-  function selAt(s, x, y) {
-    if (!s) return false;
-    const lx = x - s.x, ly = y - s.y;
-    return lx >= 0 && ly >= 0 && lx < s.w && ly < s.h && s.mask[ly * s.w + lx] === 1;
-  }
-  function blitMask(s, u, m) {
-    for (let y = 0; y < s.h; y++) {
-      const dst = (y + s.y - u.y) * u.w + (s.x - u.x), src = y * s.w;
-      for (let x = 0; x < s.w; x++) if (s.mask[src + x]) m[dst + x] = 1;
-    }
-  }
   /** The selection limited to the artboard; null if nothing is left. New selections are clipped
    *  like this (marquee, wand, grow, invert), as in Fireworks. Moving a selection with the arrow
    *  keys keeps its shape; commands then use only the part inside the artboard (selToUse). */
-  function selClip(s) {
-    if (!s) return null;
-    const r = rectIntersect(s, { x: 0, y: 0, w: state.artboard.w, h: state.artboard.h });
-    if (!r) return null;
-    if (r.x === s.x && r.y === s.y && r.w === s.w && r.h === s.h) return s;
-    const mask = new Uint8Array(r.w * r.h);
-    for (let y = 0; y < r.h; y++) { const o = (r.y - s.y + y) * s.w + (r.x - s.x); mask.set(s.mask.subarray(o, o + r.w), y * r.w); }
-    return selNormalize({ ...s, ...r, mask });
-  }
+  function selClip(s) { return selClipTo(s, { x: 0, y: 0, w: state.artboard.w, h: state.artboard.h }); }
   /** The selection a command acts on: the part inside the artboard (says so if there's none). */
   function selToUse() {
     if (!state.sel) return null;
@@ -509,173 +390,13 @@
     if (!s) toast('Selection is outside the artboard');
     return s;
   }
-  function selCombine(a, b, mode) {
-    if (mode === 'replace') return selNormalize(b);
-    if (!b) return a;
-    if (!a) return mode === 'add' ? selNormalize(b) : null;
-    if (mode === 'add') {
-      const u = rectUnion(a, b), m = new Uint8Array(u.w * u.h);
-      blitMask(a, u, m);
-      blitMask(b, u, m);
-      return selNormalize({ ...u, mask: m, matte: a.matte || b.matte });
-    }
-    const r = rectIntersect(a, b);
-    if (!r) return a;
-    const m = a.mask.slice();
-    for (let y = r.y; y < r.y + r.h; y++) {
-      for (let x = r.x; x < r.x + r.w; x++) {
-        if (b.mask[(y - b.y) * b.w + (x - b.x)]) m[(y - a.y) * a.w + (x - a.x)] = 0;
-      }
-    }
-    return selNormalize({ x: a.x, y: a.y, w: a.w, h: a.h, mask: m, matte: a.matte });
-  }
-  /** Grow (or shrink) a selection by 1 px on one side only, for any shape.
-   *  (dx, dy) is the direction: grow pushes edges facing that way out; shrink pulls them in. */
-  function selNudgeEdge(s, dx, dy, grow) {
-    const box = grow
-      ? { x: s.x + Math.min(0, dx), y: s.y + Math.min(0, dy), w: s.w + Math.abs(dx), h: s.h + Math.abs(dy) }
-      : { x: s.x, y: s.y, w: s.w, h: s.h };
-    const m = new Uint8Array(box.w * box.h);
-    for (let y = 0; y < box.h; y++) {
-      for (let x = 0; x < box.w; x++) {
-        const X = box.x + x, Y = box.y + y;
-        const on = grow
-          ? selAt(s, X, Y) || selAt(s, X - dx, Y - dy) // a selected neighbour behind me pulls me in
-          : selAt(s, X, Y) && selAt(s, X + dx, Y + dy); // drop pixels whose neighbour on that side isn't selected
-        if (on) m[y * box.w + x] = 1;
-      }
-    }
-    return selNormalize({ ...box, mask: m, matte: s.matte });
-  }
-  function selInvert(s, bounds) {
-    const m = new Uint8Array(bounds.w * bounds.h).fill(1);
-    if (s) {
-      const r = rectIntersect(s, bounds);
-      if (r) {
-        for (let y = r.y; y < r.y + r.h; y++) {
-          for (let x = r.x; x < r.x + r.w; x++) {
-            if (s.mask[(y - s.y) * s.w + (x - s.x)]) m[(y - bounds.y) * bounds.w + (x - bounds.x)] = 0;
-          }
-        }
-      }
-    }
-    // Inverting a "background" selection gives a "subject" selection with the same matte color.
-    const matte = s && s.matte ? { color: s.matte.color, inside: !s.matte.inside } : undefined;
-    return selNormalize({ ...bounds, mask: m, matte });
-  }
 
-  /* ======================================================================
-   * Edge cleanup (defringe)
-   *
-   * Anti-aliased edges contain pixels that are a blend of the subject and the
-   * background. After the background is removed they show up as a light/dark
-   * halo. For pixels within R px of the removed background, we take the color
-   * of the nearest "solid" subject pixel (F) and work out how much of the pixel
-   * is subject vs background (B):  C ≈ a·F + (1−a)·B.  The pixel becomes F at
-   * alpha a. Pixels that aren't on the B–F line (real edge detail) are left alone.
-   * ==================================================================== */
-  const DEFRINGE_RESIDUAL = 32; // max color distance from the B–F blend line
-  /** d: RGBA for a rw×rh rect. matte: 1 where the removed background is. B: [r,g,b]. */
-  function defringe(d, rw, rh, matte, B, R) {
-    if (R <= 0) return;
-    const n = rw * rh, dist = new Uint8Array(n).fill(255), q = new Int32Array(n);
-    let qh = 0, qt = 0;
-    for (let i = 0; i < n; i++) if (matte[i]) { dist[i] = 0; q[qt++] = i; }
-    if (!qt) return;
-    // 1) distance (in px, 8-connected) from the matte, up to R
-    while (qh < qt) {
-      const i = q[qh++], di = dist[i];
-      if (di >= R) continue;
-      const x = i % rw, y = (i / rw) | 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= rh) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx;
-          if (xx < 0 || xx >= rw || (!dx && !dy)) continue;
-          const j = yy * rw + xx;
-          if (dist[j] > di + 1) { dist[j] = di + 1; q[qt++] = j; }
-        }
-      }
-    }
-    // 2) for each edge pixel, find the nearest solid subject pixel (beyond R)
-    const src = new Int32Array(n).fill(-1);
-    qh = qt = 0;
-    for (let i = 0; i < n; i++) if (dist[i] === 255 && d[i * 4 + 3] > 0) { src[i] = i; q[qt++] = i; }
-    while (qh < qt) {
-      const i = q[qh++], x = i % rw, y = (i / rw) | 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= rh) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx;
-          if (xx < 0 || xx >= rw || (!dx && !dy)) continue;
-          const j = yy * rw + xx;
-          if (src[j] < 0 && !matte[j] && dist[j] >= 1 && dist[j] <= R) { src[j] = src[i]; q[qt++] = j; }
-        }
-      }
-    }
-    // 3) un-mix the background out of each edge pixel
-    const [Br, Bg, Bb] = B;
-    for (let i = 0; i < n; i++) {
-      const di = dist[i];
-      if (di < 1 || di > R || matte[i]) continue;
-      const o = i * 4;
-      if (d[o + 3] === 0) continue;
-      const cr = d[o] - Br, cg = d[o + 1] - Bg, cb = d[o + 2] - Bb;
-      const s = src[i];
-      if (s < 0) {
-        // No solid subject nearby (very thin detail): only drop near-background pixels.
-        if (cr * cr + cg * cg + cb * cb < 24 * 24) d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0;
-        continue;
-      }
-      const so = s * 4;
-      const fr = d[so] - Br, fg = d[so + 1] - Bg, fb = d[so + 2] - Bb, ff = fr * fr + fg * fg + fb * fb;
-      if (ff < 30 * 30) continue; // subject color too close to the background to separate
-      let a = (cr * fr + cg * fg + cb * fb) / ff;
-      if (a >= 0.97) continue; // already solid subject
-      if (a < 0) a = 0;
-      const rr = cr - a * fr, rg = cg - a * fg, rb = cb - a * fb;
-      if (rr * rr + rg * rg + rb * rb > DEFRINGE_RESIDUAL * DEFRINGE_RESIDUAL) continue; // real detail, not a blend
-      if (a < 0.03) { d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0; continue; }
-      d[o] = d[so]; d[o + 1] = d[so + 1]; d[o + 2] = d[so + 2];
-      d[o + 3] = Math.round(d[o + 3] * a);
-    }
-  }
-  const expandRect = (r, n) => ({ x: r.x - n, y: r.y - n, w: r.w + n * 2, h: r.h + n * 2 });
 
   /** Pixels matching the color at (lx, ly) in layer coords. Returns Uint8Array (layer-sized) or null. */
   function matchMask(l, lx, ly, tol, contig) {
     const w = l.canvas.width, h = l.canvas.height;
     if (lx < 0 || ly < 0 || lx >= w || ly >= h) return null;
     return matchMaskData(pixelsOf(l.canvas), w, h, lx, ly, tol, contig);
-  }
-  function matchMaskData(d, w, h, lx, ly, tol, contig) {
-    const s = (ly * w + lx) * 4;
-    const r = d[s], g = d[s + 1], b = d[s + 2], a = d[s + 3];
-    const match = i => {
-      const o = i * 4, a2 = d[o + 3];
-      if (a === 0 || a2 === 0) return Math.abs(a2 - a) <= tol; // transparent: compare alpha only
-      return Math.abs(d[o] - r) <= tol && Math.abs(d[o + 1] - g) <= tol && Math.abs(d[o + 2] - b) <= tol && Math.abs(a2 - a) <= tol;
-    };
-    const n = w * h, out = new Uint8Array(n);
-    if (!contig) {
-      for (let i = 0; i < n; i++) if (match(i)) out[i] = 1;
-      return out;
-    }
-    const stack = new Int32Array(n);
-    let sp = 0;
-    const s0 = ly * w + lx;
-    out[s0] = 1;
-    stack[sp++] = s0;
-    while (sp > 0) {
-      const i = stack[--sp], x = i % w;
-      if (x > 0 && !out[i - 1] && match(i - 1)) { out[i - 1] = 1; stack[sp++] = i - 1; }
-      if (x < w - 1 && !out[i + 1] && match(i + 1)) { out[i + 1] = 1; stack[sp++] = i + 1; }
-      if (i >= w && !out[i - w] && match(i - w)) { out[i - w] = 1; stack[sp++] = i - w; }
-      if (i + w < n && !out[i + w] && match(i + w)) { out[i + w] = 1; stack[sp++] = i + w; }
-    }
-    return out;
   }
 
   /* ======================================================================
@@ -727,38 +448,8 @@
     }
     return c;
   }
-  /** Zeroes pixels of `canvas` (covering `rect` in doc coords) that are outside the selection. */
-  function applyMask(canvas, rect, sel) {
-    const g = ctx2d(canvas), id = g.getImageData(0, 0, rect.w, rect.h), d = id.data;
-    for (let y = 0; y < rect.h; y++) {
-      const sy = rect.y + y - sel.y;
-      for (let x = 0; x < rect.w; x++) {
-        const sx = rect.x + x - sel.x;
-        const inside = sy >= 0 && sy < sel.h && sx >= 0 && sx < sel.w && sel.mask[sy * sel.w + sx] === 1;
-        if (!inside) { const o = (y * rect.w + x) * 4; d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0; }
-      }
-    }
-    g.putImageData(id, 0, 0);
-  }
   /** Selected pixels of a layer as a trimmed { canvas, x, y }, or null. */
-  function extractFromLayer(l, sel) {
-    const r = rectIntersect(layerRect(l), sel);
-    if (!r) return null;
-    // Selection is the subject and the matte is outside it → clean the cut-out's edges.
-    const R = sel.matte && !sel.matte.inside ? state.opts.defringe : 0;
-    const e = R ? rectIntersect(layerRect(l), expandRect(r, R)) : r;
-    const c = makeCanvas(e.w, e.h), g = ctx2d(c);
-    g.drawImage(l.canvas, l.x - e.x, l.y - e.y);
-    if (R) {
-      const id = g.getImageData(0, 0, e.w, e.h), matte = new Uint8Array(e.w * e.h);
-      for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) if (!selAt(sel, e.x + x, e.y + y)) matte[y * e.w + x] = 1;
-      defringe(id.data, e.w, e.h, matte, sel.matte.color, R);
-      g.putImageData(id, 0, 0);
-    }
-    applyMask(c, e, sel);
-    const t = trimmed(c);
-    return t && { canvas: t.canvas, x: e.x + t.dx, y: e.y + t.dy };
-  }
+  function extractFromLayer(l, sel) { return extractPixels(l, sel, state.opts.defringe); }
   function extractMerged(sel) {
     const c = composite(sel);
     applyMask(c, sel, sel);
@@ -767,57 +458,18 @@
   }
   /** Clears selected pixels in a layer (copy-on-write). Returns 'empty' if nothing is left. */
   function clearInLayer(l, sel) {
-    const r = rectIntersect(layerRect(l), sel);
-    if (!r) return 'none';
-    // Selection is the background color → clean the edges of what's left.
-    const R = sel.matte && sel.matte.inside ? state.opts.defringe : 0;
-    const e = R ? rectIntersect(layerRect(l), expandRect(r, R)) : r;
-    const c = cloneCanvas(l.canvas), g = ctx2d(c);
-    const id = g.getImageData(e.x - l.x, e.y - l.y, e.w, e.h), d = id.data;
-    const matte = R ? new Uint8Array(e.w * e.h) : null;
-    for (let y = 0; y < e.h; y++) {
-      const sy = e.y + y - sel.y;
-      if (sy < 0 || sy >= sel.h) continue;
-      for (let x = 0; x < e.w; x++) {
-        const sx = e.x + x - sel.x;
-        if (sx < 0 || sx >= sel.w || !sel.mask[sy * sel.w + sx]) continue;
-        const i = y * e.w + x, o = i * 4;
-        d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0;
-        if (matte) matte[i] = 1;
-      }
-    }
-    if (R) defringe(d, e.w, e.h, matte, sel.matte.color, R);
-    g.putImageData(id, e.x - l.x, e.y - l.y);
+    const res = clearPixels(l, sel, state.opts.defringe);
+    if (res === 'none') return 'none';
     l.src = null; // pixel edit: bake the current size
-    const t = trimmed(c);
-    if (!t) return 'empty';
-    l.canvas = t.canvas;
-    l.x += t.dx;
-    l.y += t.dy;
+    if (!res) return 'empty';
+    l.canvas = res.canvas;
+    l.x = res.x;
+    l.y = res.y;
     return 'ok';
   }
   /* ---------- scaling (non-destructive until a pixel edit)
    * A scaled layer keeps its untouched pixels in `l.src`; `l.canvas` is the resampled
    * result. Any pixel edit bakes the current size in (clears `l.src`), like Sketch. */
-  function resample(src, w, h) {
-    w = Math.max(1, Math.round(w));
-    h = Math.max(1, Math.round(h));
-    let cur = src, cw = src.width, ch = src.height;
-    // Halve in steps when shrinking a lot — avoids jagged, aliased results.
-    while (cw / 2 >= w && ch / 2 >= h) {
-      cw = Math.max(w, Math.round(cw / 2));
-      ch = Math.max(h, Math.round(ch / 2));
-      const n = makeCanvas(cw, ch), g = ctx2d(n);
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(cur, 0, 0, cw, ch);
-      cur = n;
-    }
-    const out = makeCanvas(w, h), g = ctx2d(out);
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(cur, 0, 0, w, h);
-    return out;
-  }
   function resizeLayer(l, x, y, w, h) {
     w = Math.max(1, Math.round(w));
     h = Math.max(1, Math.round(h));
@@ -850,12 +502,7 @@
   }
   function paintSelection(l, sel, rgb) {
     prepareLayerFor(l, sel);
-    const g = ctx2d(l.canvas);
-    const id = g.getImageData(sel.x - l.x, sel.y - l.y, sel.w, sel.h), d = id.data;
-    for (let i = 0; i < sel.mask.length; i++) {
-      if (sel.mask[i]) { const o = i * 4; d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; d[o + 3] = 255; }
-    }
-    g.putImageData(id, sel.x - l.x, sel.y - l.y);
+    paintMask(l.canvas, l.x, l.y, sel, rgb);
   }
 
   /* ======================================================================
@@ -1299,32 +946,7 @@
   /* ---------- Smart fill: fill from the surroundings (content-aware fill, cutout/fill.js)
    * Fills the selection with patches copied from around it, so backgrounds, gradients and
    * texture continue through. Runs in a background worker so the window stays responsive. */
-  let fillWorker = null, fillBusy = false, fillJob = 0;
-  // Each fill gets an id, so a reply always reaches its own caller (the warm-up fills at launch
-  // can still be running when the first real fill starts).
-  const fillWaiting = new Map(); // id → { resolve, onMain }
-  function runPatchFill(data, w, h, mask) {
-    const onMain = () => ({ ok: cutoutPatchFill(data, w, h, mask), data });
-    return new Promise(resolve => {
-      try {
-        if (!fillWorker) {
-          const src = cutoutPatchFill.toString() +
-            '\nonmessage = e => { const { id, data, w, h, mask } = e.data; const ok = cutoutPatchFill(data, w, h, mask); postMessage({ id, ok, data }, [data.buffer]); };';
-          fillWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-          fillWorker.onmessage = e => { const job = fillWaiting.get(e.data.id); if (job) { fillWaiting.delete(e.data.id); job.resolve(e.data); } };
-          // The worker failed: do the waiting fills here. Their `data` was copied to the worker, so it's intact.
-          fillWorker.onerror = () => {
-            fillWorker = null;
-            const jobs = [...fillWaiting.values()]; fillWaiting.clear();
-            for (const job of jobs) setTimeout(() => job.resolve(job.onMain()), 30);
-          };
-        }
-      } catch (_) { fillWorker = null; setTimeout(() => resolve(onMain()), 30); return; } // no workers here
-      const id = ++fillJob;
-      fillWaiting.set(id, { resolve, onMain });
-      fillWorker.postMessage({ id, data, w, h, mask });
-    });
-  }
+  let fillBusy = false;
   // Start the worker shortly after launch and run two tiny fills (one smooth, one patch-based)
   // so the first real Smart fill doesn't pay for starting and warming it up.
   (window.requestIdleCallback || (f => setTimeout(f, 1500)))(async () => {
@@ -1347,12 +969,7 @@
     if (!r) { toast('Selection is outside the layer'); return; }
     if (fillBusy) { toast('Still filling…'); return; }
     // The selection plus a margin of surroundings to copy from.
-    const m = Math.min(400, Math.max(48, Math.round(Math.max(r.w, r.h) * 0.75)));
-    const c = rectIntersect(layerRect(l), expandRect(r, m));
-    const id = ctx2d(l.canvas).getImageData(c.x - l.x, c.y - l.y, c.w, c.h);
-    const mask = new Uint8Array(c.w * c.h);
-    let n = 0;
-    for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) if (selAt(sel, c.x + x, c.y + y)) { mask[y * c.w + x] = 1; n++; }
+    const { rect: c, data: id, mask, n } = smartFillRegion(l, sel, r);
     if (!n) { toast('Selection is empty'); return; }
     fillBusy = true;
     const before = l.canvas, slow = setTimeout(() => toast('Filling…'), 300);
@@ -1397,9 +1014,7 @@
     t.canvas = cloneCanvas(t.canvas);
     t.src = null; // pixel edit: bake the current size
     const g = ctx2d(t.canvas), id = getData(t.canvas), d = id.data, rgb = hexToRgb(opts.color);
-    for (let i = 0; i < m.length; i++) {
-      if (m[i]) { const o = i * 4; d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; d[o + 3] = 255; }
-    }
+    paintWhere(d, m, rgb);
     g.putImageData(id, 0, 0);
     changed();
   }
@@ -3161,7 +2776,7 @@
         t.src = null; // pixel edit: bakes in the current scale
         const g = ctx2d(t.canvas);
         g.save();
-        if (state.sel) g.clip(selectionPath(state.sel, t)); // with a selection, only erase inside it
+        if (state.sel) g.clip(selectionPath(state.sel, t.x, t.y)); // with a selection, only erase inside it
         g.globalCompositeOperation = 'destination-out';
         g.lineCap = g.lineJoin = 'round';
         g.lineWidth = state.opts.eraserSize;
@@ -3174,19 +2789,6 @@
   });
 
   /* ---------- eraser */
-  /** Selection mask as a fillable path in a layer's coordinates (one rect per horizontal run). */
-  function selectionPath(sel, l) {
-    const p = new Path2D(), ox = sel.x - l.x, oy = sel.y - l.y;
-    for (let y = 0; y < sel.h; y++) {
-      let run = -1;
-      for (let x = 0; x <= sel.w; x++) {
-        const on = x < sel.w && sel.mask[y * sel.w + x];
-        if (on && run < 0) run = x;
-        else if (!on && run >= 0) { p.rect(ox + run, oy + y, x - run, 1); run = -1; }
-      }
-    }
-    return p;
-  }
   function eraseTo(dr, d) {
     const l = getLayer(dr.id);
     if (!l) return;
