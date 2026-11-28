@@ -152,6 +152,7 @@ kbd {
 }
 .brand { font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; padding: 0 6px 0 8px; margin-right: 4px; }
 .brand svg { width: 14px; height: 14px; color: var(--muted); }
+.brand[hidden] { display: none; } /* a host can switch the Cutout menu off (app.js can('appMenu')) */
 .menu-item .check { width: 16px; display: inline-block; color: var(--accent-line); }
 .menu-heading { padding: 6px 10px 4px; color: var(--muted); font-size: 11px; }
 .group { display: flex; align-items: center; gap: 2px; }

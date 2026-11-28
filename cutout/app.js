@@ -35,10 +35,10 @@
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
     blobToCanvas, resample, hexToRgb, toHex,
     rectIntersect, rectUnion, imageRect: layerRect, containsPt, expandRect,
-    selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath,
+    selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     matchMaskData,
     applyMask, extractPixels, clearPixels, paintMask, paintWhere,
-    smartFillRegion, runPatchFill,
+    smartFillRegion, runPatchFill, imageData,
   } = window.CutoutPixels;
 
   /* ======================================================================
@@ -46,9 +46,19 @@
    * ==================================================================== */
   /** Set by the Electron preload (desktop/preload.js); undefined in a browser. */
   const Native = window.cutoutNative || null;
+  /** Set by a host page before app.js loads when Cutout runs inside another app (the Figma plugin);
+   *  absent in the desktop app and the browser. It supplies prefs, theme, done and cancel. */
+  const Host = window.cutoutHost || null;
+  /** Features a host switches off (Host.off): 'saveFile' (Save as, Save … as), 'theme' (the theme
+   *  menu), 'appMenu' (the Cutout menu), 'clipboard' (the system clipboard: copies stay inside Cutout),
+   *  'figmaPaste' (decoding a Figma copy, which needs figma.js and the network), 'new' (New starts an
+   *  empty document; a host opens one itself), 'dragOut' (dragging a layer out as a file). */
+  const can = f => !Host || !(Host.off || []).includes(f);
   const Platform = {
     /** True in the desktop app (Electron). */
     isNative: !!Native,
+    /** True when a host page runs Cutout (the Figma plugin). */
+    isPlugin: !!Host,
     /** Can Cutout read the clipboard on its own (for a Paste button and Paste menu items)?
      *  Not as a local page in Edge, which refuses it even after "Allow". The desktop app reads it
      *  through Electron, which brings those commands back. Ctrl+V works either way. */
@@ -177,16 +187,19 @@
     tool: 'pointer',
     opts: { theme: 'system', eraserSize: 20, selMode: 'replace', mqStyle: 'normal', mqW: 1200, mqH: 630, lockRatio: true, abLockCanvas: false, wandTol: 32, wandContig: true, defringe: 2, fillTol: 32, fillContig: true, fillWith: 'color', bucketFill: 'color', color: '#ff3b30', jpegQ: 90 },
   };
-  try { Object.assign(state.opts, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (_) { /* ignore */ }
+  try { Object.assign(state.opts, Host ? Host.prefs || {} : JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (_) { /* ignore */ }
   delete state.opts.pasteHalf; // retired setting (an early name for the half-size paste option)
   delete state.opts.svgScale;  // retired: SVG now always renders at 1×
   // Fill with: 'color' or 'smart' (the selection's Fill, and the Paint bucket's own setting)
   for (const k of ['fillWith', 'bucketFill']) if (state.opts[k] !== 'smart') state.opts[k] = 'color';
   delete state.opts.halfPaste; // retired "Paste images at: Half size": Figma copies now paste at 1× directly
-  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(state.opts)); } catch (_) { /* ignore */ } }
+  function savePrefs() {
+    try { if (Host) Host.savePrefs({ ...state.opts }); else localStorage.setItem(PREFS_KEY, JSON.stringify(state.opts)); } catch (_) { /* ignore */ }
+  }
 
   let nextId = 1;
   let internalClip = null; // { canvas, x, y } – remembers where a copy came from
+  let internalFresh = false; // without the system clipboard: a copy made since the window last lost focus
   const view = { s: 1, ox: 0, oy: 0 }; // device px per doc px, offset in device px
   let dpr = window.devicePixelRatio || 1;
 
@@ -521,10 +534,29 @@
     toast.timer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
+  /** A host opens its image as the document: artboard = the image, no undo step (Undo can't go back
+   *  to an empty document), nothing unsaved yet. */
+  function openImageDocument(canvas, name) {
+    state.layers = [];
+    state.selected.clear();
+    state.active = null;
+    state.sel = null;
+    state.artboard = { w: canvas.width, h: canvas.height, bg: null };
+    const l = newLayer(canvas, 0, 0, name);
+    state.layers.push(l);
+    selectOnly(l.id);
+    undoStack.length = 0;
+    redoStack.length = 0;
+    fitView(true);
+    changed();
+    dirty = false;
+    return l;
+  }
   function addImageLayer(canvas, name, at) {
     pushHistory();
     let x, y;
-    if (!state.layers.length) {
+    // (with a host the document is its image: another image is always a new layer)
+    if (!state.layers.length && !Host) {
       // The first image starts a new document: Save asks where again, instead of silently
       // overwriting the file the previous image was saved to. (openFiles names it after its file.)
       docName = 'cutout'; saveTarget = null;
@@ -668,7 +700,11 @@
   /** Handles the non-image part of a paste: a normal Figma copy, or SVG markup (Copy as SVG),
    *  both at 1× (the size they have in Figma). Returns true if it pasted something. */
   async function pasteText(text, html) {
-    if (isFigmaCopy(html)) { await pasteFigma(html); return true; }
+    if (isFigmaCopy(html)) {
+      if (!can('figmaPaste')) { toast('Figma layers can’t be pasted here. Use Copy as PNG'); return true; }
+      await pasteFigma(html);
+      return true;
+    }
     const svg = extractSvg(text) || extractSvg(html);
     if (svg) {
       try {
@@ -741,7 +777,9 @@
     // Cut removes the copied pixels or layers; a merged copy (or the artboard) is only copied
     const cuts = cut && ((sel && source === 'layer') || source === 'layers');
     let cutStep = null; // the undo step of this cut, to take it back if the copy fails
-    Platform.copyImage(clip.canvas).then(
+    internalFresh = true;
+    // Without the system clipboard (a host), the copy stays inside Cutout: Ctrl+V pastes it
+    (can('clipboard') ? Platform.copyImage(clip.canvas) : Promise.resolve()).then(
       () => toast(`${cuts ? 'Cut' : 'Copied'} ${label}`),
       () => {
         // The clipboard didn't take the image: a cut would have thrown the pixels away, so put
@@ -981,7 +1019,7 @@
     if (getLayer(l.id) !== l || l.canvas !== before) { toast('The layer changed, so nothing was filled'); return; }
     pushHistory();
     prepareLayerFor(l, c);
-    ctx2d(l.canvas).putImageData(new ImageData(res.data, c.w, c.h), c.x - l.x, c.y - l.y);
+    ctx2d(l.canvas).putImageData(imageData(res.data, c.w, c.h), c.x - l.x, c.y - l.y);
     changed();
   }
 
@@ -1523,11 +1561,19 @@
   let lastShrink = null;
   const shrinkIsFresh = () => lastShrink && state.sel === lastShrink.sel && state.layers.length === lastShrink.canvases.length && state.layers.every((l, k) => l.canvas === lastShrink.canvases[k]);
 
+  /* A host (the Figma plugin) sets artboard.origin = { x, y, sx, sy } when it opens an image: where
+   * that image's top left now is on the artboard, and its scale. Artboard changes keep it current, so
+   * the host can place the result where the image was. Replaced, never changed in place (undo copies
+   * the artboard shallowly). */
+  function shiftOrigin(dx, dy, base = state.artboard.origin) {
+    if (base) state.artboard.origin = { ...base, x: base.x - dx, y: base.y - dy };
+  }
   function setArtboardRect(r) {
     // Moves content so the new artboard starts at 0,0 — keeps everything visually in place.
     pushHistory();
     for (const l of state.layers) { l.x -= r.x; l.y -= r.y; }
     if (state.sel) state.sel = { ...state.sel, x: state.sel.x - r.x, y: state.sel.y - r.y };
+    shiftOrigin(r.x, r.y);
     state.artboard.w = r.w;
     state.artboard.h = r.h;
     userView(); // the content stays in place on screen, so the view is no longer the fit
@@ -1594,6 +1640,7 @@
   /** New (Ctrl+N only: a shortcut for select all + delete, not a menu command; the Cutout menu is
    *  for settings). An empty document, as at launch. One undo step, so nothing is lost by it. */
   function newDocument() {
+    if (!can('new')) return;
     const A = state.artboard;
     if (!state.layers.length && A.w === 800 && A.h === 600 && !A.bg) return;
     pushHistory();
@@ -1746,6 +1793,7 @@
     return canvasBlob(composite({ x: 0, y: 0, w: A.w, h: A.h }), mime, A.bg);
   }
   async function save(asNew) {
+    if (Host) { if (!asNew || can('saveFile')) Host.done(exportDocument()); return; } // a host takes the result back
     if (!state.layers.length && !state.artboard.bg) { toast('Nothing to save yet'); return; }
     try {
       if (!asNew && saveTarget && saveTarget.handle) {
@@ -1759,6 +1807,11 @@
     } catch (_) {
       toast('Save failed');
     }
+  }
+  /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
+   *  made, so a host can tell an untouched layer by its canvas. */
+  function exportDocument() {
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {
@@ -1835,36 +1888,9 @@
   function getSelPath() {
     const s = state.sel;
     if (s === selPathFor) return selPath;
-    const p = new Path2D(), { x, y, w, h, mask } = s;
-    // horizontal edges
-    for (let yy = 0; yy <= h; yy++) {
-      let run = -1;
-      for (let xx = 0; xx <= w; xx++) {
-        let edge = false;
-        if (xx < w) {
-          const a = yy > 0 ? mask[(yy - 1) * w + xx] : 0, b = yy < h ? mask[yy * w + xx] : 0;
-          edge = a !== b;
-        }
-        if (edge && run < 0) run = xx;
-        else if (!edge && run >= 0) { p.moveTo(x + run, y + yy); p.lineTo(x + xx, y + yy); run = -1; }
-      }
-    }
-    // vertical edges
-    for (let xx = 0; xx <= w; xx++) {
-      let run = -1;
-      for (let yy = 0; yy <= h; yy++) {
-        let edge = false;
-        if (yy < h) {
-          const a = xx > 0 ? mask[yy * w + xx - 1] : 0, b = xx < w ? mask[yy * w + xx] : 0;
-          edge = a !== b;
-        }
-        if (edge && run < 0) run = yy;
-        else if (!edge && run >= 0) { p.moveTo(x + xx, y + run); p.lineTo(x + xx, y + yy); run = -1; }
-      }
-    }
-    selPath = p;
+    selPath = selOutline(s);
     selPathFor = s;
-    return p;
+    return selPath;
   }
 
   let renderQueued = false, ants = 0, hoverId = null, labelRect = null;
@@ -2425,7 +2451,7 @@
     ...pasteMenuItems(),
     '-',
     { label: 'Save', key: 'Ctrl+S', run: () => save(false) },
-    { label: 'Save as…', key: 'Ctrl+Shift+S', run: () => save(true) },
+    ...(can('saveFile') ? [{ label: 'Save as…', key: 'Ctrl+Shift+S', run: () => save(true) }] : []),
     '-',
     { label: 'Canvas size…', key: 'Ctrl+Alt+C', run: openCanvasDialog },
     { label: 'Image size…', key: 'Ctrl+Alt+I', run: openImageDialog },
@@ -2453,7 +2479,7 @@
       { label: 'Shrink to content', run: shrinkToContent },
       { label: 'Clear corners', run: clearCorners },
       '-',
-      { label: 'Save layer as…', disabled: !one, run: () => saveCanvasAs(l.canvas, l.name) },
+      ...(can('saveFile') ? [{ label: 'Save layer as…', disabled: !one, run: () => saveCanvasAs(l.canvas, l.name) }] : []),
       { label: 'Fit artboard to layer', disabled: !one, run: () => setArtboardRect(layerRect(l)) },
       '-',
       { label: 'Bring to front', key: 'Ctrl+Shift+]', run: () => arrange('top') },
@@ -2478,7 +2504,7 @@
     { label: 'Straighten', run: straighten },
     { label: 'Clear corners', run: clearCorners },
     '-',
-    { label: 'Save selection as…', run: saveSelectionAs },
+    ...(can('saveFile') ? [{ label: 'Save selection as…', run: saveSelectionAs }] : []),
     { label: 'Trim to selection', run: trimToSelection },
     '-',
     { label: 'Deselect', key: 'Ctrl+D', run: deselect },
@@ -2495,7 +2521,7 @@
   const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
   function applyTheme() {
     const pref = state.opts.theme || 'system';
-    const dark = pref === 'dark' || (pref === 'system' && darkMq.matches);
+    const dark = Host && Host.theme ? Host.theme() === 'dark' : pref === 'dark' || (pref === 'system' && darkMq.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     Platform.setTheme(pref); // desktop app: native title bar
     // Title bar (Edge app window) follows the theme too — same color as the top bar (--panel).
@@ -2509,17 +2535,20 @@
     savePrefs();
     applyTheme();
   }
+  // Controls for features a host switches off (hidden, so they also leave the accessibility tree)
+  if (!can('appMenu')) $('#appMenu').hidden = true;
+  if (!can('clipboard')) $('.topbar [data-cmd="copy"]').hidden = true;
   $('#appMenu').addEventListener('click', e => {
     if (closeMenu()) return; // second click closes it
     const r = e.currentTarget.getBoundingClientRect(), t = state.opts.theme || 'system';
     const kb = { opener: e.currentTarget, keyboard: e.detail === 0 }; // detail 0: Enter or Space, not a click
     showMenu([
-      { heading: 'Theme' },
-      { label: 'System', checked: t === 'system', run: () => setTheme('system') },
-      { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
-      { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') },
+      ...(can('theme') ? [{ heading: 'Theme' },
+        { label: 'System', checked: t === 'system', run: () => setTheme('system') },
+        { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
+        { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
       // On the Mac app, About and Check for Updates are in the menu bar (Cutout → About Cutout)
-      ...(IS_MAC && Platform.isNative ? [] : ['-',
+      ...(IS_MAC && Platform.isNative ? [] : [...(can('theme') ? ['-'] : []),
         ...(updatesOn ? [{ label: 'Check for Updates', run: checkUpdates }] : []),
         { label: 'About Cutout', run: openAbout }]),
     ], r.left, r.bottom + 4, kb);
@@ -2931,6 +2960,8 @@
         state.artboard.h = y1 - y0;
         for (const it of drag.layers) { it.l.x = it.x - x0; it.l.y = it.y - y0; }
         if (o.sel) state.sel = { ...o.sel, x: o.sel.x - x0, y: o.sel.y - y0 };
+        if (!('origin' in drag)) drag.origin = state.artboard.origin; // as the drag began
+        shiftOrigin(x0, y0, drag.origin);
         userView();
         view.ox = o.ox + x0 * view.s;
         view.oy = o.oy + y0 * view.s;
@@ -3203,8 +3234,16 @@
   });
 
   /* ---------- clipboard paste */
+  // Without the system clipboard, leaving the window may mean something newer was copied elsewhere
+  window.addEventListener('blur', () => { if (!can('clipboard')) internalFresh = false; });
   document.addEventListener('paste', async e => {
     if (isTyping(e.target) || document.querySelector('dialog[open]')) return;
+    if (!can('clipboard') && internalClip && internalFresh && state.layers.length) {
+      e.preventDefault();
+      addImageLayer(internalClip.canvas, null, { x: internalClip.x, y: internalClip.y });
+      toast(`Pasted ${internalClip.canvas.width} × ${internalClip.canvas.height}`);
+      return;
+    }
     const items = e.clipboardData ? Array.from(e.clipboardData.items) : [];
     const item = items.find(i => i.kind === 'file' && i.type.startsWith('image/'));
     if (!item) {
@@ -3677,6 +3716,7 @@
       resizeLayer(l, l.x * sx, l.y * sy, l.canvas.width * sx, l.canvas.height * sy);
     }
     state.sel = null;
+    if (A.origin) A.origin = { x: A.origin.x * sx, y: A.origin.y * sy, sx: A.origin.sx * sx, sy: A.origin.sy * sy };
     A.w = w;
     A.h = h;
     changed();
@@ -3938,7 +3978,9 @@
     dragLayerId = +li.dataset.id;
     const l = getLayer(dragLayerId);
     e.dataTransfer.effectAllowed = 'copyMove';
-    if (l) {
+    // (Firefox starts a drag only with some data: with drag-out off, reordering still needs this)
+    if (!can('dragOut')) e.dataTransfer.setData('application/x-cutout-layer', String(dragLayerId));
+    if (l && can('dragOut')) {
       const name = (l.name || 'layer').replace(/[\\/:*?"<>|]/g, '-');
       const ready = dragOut && dragOut.canvas === l.canvas ? dragOut : null;
       const bytes = Platform.isNative && ready && ready.bytes;
@@ -4052,5 +4094,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, autoScrolling: () => !!auto, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
+  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, toast, autoScrolling: () => !!auto, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
 })();
