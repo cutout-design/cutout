@@ -57,8 +57,6 @@
   const Platform = {
     /** True in the desktop app (Electron). */
     isNative: !!Native,
-    /** True when a host page runs Cutout (the Figma plugin). */
-    isPlugin: !!Host,
     /** Can Cutout read the clipboard on its own (for a Paste button and Paste menu items)?
      *  Not as a local page in Edge, which refuses it even after "Allow". The desktop app reads it
      *  through Electron, which brings those commands back. Ctrl+V works either way. */
@@ -4068,6 +4066,7 @@
   });
 
   readColors();
+  if (Host) applyTheme(); // a host decides the theme (theme.js used the stored setting before the first paint)
   setTool('pointer');
   changed();
   Platform.onOpenFiles(files => openFiles(files)); // desktop app: Open with, command line, second launch
