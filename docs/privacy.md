@@ -16,7 +16,7 @@ When you paste a normal Figma copy that contains images, the copy holds links to
 
 ## Update check
 
-The desktop app downloaded from GitHub checks for a new version once a day, and when you choose Check for Updates. It reads the list of releases from GitHub, and downloads an update only when you choose Download Update. The check carries no version, no ID, no language, and no cookies. Downloading an update fetches files named after the new version and, the first time, after the version you have installed (to download only the parts that changed). GitHub sees it like any web request (your IP address and the time), under GitHub's privacy statement. The browser version never checks: it is always the latest.
+The desktop app downloaded from GitHub checks for a new version once a day, and when you choose Check for Updates. It reads the list of releases from GitHub, and downloads an update only when you choose Download Update. The check carries no version, no ID, no language, and no cookies. Downloading an update fetches files named after the new version and, the first time, after the version you have installed (to download only the parts that changed). GitHub sees it like any web request (your IP address and the time), under GitHub's privacy statement. The browser version never checks: it is always the latest. The Mac App Store and Microsoft Store versions never check either: the store updates them.
 
 The Figma images and the update check are the only times the app goes online.
 
@@ -39,6 +39,16 @@ The browser version is a set of files your browser downloads from GitHub Pages. 
 ## Downloads
 
 Downloads come from GitHub Releases, under GitHub's privacy statement.
+
+## winget and Homebrew
+
+winget (Windows) and Homebrew (Mac) download the same files from GitHub Releases, so Cutout installed with them is the same app as the download, update check included. winget is part of Windows, under the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement). Homebrew may collect anonymous usage data under [Homebrew's own policy](https://docs.brew.sh/Analytics); you can turn that off with `brew analytics off`. Cutout gets none of it.
+
+## Mac App Store and Microsoft Store
+
+Cutout is also in both stores, as Cutout Image Editor. Those versions work the same way and send nothing more. Apple and Microsoft handle the download and updates, under [Apple's privacy policy](https://www.apple.com/legal/privacy/) and the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement). They show us only totals, such as downloads per country, plus usage and crash numbers only from people whose Mac or Windows settings share them with app developers. None of it tells us who you are.
+
+## Crash reports
 
 Windows and macOS may send crash reports to Microsoft or Apple if you have that turned on in their settings. Cutout itself sends none.
 
