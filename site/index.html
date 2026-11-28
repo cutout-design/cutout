@@ -150,8 +150,27 @@
   .dl .card.on { border-color: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 18%, transparent); }
   .dl h3 { margin: 0; font-size: 19px; display: flex; align-items: center; gap: 10px; }
   .dl h3 svg { width: 22px; height: 22px; }
-  .dl p { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; flex: 1; }
+  .dl p { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; }
   .dl .links { display: flex; gap: 8px; }
+  /* Download menus (Windows, Mac): direct downloads first, then stores and package managers. A store or
+     package manager shows once it is public: remove its "hidden" attribute (data-channel says which). */
+  .dl .get { position: relative; align-self: flex-start; }
+  .btn .chev { width: 12px; height: 12px; margin-right: -2px; transition: transform .15s; }
+  .btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .menu { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; min-width: 260px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .menu [role="menuitem"] { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font-family: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; }
+  .menu [role="menuitem"]:hover, .menu [role="menuitem"]:focus-visible { background: var(--hover); text-decoration: none; outline: none; }
+  .menu small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .menu .group { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+  .menu .group:not(:has(> :not([hidden]))) { display: none; }
+  .cmd-box { margin-top: 14px; }
+  .cmd { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 3px 3px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
+  .cmd code span { white-space: nowrap; } /* breaks only between words */
+  .cmd code { flex: 1; min-width: 0; padding: 5px 0; font: 500 13px/1.45 ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); overflow-wrap: anywhere; }
+  .copy { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  .copy:hover { background: var(--hover); color: var(--text); }
+  .copy svg { width: 16px; height: 16px; }
+  .cmd-note { margin: 6px 0 0 !important; font-size: 13px !important; color: var(--muted); }
   .note { margin-top: 24px; color: var(--faint); font-size: 14px; text-align: center; }
 
   footer { padding: 40px 0 56px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
@@ -309,12 +328,29 @@
         <div class="card" data-os="win">
           <h3><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 4.2 8.5 3.3v6.2H2zM9.5 3.2 18 2v7.5H9.5zM2 10.5h6.5v6.2L2 15.8zM9.5 10.5H18V18l-8.5-1.2z"/></svg>Windows</h3>
           <p>Installs for your user account, without administrator rights.</p>
-          <div class="links"><a class="btn primary small" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.exe">x64</a><a class="btn primary small" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__-arm64.exe">ARM64</a></div>
+          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuWin" id="getWin">Download<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+            <div class="menu" role="menu" id="menuWin" aria-labelledby="getWin" hidden>
+              <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.exe">Download for x64<small>Most Windows PCs</small></a>
+              <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__-arm64.exe">Download for ARM64<small>Windows on ARM, such as Snapdragon</small></a>
+              <div class="group" role="none">
+                <a role="menuitem" href="https://apps.microsoft.com/detail/9NXSW1KXR5HX" data-channel="msstore" hidden>Microsoft Store<small>Updates through the Store</small></a>
+                <button role="menuitem" type="button" data-cmd="winget install CutoutDesign.Cutout" data-channel="winget" hidden>winget<small>Copies the install command</small></button>
+              </div>
+            </div></div>
+          <div class="cmd-box" id="cmdWin" hidden><div class="cmd"><code></code><button class="copy" type="button" aria-label="Copy the command" title="Copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2A1.8 1.8 0 0 0 8.8 2H4a2 2 0 0 0-2 2v4.8a1.8 1.8 0 0 0 1.2 1.7"/></svg></button></div><p class="cmd-note">Copied. Paste it into Terminal.</p></div>
         </div>
         <div class="card" data-os="mac">
           <h3><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M13.6 10.6c0-2 1.6-2.9 1.7-3a3.7 3.7 0 0 0-2.9-1.6c-1.2-.1-2.4.7-3 .7s-1.6-.7-2.6-.7A3.9 3.9 0 0 0 3.5 8c-1.4 2.4-.4 6 1 8 .7 1 1.4 2 2.4 2s1.3-.6 2.5-.6 1.5.6 2.5.6 1.7-1 2.3-2a8 8 0 0 0 1-2.2 3.4 3.4 0 0 1-1.6-3.2zM11.7 4.6A3.4 3.4 0 0 0 12.5 2a3.5 3.5 0 0 0-2.3 1.2 3.2 3.2 0 0 0-.8 2.4 2.9 2.9 0 0 0 2.3-1z"/></svg>Mac</h3>
           <p>Open the download and drag Cutout to your Applications folder.</p>
-          <div class="links"><a class="btn primary small" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.dmg">Apple Silicon</a></div>
+          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuMac" id="getMac">Download<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+            <div class="menu" role="menu" id="menuMac" aria-labelledby="getMac" hidden>
+              <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.dmg">Download for Apple Silicon<small>Macs with M1 or later</small></a>
+              <div class="group" role="none">
+                <a role="menuitem" href="https://apps.apple.com/app/id6840217110" data-channel="mas" hidden>Mac App Store<small>Updates through the App Store</small></a>
+                <button role="menuitem" type="button" data-cmd="brew install --cask cutout-design/tap/cutout" data-channel="homebrew">Homebrew<small>Copies the install command</small></button>
+              </div>
+            </div></div>
+          <div class="cmd-box" id="cmdMac" hidden><div class="cmd"><code></code><button class="copy" type="button" aria-label="Copy the command" title="Copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2A1.8 1.8 0 0 0 8.8 2H4a2 2 0 0 0-2 2v4.8a1.8 1.8 0 0 0 1.2 1.7"/></svg></button></div><p class="cmd-note">Copied. Paste it into Terminal.</p></div>
         </div>
         <div class="card" data-os="web">
           <h3><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.2 2.2 2.2 12.8 0 15M10 2.5c-2.2 2.2-2.2 12.8 0 15"/></svg>Browser</h3>
@@ -322,6 +358,7 @@
           <div class="links"><a class="btn primary small" href="https://app.cutout.design/">Open</a></div>
         </div>
       </div>
+      <p class="sr-only" id="dlAnnounce" aria-live="polite"></p>
       <p class="note">Older versions and release notes are on the <a href="https://github.com/cutout-design/cutout/releases">releases page</a>.</p>
     </div>
   </section>
@@ -386,8 +423,52 @@
     }
   })();
 
+  // Download menus on the Windows and Mac cards (menu button pattern: arrow keys, Home, End, Esc, Tab).
+  // winget and Homebrew copy their command and show it under the menu, with a Copy button to copy again.
+  (() => {
+    const announce = document.querySelector('#dlAnnounce');
+    const say = t => { announce.textContent = ''; setTimeout(() => { announce.textContent = t; }, 50); };
+    const copy = async (text, note) => {
+      try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Paste it into Terminal.'; say('Command copied'); }
+      catch { note.textContent = 'Copy the command and paste it into Terminal.'; }
+    };
+    for (const btn of document.querySelectorAll('.dl .get > button')) {
+      const menu = document.getElementById(btn.getAttribute('aria-controls'));
+      const box = btn.closest('.card').querySelector('.cmd-box');
+      const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(i => !i.hidden);
+      const close = (focus) => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); };
+      const open = (first) => {
+        for (const m of document.querySelectorAll('.dl .menu:not([hidden])')) if (m !== menu) m.hidden = true, document.querySelector('[aria-controls="' + m.id + '"]').setAttribute('aria-expanded', 'false');
+        menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
+        if (first !== undefined) { const it = items(); it[first < 0 ? it.length - 1 : 0]?.focus(); }
+      };
+      btn.addEventListener('click', e => { if (menu.hidden) open(e.detail === 0 ? 0 : undefined); else close(); });
+      btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); open(0); } else if (e.key === 'ArrowUp') { e.preventDefault(); open(-1); } });
+      menu.addEventListener('keydown', e => {
+        const it = items(), i = it.indexOf(document.activeElement);
+        const to = { ArrowDown: (i + 1) % it.length, ArrowUp: (i - 1 + it.length) % it.length, Home: 0, End: it.length - 1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); it[to].focus(); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+        else if (e.key === 'Tab') close();
+      });
+      menu.addEventListener('click', e => {
+        const it = e.target.closest('[role="menuitem"]');
+        if (!it) return;
+        if (it.dataset.cmd) {
+          box.hidden = false;
+          const code = box.querySelector('code');
+          code.replaceChildren(...it.dataset.cmd.split(' ').flatMap((w, i) => { const sp = document.createElement('span'); sp.textContent = w; return i ? [' ', sp] : [sp]; }));
+          copy(it.dataset.cmd, box.querySelector('.cmd-note'));
+        } else box.hidden = true;
+        close(!it.dataset.cmd ? false : true);
+      });
+      box.querySelector('.copy').addEventListener('click', () => copy(box.querySelector('code').textContent, box.querySelector('.cmd-note')));
+      document.addEventListener('click', e => { if (!menu.hidden && !btn.parentElement.contains(e.target)) close(); });
+    }
+  })();
+
   // Point the main button at the visitor's platform
-  const DL = 'https://github.com/cutout-design/cutout/releases/download/v__VERSION__', WIN_URL = DL + '/Cutout-__VERSION__.exe', MAC_URL = DL + '/Cutout-__VERSION__.dmg'; // the version placeholders are filled in at deploy (.github/workflows/website.yml)
+  const DL = 'https://github.com/cutout-design/cutout/releases/download/v__VERSION__', WIN_URL = DL + '/Cutout-__VERSION__.exe', WIN_ARM_URL = DL + '/Cutout-__VERSION__-arm64.exe', MAC_URL = DL + '/Cutout-__VERSION__.dmg'; // the version placeholders are filled in at deploy (.github/workflows/website.yml)
   (() => {
     // An iPad asks for the desktop site and says "Macintosh"; it has touch points, a Mac doesn't
     const ua = navigator.userAgent, mac = /Macintosh|Mac OS X/.test(ua) && navigator.maxTouchPoints < 2, win = /Windows/.test(ua);
@@ -397,6 +478,11 @@
     const dl = document.querySelector('#heroDl');
     dl.href = mac ? MAC_URL : WIN_URL;
     dl.querySelector('span').textContent = mac ? 'Download for Mac' : 'Download for Windows';
+    // Windows on ARM: every browser's user agent says x64 there, but Edge and Chrome can tell the real
+    // processor. Elsewhere x64 stays, which Windows on ARM also runs (emulated).
+    if (win && navigator.userAgentData?.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(['architecture']).then(v => { if (v.architecture === 'arm') dl.href = WIN_ARM_URL; }).catch(() => {});
+    }
   })();
 </script>
 </body>
