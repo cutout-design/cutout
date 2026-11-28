@@ -14,6 +14,15 @@ on:
       tag:
         description: Release tag to build (for example v2.0.0)
         required: true
+      submit:
+        description: Submit the packages to the Store, published once certified (scripts/channels/msstore.mjs)
+        type: boolean
+        default: false
+  workflow_call: # from channels.yml for each release tag: build and submit
+    inputs:
+      tag: { type: string, required: true }
+      submit: { type: boolean, default: true }
+      dry_run: { type: boolean, default: false } # submit step only reads and prints
 
 permissions:
   contents: read
@@ -52,8 +61,19 @@ jobs:
           name: cutout-store-${{ inputs.tag }}
           path: dist/*.appx
           if-no-files-found: error
-          retention-days: 3 # long enough to download them and upload to Partner Center
-
-# Later, optional: submit automatically with the Microsoft Store Developer CLI (msstore). It needs a
-# Microsoft Entra ID tenant linked to the Partner Center account and an app registration whose ID and
-# secret go in repository secrets. Not set up.
+          retention-days: 3 # long enough to download them and upload to Partner Center by hand if needed
+      # Submission API: needs a Microsoft Entra app registration linked to Partner Center (Manager role),
+      # secrets MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET.
+      - name: Submit to the Microsoft Store
+        if: inputs.submit
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+          DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          Compress-Archive -Path dist/*.appx -DestinationPath "$env:RUNNER_TEMP/packages.zip"
+          node scripts/channels/msstore.mjs $env:TAG.Substring(1) "$env:RUNNER_TEMP/packages.zip" $env:DRY
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

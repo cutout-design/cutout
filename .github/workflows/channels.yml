@@ -1,0 +1,163 @@
+# Stores and packages: after release.yml has published a GitHub Release, sends that version everywhere else.
+# The owner's yes to a release covers all of these, submitting and publishing included:
+#   Mac App Store    sandbox check, then build, sign, upload, submit for review; released once approved (mas.yml)
+#   Microsoft Store  build the .appx files and submit them; published once certified (store.yml)
+#   Homebrew         update the cask in cutout-design/homebrew-tap
+#   winget           open a pull request with the new manifests in microsoft/winget-pkgs
+# Each channel is its own job: one failing doesn't stop the others, and any job can be rerun from the run page.
+# Run by hand (Actions tab → Stores and packages) with a tag to redo one channel, or with "dry run" to check
+# everything without changing anything (nothing uploaded, submitted or pushed; the files are written and shown).
+# Release notes for the stores come from CHANGELOG.md through scripts/channels/notes.mjs (Windows:/Mac: lines,
+# and <!-- download --> for lines that don't apply to store versions).
+name: Stores and packages
+
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v2.0.3); its GitHub Release must exist
+        required: true
+      dry_run:
+        description: Dry run (change nothing, only check and show)
+        type: boolean
+        default: true
+      channels:
+        description: Which channels (comma-separated; all = every one)
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      dry: ${{ steps.v.outputs.dry }}
+      mas: ${{ steps.v.outputs.mas }}
+      msstore: ${{ steps.v.outputs.msstore }}
+      homebrew: ${{ steps.v.outputs.homebrew }}
+      winget: ${{ steps.v.outputs.winget }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ inputs.tag }}
+          DRY: ${{ inputs.dry_run || false }}
+          CHANNELS: ${{ inputs.channels || 'all' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "Not a version tag: $TAG" >&2; exit 1;; esac
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json tagName > /dev/null || { echo "No GitHub Release for $TAG" >&2; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "dry=$DRY" >> "$GITHUB_OUTPUT"
+          for c in mas msstore homebrew winget; do
+            if [ "$CHANNELS" = all ] || echo ",$CHANNELS," | tr -d ' ' | grep -q ",$c,"; then echo "$c=true"; else echo "$c=false"; fi >> "$GITHUB_OUTPUT"
+          done
+
+  sandbox:
+    needs: check
+    if: needs.check.outputs.mas == 'true'
+    uses: ./.github/workflows/mas-sandbox.yml
+    with:
+      ref: ${{ inputs.tag }}
+
+  mac-app-store:
+    needs: [check, sandbox]
+    uses: ./.github/workflows/mas.yml
+    secrets: inherit
+    with:
+      ref: ${{ inputs.tag }}
+      upload: ${{ needs.check.outputs.dry != 'true' }}
+      submit: true
+      dry_run: ${{ needs.check.outputs.dry == 'true' }}
+
+  microsoft-store:
+    needs: check
+    if: needs.check.outputs.msstore == 'true'
+    uses: ./.github/workflows/store.yml
+    secrets: inherit
+    with:
+      tag: ${{ inputs.tag }}
+      submit: true
+      dry_run: ${{ needs.check.outputs.dry == 'true' }}
+
+  homebrew:
+    needs: check
+    if: needs.check.outputs.homebrew == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Write the cask
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/channels/packages.mjs "${{ needs.check.outputs.version }}" "$RUNNER_TEMP/pkg" && cat "$RUNNER_TEMP/pkg/homebrew/cutout.rb"
+      # Pushed with git over SSH as ggolcher (noreply address): a commit made through GitHub's website or API
+      # would carry the account's profile name. The tap's ruleset lets only this deploy key and org admins push.
+      - name: Push it to cutout-design/homebrew-tap
+        env:
+          KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
+          DRY: ${{ needs.check.outputs.dry }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::warning::No TAP_DEPLOY_KEY secret: the cask was not pushed"; exit 0; fi
+          install -m 600 /dev/null ~/tap_key && printf '%s\n' "$KEY" > ~/tap_key
+          export GIT_SSH_COMMAND="ssh -i ~/tap_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone -q git@github.com:cutout-design/homebrew-tap.git tap
+          cp "$RUNNER_TEMP/pkg/homebrew/cutout.rb" tap/Casks/cutout.rb
+          cd tap
+          if git diff --quiet; then echo "The tap already has $VERSION"; exit 0; fi
+          git diff
+          if [ "$DRY" = true ]; then echo "Dry run: not pushed"; exit 0; fi
+          git -c user.name=ggolcher -c user.email=15471332+ggolcher@users.noreply.github.com commit -q -am "cutout $VERSION"
+          git push -q origin HEAD
+          echo "Homebrew tap updated to $VERSION"
+
+  winget:
+    needs: check
+    if: needs.check.outputs.winget == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Write the manifests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/channels/packages.mjs "${{ needs.check.outputs.version }}" "$RUNNER_TEMP/pkg" && tail -n +1 "$RUNNER_TEMP"/pkg/winget/*
+      # A branch in the fork ggolcher/winget-pkgs (pushed with git as ggolcher, noreply address), then a pull
+      # request to microsoft/winget-pkgs. Winget's bots validate it; a moderator merges it (usually within days).
+      # WINGET_TOKEN: a classic token of the ggolcher account with the public_repo scope.
+      - name: Open the winget-pkgs pull request
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+          DRY: ${{ needs.check.outputs.dry }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::No WINGET_TOKEN secret: no pull request opened"; exit 0; fi
+          dir=manifests/c/CutoutDesign/Cutout
+          if ! gh api "repos/microsoft/winget-pkgs/contents/$dir" --silent 2>/dev/null; then
+            echo "::warning::CutoutDesign.Cutout isn't in winget-pkgs yet (first pull request not merged): skipped"; exit 0; fi
+          if gh api "repos/microsoft/winget-pkgs/contents/$dir/$VERSION" --silent 2>/dev/null; then echo "winget-pkgs already has $VERSION"; exit 0; fi
+          title="New version: CutoutDesign.Cutout version $VERSION"
+          if [ -n "$(gh pr list -R microsoft/winget-pkgs --state open --search "\"$title\" in:title" --json number -q '.[].number')" ]; then
+            echo "A pull request for $VERSION is already open"; exit 0; fi
+          if [ "$DRY" = true ]; then echo "Dry run: would open \"$title\""; exit 0; fi
+          gh api -X POST repos/ggolcher/winget-pkgs/merge-upstream -f branch=master --silent # fork up to date
+          branch="CutoutDesign.Cutout-$VERSION"
+          git clone -q --depth 1 --filter=blob:none --sparse "https://x-access-token:$GH_TOKEN@github.com/ggolcher/winget-pkgs.git" wp
+          cd wp
+          git sparse-checkout set "$dir"
+          git checkout -q -b "$branch"
+          mkdir -p "$dir/$VERSION" && cp "$RUNNER_TEMP"/pkg/winget/* "$dir/$VERSION/"
+          git add "$dir/$VERSION"
+          git -c user.name=ggolcher -c user.email=15471332+ggolcher@users.noreply.github.com commit -q -m "$title"
+          git push -q origin "$branch"
+          gh pr create -R microsoft/winget-pkgs --head "ggolcher:$branch" --base master --title "$title" \
+            --body "Cutout $VERSION, from https://github.com/cutout-design/cutout/releases/tag/v$VERSION (signed installers, build provenance attested). Manifests generated from the release's SHA256SUMS.txt."
