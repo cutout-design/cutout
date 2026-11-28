@@ -13,11 +13,52 @@
   /* ======================================================================
    * Canvas helpers
    * ==================================================================== */
-  function makeCanvas(w, h) {
+  /* Working color space for new canvases: 'srgb' (the default, what the app uses) or 'display-p3'
+   * for images with colors outside sRGB (phone photos), so editing doesn't clip them and saving
+   * keeps their profile. Set it before making the image's canvases (setColorSpace). */
+  let workingSpace = 'srgb';
+  function setColorSpace(cs) { workingSpace = cs === 'display-p3' ? 'display-p3' : 'srgb'; }
+  const colorSpace = () => workingSpace;
+  function makeCanvas(w, h, cs = workingSpace) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w));
     c.height = Math.max(1, Math.round(h));
+    // A canvas's color space is fixed by its first getContext call; sRGB canvases keep the default.
+    if (cs !== 'srgb') c.getContext('2d', { colorSpace: cs, willReadFrequently: true });
     return c;
+  }
+  /** ImageData in the working color space (new ImageData() is always sRGB). */
+  const imageData = (data, w, h) => new ImageData(data, w, h, { colorSpace: workingSpace });
+  /* Whether an image has colors outside sRGB: read it in Display P3 and check whether any pixel,
+   * converted to sRGB, falls outside 0–255 by more than 6 levels (8-bit P3 rounding alone puts
+   * ordinary colors 2–3 levels out; real P3 colors are 20+ out). Stops at the first one. */
+  const WIDE_LEVELS = 6;
+  const P3_TO_SRGB = [1.2249, -0.2247, 0, -0.0420, 1.0419, 0, -0.0197, -0.0786, 1.0979];
+  let toLinear = null;
+  function hasWideColors(source) {
+    const w = source.width, h = source.height, c = makeCanvas(w, h, 'display-p3'), g = ctx2d(c);
+    g.drawImage(source, 0, 0);
+    const d = g.getImageData(0, 0, w, h, { colorSpace: 'display-p3' }).data;
+    if (!toLinear) {
+      toLinear = new Float32Array(256);
+      for (let i = 0; i < 256; i++) { const v = i / 255; toLinear[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    }
+    // WIDE_LEVELS outside 0..255 in sRGB, as linear limits (the encoding is steep near 0)
+    const lo = -(WIDE_LEVELS / 255) / 12.92, hi = Math.pow((1 + WIDE_LEVELS / 255 + 0.055) / 1.055, 2.4);
+    const m = P3_TO_SRGB;
+    for (let o = 0; o < d.length; o += 4) {
+      if (d[o + 3] === 0) continue;
+      const r = toLinear[d[o]], gg = toLinear[d[o + 1]], b = toLinear[d[o + 2]];
+      const R = m[0] * r + m[1] * gg + m[2] * b, G = m[3] * r + m[4] * gg + m[5] * b, B = m[6] * r + m[7] * gg + m[8] * b;
+      if (R < lo || G < lo || B < lo || R > hi || G > hi || B > hi) return true;
+    }
+    return false;
+  }
+  /** Whether any pixel of the canvas is less than fully opaque. */
+  function hasTransparency(c) {
+    const d = getData(c).data;
+    for (let o = 3; o < d.length; o += 4) if (d[o] !== 255) return true;
+    return false;
   }
   function ctx2d(c) { return c.getContext('2d', { willReadFrequently: true }); }
   function cloneCanvas(src) { const c = makeCanvas(src.width, src.height); ctx2d(c).drawImage(src, 0, 0); return c; }
@@ -477,6 +518,7 @@
   }
 
   window.CutoutPixels = Object.freeze({
+    setColorSpace, colorSpace, imageData, hasWideColors, hasTransparency,
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
     blobToCanvas, resample, hexToRgb, toHex,
     rectIntersect, rectUnion, imageRect, containsPt, expandRect,
