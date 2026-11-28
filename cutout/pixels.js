@@ -282,6 +282,38 @@
     return p;
   }
 
+  /** The selection's outline (its pixel edges) as a Path2D in its own coordinates, for marching ants. */
+  function selOutline(s) {
+    const p = new Path2D(), { x, y, w, h, mask } = s;
+    // horizontal edges
+    for (let yy = 0; yy <= h; yy++) {
+      let run = -1;
+      for (let xx = 0; xx <= w; xx++) {
+        let edge = false;
+        if (xx < w) {
+          const a = yy > 0 ? mask[(yy - 1) * w + xx] : 0, b = yy < h ? mask[yy * w + xx] : 0;
+          edge = a !== b;
+        }
+        if (edge && run < 0) run = xx;
+        else if (!edge && run >= 0) { p.moveTo(x + run, y + yy); p.lineTo(x + xx, y + yy); run = -1; }
+      }
+    }
+    // vertical edges
+    for (let xx = 0; xx <= w; xx++) {
+      let run = -1;
+      for (let yy = 0; yy <= h; yy++) {
+        let edge = false;
+        if (yy < h) {
+          const a = xx > 0 ? mask[yy * w + xx - 1] : 0, b = xx < w ? mask[yy * w + xx] : 0;
+          edge = a !== b;
+        }
+        if (edge && run < 0) run = yy;
+        else if (!edge && run >= 0) { p.moveTo(x + xx, y + run); p.lineTo(x + xx, y + yy); run = -1; }
+      }
+    }
+    return p;
+  }
+
   /* ======================================================================
    * Edge cleanup (defringe)
    *
@@ -522,7 +554,7 @@
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
     blobToCanvas, resample, hexToRgb, toHex,
     rectIntersect, rectUnion, imageRect, containsPt, expandRect,
-    selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath,
+    selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     defringe, matchMaskData,
     applyMask, extractPixels, clearPixels, paintMask, paintWhere,
     smartFillRegion, runPatchFill,
