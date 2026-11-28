@@ -40,7 +40,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(gh release view --json tagName --jq .tagName); fi
+          # The newest version tag, not the latest published release: a release pushes main and its tag together,
+          # and this main run must not deploy the previous version over the tag's run (it did for 2.0.0 and 2.0.2).
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(git tag -l 'v*' --sort=-v:refname | head -1); fi
+          if [ -z "$tag" ]; then echo "No version tag found" >&2; exit 1; fi
           version="${tag#v}"
           echo "Site for $tag"
           mkdir -p _site
@@ -77,7 +80,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_KEY: ${{ secrets.APP_DEPLOY_KEY }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(gh release view --json tagName --jq .tagName); fi
+          # The newest version tag, not the latest published release: a release pushes main and its tag together,
+          # and this main run must not deploy the previous version over the tag's run (it did for 2.0.0 and 2.0.2).
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(git tag -l 'v*' --sort=-v:refname | head -1); fi
+          if [ -z "$tag" ]; then echo "No version tag found" >&2; exit 1; fi
           version="${tag#v}"
           if [ -z "$DEPLOY_KEY" ]; then echo "APP_DEPLOY_KEY secret missing" && exit 1; fi
           mkdir -p ~/.ssh
