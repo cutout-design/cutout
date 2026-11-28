@@ -106,7 +106,12 @@ jobs:
           mkdir -p ~/.appstoreconnect/private_keys
           key=~/.appstoreconnect/private_keys/AuthKey_$APPLE_API_KEY_ID.p8
           echo "$APPLE_API_KEY_P8" > "$key"
-          xcrun altool --validate-app --type macos --file "$PKG" --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
+          # A version that's already in App Store Connect fails validation as a duplicate: expected when checking
+          # an already released tag (a dry run), an error otherwise.
+          if ! out=$(xcrun altool --validate-app --type macos --file "$PKG" --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER" 2>&1); then
+            echo "$out"
+            if [ "$UPLOAD" != "true" ] && echo "$out" | grep -q DUPLICATE; then echo "::notice::This version is already in App Store Connect, so validation stopped at the version number"; else exit 1; fi
+          else echo "$out"; fi
           if [ "$UPLOAD" = "true" ]; then
             xcrun altool --upload-app --type macos --file "$PKG" --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
             echo "Uploaded. It shows in App Store Connect → TestFlight after Apple processes it (usually minutes)."
@@ -116,6 +121,13 @@ jobs:
           rm -f "$key"
       # The version in App Store Connect: renamed or created, build attached, What's New from CHANGELOG.md,
       # released by itself once approved, submitted for review. Needs the API key's App Manager role.
+      # The scripts come from the workflow's own commit (main when run by hand): an older tag doesn't have them.
+      - uses: actions/checkout@v7
+        if: inputs.submit && startsWith(inputs.ref, 'v')
+        with:
+          ref: ${{ github.sha }}
+          path: .channels
+          sparse-checkout: scripts/channels
       - uses: actions/setup-node@v7
         if: inputs.submit && startsWith(inputs.ref, 'v')
         with:
@@ -128,4 +140,4 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: node scripts/channels/appstore.mjs "${TAG#v}" $DRY
+        run: node .channels/scripts/channels/appstore.mjs "${TAG#v}" $DRY

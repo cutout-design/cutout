@@ -64,6 +64,13 @@ jobs:
           retention-days: 3 # long enough to download them and upload to Partner Center by hand if needed
       # Submission API: needs a Microsoft Entra app registration linked to Partner Center (Manager role),
       # secrets MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_CLIENT_SECRET.
+      # The scripts come from the workflow's own commit (main when run by hand): an older tag doesn't have them.
+      - uses: actions/checkout@v7
+        if: inputs.submit
+        with:
+          ref: ${{ github.sha }}
+          path: .channels
+          sparse-checkout: scripts/channels
       - name: Submit to the Microsoft Store
         if: inputs.submit
         shell: pwsh
@@ -74,6 +81,7 @@ jobs:
           MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
           MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
         run: |
+          if (-not $env:MSSTORE_CLIENT_SECRET) { Write-Output "::warning::No MSSTORE_* secrets: not submitted to the Microsoft Store"; exit 0 }
           Compress-Archive -Path dist/*.appx -DestinationPath "$env:RUNNER_TEMP/packages.zip"
-          node scripts/channels/msstore.mjs $env:TAG.Substring(1) "$env:RUNNER_TEMP/packages.zip" $env:DRY
+          node .channels/scripts/channels/msstore.mjs $env:TAG.Substring(1) "$env:RUNNER_TEMP/packages.zip" $env:DRY
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

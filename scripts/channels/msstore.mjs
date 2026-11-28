@@ -40,7 +40,7 @@ if (pending) {
   throw new Error(`A submission is already open (${s.status}${s.statusDetails?.errors?.length ? ': ' + JSON.stringify(s.statusDetails.errors) : ''}). Microsoft takes one at a time: wait for it to finish, or delete the draft in Partner Center, then rerun this job.`);
 }
 
-const notes = storeNotes(fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'), version, 'windows', 1500);
+const notes = storeNotes(fs.readFileSync('CHANGELOG.md', 'utf8') /* the release tag's, from the working folder */, version, 'windows', 1500);
 console.log(`Release notes:\n${notes}\n`);
 const names = [`Cutout-${version}-x64.appx`, `Cutout-${version}-arm64.appx`];
 if (dry) { console.log(`[dry run] would create a submission with ${names.join(' and ')}, publish as soon as certified, and commit it. Nothing changed.`); process.exit(0); }

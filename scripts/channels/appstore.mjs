@@ -74,7 +74,7 @@ else ver = (await write(`create version ${version}, release after approval`, 'PO
 if (build) await write(`attach build ${build.id}`, 'PATCH', `/appStoreVersions/${ver.id}/relationships/build`, { data: { type: 'builds', id: build.id } });
 
 // 4. What's New (every localization; the listing is English only)
-const notes = storeNotes(fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'), version, 'mac', 4000);
+const notes = storeNotes(fs.readFileSync('CHANGELOG.md', 'utf8') /* the release tag's, from the working folder */, version, 'mac', 4000);
 console.log(`What's New:\n${notes}\n`);
 const locs = ver.id === '(dry run)' ? [] : (await api('GET', `/appStoreVersions/${ver.id}/appStoreVersionLocalizations`)).data;
 for (const l of locs) await write(`set What's New (${l.attributes.locale})`, 'PATCH', `/appStoreVersionLocalizations/${l.id}`, { data: { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: notes } } });
