@@ -5,11 +5,22 @@
 //     the update check, Move to Applications or the installer). The comment doesn't show on GitHub.
 import fs from 'node:fs';
 
-export function section(changelog, version) {
-  const esc = version.replace(/\./g, '\\.');
-  const m = changelog.replace(/\r/g, '').match(new RegExp(`^## ${esc}\\b[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm'));
-  if (!m) throw new Error(`CHANGELOG.md has no ${version} section`);
-  return m[1].trim();
+// The lines under "## x.y.z (date)" up to the next "## ", plus that heading line
+export function sectionWithHeading(changelog, version) {
+  const lines = changelog.replace(/\r/g, '').split('\n');
+  const start = lines.findIndex(l => l === `## ${version}` || l.startsWith(`## ${version} `));
+  if (start < 0) throw new Error(`CHANGELOG.md has no ${version} section`);
+  let end = lines.findIndex((l, i) => i > start && l.startsWith('## '));
+  if (end < 0) end = lines.length;
+  return { heading: lines[start], body: lines.slice(start + 1, end).join('\n').trim() };
+}
+export const section = (changelog, version) => sectionWithHeading(changelog, version).body;
+
+// Removes <!-- … --> comments (repeated until none is left, so nothing can rebuild one)
+export function stripComments(s) {
+  let prev;
+  do { prev = s; s = s.replace(/ ?<!--[\s\S]*?(-->|$)/g, ''); } while (s !== prev);
+  return s.replaceAll('<!--', '').replaceAll('-->', '');
 }
 
 const plain = s => s
@@ -21,7 +32,7 @@ export function storeNotes(changelog, version, store /* 'mac' | 'windows' */, ma
   const lines = [];
   for (let line of section(changelog, version).split('\n')) {
     if (line.includes('<!-- download -->')) continue;
-    line = line.replace(/<!--[\s\S]*?-->/g, '').trimEnd();
+    line = stripComments(line).trimEnd();
     const item = line.match(/^- (.*)$/);
     let text = item ? item[1] : line;
     if (text.startsWith(other + ':')) continue;
