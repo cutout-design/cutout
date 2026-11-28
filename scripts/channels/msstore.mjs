@@ -37,6 +37,7 @@ console.log(`App: ${app.primaryName}; last published: ${app.lastPublishedApplica
 const pending = app.pendingApplicationSubmission;
 if (pending) {
   const s = await api('GET', `${API}/submissions/${pending.id}`);
+  if (dry) { console.log(`[dry run] A submission is already open (${s.status}); a real run would stop here until it's done. Sign-in and access work.`); process.exit(0); }
   throw new Error(`A submission is already open (${s.status}${s.statusDetails?.errors?.length ? ': ' + JSON.stringify(s.statusDetails.errors) : ''}). Microsoft takes one at a time: wait for it to finish, or delete the draft in Partner Center, then rerun this job.`);
 }
 
