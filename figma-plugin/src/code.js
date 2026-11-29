@@ -129,7 +129,7 @@ async function start() {
   const html = __html__.replace('"__CUTOUT_PREFS__"', () => prefsJson); // (a function: no $ patterns)
   figma.showUI(html, { width: win.w, height: win.h, themeColors: true, title: 'Cutout' });
   if (single) figma.ui.postMessage({ type: 'open', bytes: single.bytes, width: single.size.width, height: single.size.height, name: node.name, nodeId: node.id, profile: profileOf() });
-  else figma.ui.postMessage({ type: 'openLayers', k: multi.k, union: multi.union, shrunk: multi.shrunk, parentId: node.parent.id, layers: multi.layers, profile: profileOf() });
+  else figma.ui.postMessage({ type: 'openLayers', k: multi.k, union: multi.union, shrunk: multi.shrunk, parentId: multi.parentId, layers: multi.layers, profile: profileOf() });
 
   let resizeFrom = null; // window position and zoom when an edge drag began
   let maximized = null;  // size and position to go back to after a double-click maximize

@@ -194,7 +194,9 @@
     // (object: a rendered Figma object, not a photo; Flatten on it alone makes it an image on Done)
     const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, hostFull, opened }) => ({ canvas, name, x, y, w, h, hostFull, object: opened.kind !== 'image' })));
     C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
-    multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...msg.layers.map(l => l.index)), src: new Map() };
+    // (topIndex: where new layers go when none of the opened ones is left, counted in the main parent)
+    const mine = msg.layers.filter(l => !l.parentId || l.parentId === msg.parentId);
+    multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...(mine.length ? mine : msg.layers).map(l => l.index)), src: new Map() };
     made.forEach((l, i) => {
       const { opened, canvas, x, y, w, h, hostFull } = items[i];
       const { bytes, ...info } = opened; // (keep what code.js checks at Done, not the bytes)
@@ -285,7 +287,9 @@
       else ops.push({ ...base, action: 'replace', ...(await encodeFor(l.canvas, g.w / k)) });
     }
     // the layers from Figma in their opened order (bottom → top), to see whether Cutout reordered them
-    const opened = [...M.src.values()].sort((a, b) => a.opened.index - b.opened.index).map(s => s.opened.nodeId).filter(id => order.includes(id));
+    // (as layers.js sorts them: the main parent's first, then the others, each by index)
+    const rank = s => (!s.opened.parentId || s.opened.parentId === M.parentId ? 0 : 1);
+    const opened = [...M.src.values()].sort((a, b) => rank(a) - rank(b) || a.opened.index - b.opened.index).map(s => s.opened.nodeId).filter(id => order.includes(id));
     const reordered = order.filter(id => !id.startsWith('new:')).join() !== opened.join();
     if (!added.length && !reordered && ops.every(op => op.action === 'keep')) { send({ type: 'cancel' }); return; }
     send({ type: 'doneLayers', k, union: M.union, parentId: M.parentId, topIndex: M.topIndex, ops, added, order });

@@ -73,15 +73,19 @@ function stage(editorType = 'figjam') {
     createRectangle() { const r = node('RECTANGLE', { name: 'Rectangle', fills: [], strokes: [], strokeWeight: 1, strokeAlign: 'INSIDE', effects: [], cornerRadius: 0 }); calls.created.push(r); return r; },
     createFrame() {
       const f = node('FRAME', { children: [], appendChild(n) { n.parent = this; this.children.push(n); n._t = [[1, 0, n._t[0][2] - this._t[0][2]], [0, 1, n._t[1][2] - this._t[1][2]]]; },
-        async exportAsync(o) { calls.exports.push({ id: this.id, frame: true, x: this.x, y: this.y, w: this.width, h: this.height, inside: this.children.map(c => `${c.x},${c.y}`).join(), ...o }); return new Uint8Array(PNG); } });
+        async exportAsync(o) { calls.exports.push({ id: this.id, frame: true, x: this.x, y: this.y, w: this.width, h: this.height, inside: this.children.map(c => `${c.x},${c.y}`).join(), copyT: this.children[0] && this.children[0]._t, ...o }); if (calls.hang) return new Promise(() => {}); return new Uint8Array(PNG); } });
       calls.frames.push(f); return f;
     },
     async getNodeByIdAsync(id) { return [section, ...registry].find(n => n.id === id && !n.removed && !n.gone) || null; },
+    handlers: {}, on(type, f) { this.handlers[type] = f; },
     showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
     closePlugin(m) { calls.closed = m === undefined ? '' : m; },
     commitUndo() { calls.undo++; },
   };
-  return { figma, calls, section, node, image };
+  const container = (props = {}) => node('SECTION', { noRender: true, children: [], ...props,
+    insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
+    appendChild(n) { this.insertChild(this.children.length, n); } });
+  return { figma, calls, section, node, image, container };
 }
 
 /** Runs the built plugin code against a stage; resolves once it closed or opened its window. */
@@ -138,6 +142,59 @@ export default async function figjamTests({ root }) {
     const st = stage(), empty = st.node('SECTION', { noRender: true, children: [] }); st.section.appendChild(empty);
     await run(code, st, [empty]);
     check('...an empty section: nothing to open', st.calls.closed === 'Nothing visible to open' && !st.calls.posted.length, st.calls.closed);
+  }
+  // Sections (owner's rules): hidden contents or a locked section open nothing; a locked object a section
+  // brought in is left out
+  {
+    const st = stage(), hid = st.container({ sectionContentsHidden: true }), k = st.node('STICKY', { noRender: true }); st.section.appendChild(hid); hid.appendChild(k);
+    await run(code, st, [hid]);
+    check('a section with its contents hidden opens nothing', st.calls.closed === 'Nothing visible to open' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
+    // ("Lock all": the objects stay in it; "Lock background only" moves them out onto the board)
+    const st = stage(), lk = st.container({ locked: true }), k = st.node('STICKY', { noRender: true }); st.section.appendChild(lk); lk.appendChild(k);
+    await run(code, st, [lk]);
+    check('...a locked section opens nothing (unlock it first)', st.calls.closed === 'Unlock the section first' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
+    const st = stage(), lk = st.container({ locked: true }), k = st.node('STICKY', { noRender: true }); st.section.appendChild(lk); lk.appendChild(k);
+    await run(code, st, [k]);
+    check('...and an object picked inside a locked section is refused', st.calls.closed === 'Unlock the section first' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
+    const st = stage(), sec = st.container(), a = st.node('STICKY', { noRender: true }), b = st.node('STICKY', { noRender: true, locked: true }); st.section.appendChild(sec); sec.appendChild(a); sec.appendChild(b);
+    await run(code, st, [sec]);
+    const m = st.calls.posted[0];
+    check('...a locked object in a selected section is left out, the rest opens', !!m && m.layers.length === 1 && m.layers[0].nodeId === a.id, m ? m.layers.map(l => l.nodeId).join() : st.calls.closed);
+  }
+  {
+    // a section that isn't at the bottom of the board, its contents flattened: the new image goes into it
+    const st = stage(), first = st.node('STICKY', { noRender: true }); st.section.appendChild(first);
+    const sec = st.container(); st.section.appendChild(sec);
+    const a = st.node('STICKY', { noRender: true, width: 100, height: 100 }), b = st.node('STICKY', { noRender: true, width: 100, height: 100, _t: [[1, 0, 200], [0, 1, 0]] }); sec.appendChild(a); sec.appendChild(b);
+    await run(code, st, [sec]);
+    const m = st.calls.posted[0];
+    const said = m && await done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 1, order: ['new:1'],
+      ops: m.layers.map(l => ({ nodeId: l.nodeId, opened: l, action: 'remove' })), added: [{ id: 1, name: 'Flat', x: 0, y: 0, w: 300 * m.k, h: 100 * m.k, visible: true, bytes: [1], density: m.k, from: m.layers.map(l => l.nodeId) }] });
+    const img = st.calls.created[0];
+    check('a selected section flattened: the new image goes into that section', !!m && m.parentId === sec.id && !!img && img.parent === sec, `${m && m.parentId} / ${img && img.parent && img.parent.id} (section ${sec.id}); ${said}`);
+  }
+  {
+    // a turned sticky: its copy goes into the temporary frame by its whole transform, not its x
+    const c = Math.cos(Math.PI / 12), sn = Math.sin(Math.PI / 12);
+    const st = stage(), k = st.node('STICKY', { noRender: true, width: 240, height: 240, _t: [[c, -sn, 300], [sn, c, 200]] }); st.section.appendChild(k);
+    await run(code, st, [k]);
+    const ex = st.calls.exports.find(e => e.frame), T = ex && ex.copyT;
+    check('a turned sticky goes into the temporary frame turned, where it is', !!T && Math.abs(T[0][0] - c) < 1e-9 && Math.abs(T[1][0] - sn) < 1e-9 && Math.abs(T[0][2] - (300 - ex.x)) < 1e-9 && Math.abs(T[1][2] - (200 - ex.y)) < 1e-9, JSON.stringify(T));
+  }
+  {
+    // Figma stops the plugin while a picture is being taken: the temporary frame is removed on close
+    const st = stage(), k = st.node('STICKY', { noRender: true }); st.section.appendChild(k);
+    st.calls.hang = true;
+    await run(code, st, [k]);
+    const f = st.calls.frames[0], before = !!f && !f.removed;
+    if (st.figma.handlers.close) st.figma.handlers.close();
+    check('...stopped while picturing: the temporary frame is removed when the plugin closes', before && f.removed && f.name === 'Cutout (temporary)', `${before}, ${f && f.removed}, ${f && f.name}`);
   }
   // A connector: pictured through a temporary frame around its box (a copy inside, in its place), both removed
   {

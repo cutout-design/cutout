@@ -13,20 +13,35 @@ function refuseReason(n) {
   if ('isMask' in n && n.isMask) return 'Masks can’t be opened yet';
   if ('locked' in n && n.locked) return FIGJAM ? 'Unlock the objects first' : 'Unlock the layers first';
   if (n.parent && n.parent.type === 'BOOLEAN_OPERATION') return 'Parts of a boolean shape can’t be replaced. Select the whole shape';
-  for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
+  for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) {
+    if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
+    if (FIGJAM && p.type === 'SECTION' && p.locked) return 'Unlock the section first'; // (FigJam's "Lock all")
+  }
   return null;
 }
 /** FigJam: a selected section counts as everything in it (sections inside included); the section itself
  *  isn't opened and stays on the board (Figma gives no exact place for a section's picture: its render
- *  adds the title and padding, and a section can't go into the temporary frame of framedPicture). */
+ *  adds the title and padding, and a section can't go into the temporary frame of framedPicture).
+ *  Owner's rules: a section with its contents hidden opens nothing; a locked section ("Lock all")
+ *  opens nothing (its objects can't be edited); a locked object a section brought in is left out (one
+ *  selected by itself is refused). FigJam's "Lock background only" moves the section's objects out
+ *  onto the board (checked in FigJam desktop), so they open like any others. locked: a locked section
+ *  was why nothing is left. */
 function expandSections(sel) {
   const out = [], seen = new Set();
-  const walk = n => {
-    if (n.type === 'SECTION') { for (const c of n.children) walk(c); return; }
+  let locked = false;
+  const walk = (n, viaSection) => {
+    if (n.type === 'SECTION') {
+      if (n.locked) { locked = true; return; }
+      if (n.sectionContentsHidden) return;
+      for (const c of n.children) walk(c, true);
+      return;
+    }
+    if (viaSection && 'locked' in n && n.locked) return;
     if (!seen.has(n.id)) { seen.add(n.id); out.push(n); }
   };
-  for (const n of sel) walk(n);
-  return out;
+  for (const n of sel) walk(n, false);
+  return { nodes: out, locked };
 }
 /** A picture with a known place for FigJam's own objects (stickies, shapes, code blocks, tables,
  *  connectors): FigJam gives them no render bounds, and their box leaves out what's drawn outside it (a
@@ -35,17 +50,27 @@ function expandSections(sel) {
  *  margin, and the frame's picture is taken: a frame's picture is exactly the frame. Frame and copy are
  *  removed again; the plugin window trims the empty margin off (host.js). Checked in FigJam desktop. */
 const MARGIN = n => Math.max(40, (typeof n.strokeWeight === 'number' ? n.strokeWeight : 2) * 8);
+// The temporary frames still on the board: removed when the plugin closes, even if Figma stopped it
+// while a picture was being taken (Cancel on the running notice skips `finally`)
+const TEMPORARY = new Set();
+try { figma.on('close', () => { for (const t of TEMPORARY) try { if (!t.removed) t.remove(); } catch (_) { /* gone */ } }); } catch (_) { /* (no events in tests) */ }
 async function framedPicture(n, r, k) {
   const bb = n.absoluteBoundingBox, f = figma.createFrame();
+  TEMPORARY.add(f);
   let copy = null;
   try {
-    f.fills = []; f.clipsContent = true; f.x = r.x; f.y = r.y; f.resizeWithoutConstraints(r.w, r.h);
+    f.name = 'Cutout (temporary)'; f.fills = []; f.clipsContent = true; f.x = r.x; f.y = r.y; f.resizeWithoutConstraints(r.w, r.h);
     copy = n.clone(); f.appendChild(copy);
-    copy.x = bb.x - r.x; copy.y = bb.y - r.y; // (inside the frame: back where the object is)
+    // inside the frame, back where the object is: by its whole transform (a turned object's x is a
+    // corner, not its box's left); a connector is placed by its box (its shape follows its ends)
+    const T = n.absoluteTransform;
+    if (n.type === 'CONNECTOR' || !T) { copy.x = bb.x - r.x; copy.y = bb.y - r.y; }
+    else copy.relativeTransform = [[T[0][0], T[0][1], T[0][2] - r.x], [T[1][0], T[1][1], T[1][2] - r.y]];
     return await f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
   } finally {
     try { if (copy && !copy.removed) copy.remove(); } catch (_) { /* goes with the frame */ }
     try { if (!f.removed) f.remove(); } catch (_) { /* already gone */ }
+    TEMPORARY.delete(f);
   }
 }
 /* ---------- FigJam connectors: removing an object deletes the connectors joined to it (or to anything
@@ -166,8 +191,8 @@ function slotFrame(n, child, r) {
  *  the document uses it, so the image opens at its own pixels (edits keep them all).
  *  close: what to do with a refusal's message (the placement tests keep it and go on). */
 async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
-  const picked = FIGJAM ? expandSections(sel) : sel;
-  if (!picked.length) { close('Nothing visible to open'); return; } // (only empty sections)
+  const ex = FIGJAM ? expandSections(sel) : { nodes: sel, locked: false }, picked = ex.nodes;
+  if (!picked.length) { close(ex.locked ? 'Unlock the section first' : 'Nothing visible to open'); return; } // (only empty, hidden or locked sections)
   const nodes = picked.filter(n => n.visible !== false);
   if (!nodes.length) { close(FIGJAM ? 'The selected objects are hidden' : 'The selected layers are hidden'); return; }
   // In Figma files, layers from one frame (one document maps back to one parent). On a FigJam board,
@@ -236,7 +261,7 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
     index: it.node.parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
     rect: it.rect,
   }));
-  return { k, union, shrunk, layers: items.map((it, i) => ({ ...opened[i], bytes: it.bytes })), opened };
+  return { k, union, shrunk, parentId: parent.id, layers: items.map((it, i) => ({ ...opened[i], bytes: it.bytes })), opened };
 }
 
 /* ---------- Done for a layers document (see host.js doneLayers()) */
