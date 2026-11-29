@@ -5,6 +5,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 ## Unreleased
 
 - Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it.
+- Cutout is in the Mac App Store, as Cutout Image Editor. The App Store installs and updates it.
 
 ## 2.1.0 (2026-11-28)
 

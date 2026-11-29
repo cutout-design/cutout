@@ -308,10 +308,10 @@ Every number field (sizes, positions, tolerance, spacing, dialogs) accepts math,
 Open the **Cutout** menu (top-left):
 
 - **Theme**: System (follows your computer), Light or Dark. In the desktop app, the window's title bar follows it too.
-- **Check for Updates** (desktop app): asks GitHub right away whether a new version is out. On the Mac app it's in the menu bar instead (Cutout → Check for Updates). The Microsoft Store version has none: the Store updates it.
+- **Check for Updates** (desktop app): asks GitHub right away whether a new version is out. On the Mac app it's in the menu bar instead (Cutout → Check for Updates). The Mac App Store and Microsoft Store versions have none: the stores update them.
 - **About Cutout**: the version you're running, with links to the User Guide (this guide) and Cutout's privacy policy (cutout.design/privacy). On the Mac app, About is in the menu bar instead (Cutout → About Cutout), and both links are in the Help menu: User Guide and Privacy Policy.
 
-**Updates.** Once a day the desktop app checks GitHub for a new version. When there is one, it asks: **Download Update** downloads it in the background, **Later** asks again the next day, and **Skip This Version** stops asking about that version (Check for Updates still shows it). A message shows the download progress. Once downloaded, **Restart to Update** restarts Cutout with the new version (asking first if you have unsaved changes), or it installs the next time you quit. The check sends nothing about you or your images. The browser version is always the latest and never checks. Neither does the Microsoft Store version, which the Store keeps up to date.
+**Updates.** Once a day the desktop app checks GitHub for a new version. When there is one, it asks: **Download Update** downloads it in the background, **Later** asks again the next day, and **Skip This Version** stops asking about that version (Check for Updates still shows it). A message shows the download progress. Once downloaded, **Restart to Update** restarts Cutout with the new version (asking first if you have unsaved changes), or it installs the next time you quit. The check sends nothing about you or your images. The browser version is always the latest and never checks. Neither do the Mac App Store and Microsoft Store versions, which the stores keep up to date.
 
 Cutout remembers its settings (theme, tolerances, eraser size, marquee shape, proportion locks and so on) between sessions.
 
