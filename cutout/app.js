@@ -54,6 +54,10 @@
    *  'figmaPaste' (decoding a Figma copy, which needs figma.js and the network), 'new' (New starts an
    *  empty document; a host opens one itself), 'dragOut' (dragging a layer out as a file). */
   const can = f => !Host || !(Host.off || []).includes(f);
+  /** Shortcuts the host app keeps for itself (Host.takenKeys, e.g. Figma's Ctrl+1): never shown in
+   *  menus or tooltips, since pressing them does something in the host instead. */
+  const TAKEN_KEYS = new Set(Host && Host.takenKeys || []);
+  const shownKey = k => k && !TAKEN_KEYS.has(k) ? k : null;
   const Platform = {
     /** True in the desktop app (Electron). */
     isNative: !!Native,
@@ -926,6 +930,26 @@
     const l = activeLayer(), clip = (l && l.visible && extractFromLayer(l, sel)) || extractMerged(sel);
     if (!clip) { toast('Selection is empty'); return; }
     saveCanvasAs(clip.canvas, `${docName}-selection`);
+  }
+
+  /** Flatten (Ctrl+E, as in Figma; Fireworks' Flatten Selection): the selected layers become one
+   *  bitmap layer, looking the same, in the place of the topmost. Hidden ones are left as they are. */
+  function flattenSelected() {
+    const picked = state.layers.filter(l => state.selected.has(l.id));
+    if (picked.length < 2) { toast('Select two or more layers'); return; }
+    const shown = picked.filter(l => l.visible);
+    if (shown.length < 2) { toast(shown.length ? 'Only one of them is visible' : 'The layers are hidden'); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of shown) { x0 = Math.min(x0, l.x); y0 = Math.min(y0, l.y); x1 = Math.max(x1, l.x + l.canvas.width); y1 = Math.max(y1, l.y + l.canvas.height); }
+    const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const c = composite(rect, { ids: new Set(shown.map(l => l.id)) }), t = trimmed(c);
+    pushHistory();
+    const top = shown[shown.length - 1];
+    const n = t ? newLayer(t.canvas, rect.x + t.dx, rect.y + t.dy, top.name) : newLayer(c, rect.x, rect.y, top.name);
+    insertAbove(n, top.id);
+    for (const l of shown) removeLayer(l.id);
+    selectOnly(n.id);
+    changed();
   }
 
   function deleteSelectedLayers() {
@@ -2421,9 +2445,10 @@
       b.innerHTML = `<span></span><kbd class="menu-key"></kbd>`;
       b.firstChild.textContent = it.label;
       if (hasChecks) b.firstChild.prepend(Object.assign(document.createElement('span'), { className: 'check', textContent: it.checked ? '✓' : '' }));
-      if (it.key) b.lastChild.textContent = fmtKeys(it.key); else b.lastChild.remove();
+      const itKey = shownKey(it.key);
+      if (itKey) b.lastChild.textContent = fmtKeys(itKey); else b.lastChild.remove();
       b.setAttribute('aria-label', it.label);
-      if (it.key && /^(Ctrl|Alt|Shift|Del|F\d)/.test(it.key)) b.setAttribute('aria-keyshortcuts', it.key.replace(/Ctrl/g, IS_MAC ? 'Meta' : 'Control').replace(/^Del$/, 'Delete'));
+      if (itKey && /^(Ctrl|Alt|Shift|Del|F\d)/.test(itKey)) b.setAttribute('aria-keyshortcuts', itKey.replace(/Ctrl/g, IS_MAC ? 'Meta' : 'Control').replace(/^Del$/, 'Delete'));
       b.addEventListener('click', () => { closeMenu(); it.run(); });
       menuEl.appendChild(b);
     }
@@ -2460,9 +2485,8 @@
   const artboardMenu = () => [
     { label: 'Copy artboard', key: 'Ctrl+C', run: () => { state.selected.clear(); state.active = null; state.sel = null; changed(); copy(false); } },
     ...pasteMenuItems(),
-    '-',
-    { label: 'Save', key: 'Ctrl+S', run: () => save(false) },
-    ...(can('saveFile') ? [{ label: 'Save as…', key: 'Ctrl+Shift+S', run: () => save(true) }] : []),
+    // (in a host, the host's own button (the plugin's Done) ends the session; Ctrl+S still does)
+    ...(Host ? [] : ['-', { label: 'Save', key: 'Ctrl+S', run: () => save(false) }, { label: 'Save as…', key: 'Ctrl+Shift+S', run: () => save(true) }]),
     '-',
     { label: 'Canvas size…', key: 'Ctrl+Alt+C', run: openCanvasDialog },
     { label: 'Image size…', key: 'Ctrl+Alt+I', run: openImageDialog },
@@ -2480,6 +2504,7 @@
       '-',
       { label: 'Edit pixels', key: 'Double-click', disabled: !one, run: () => setTool('marquee') },
       { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && isScaled(x)), run: originalSize },
+      { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2, run: flattenSelected },
       '-',
       { label: 'Flip horizontal', key: 'Shift+H', run: () => transformLayers('h') },
       { label: 'Flip vertical', key: 'Shift+V', run: () => transformLayers('v') },
@@ -3369,7 +3394,7 @@
       else if (key === 'j') selToLayer(shift);
       else if (key === 'o') openFiles();
       else if (key === 'n') newDocument();
-      else if (key === 'e') save(true); // old Export shortcut = Save As
+      else if (key === 'e' && !shift) flattenSelected(); // as in Figma (it used to be a second Save as)
       else if (code === 'Equal' || code === 'NumpadAdd') zoomStep(1);
       else if (code === 'Minus' || code === 'NumpadSubtract') zoomStep(-1);
       else if (code === 'Digit0' || code === 'Numpad0') fitView(false);
@@ -3503,6 +3528,7 @@
     copy: () => copy(false),
     save: () => save(false),
     originalSize,
+    flatten: flattenSelected,
     selDelete: deleteSelectionPixels,
     copyToLayer: () => selToLayer(false),
     cutToLayer: () => selToLayer(true),
@@ -3552,6 +3578,7 @@
     // Align / distribute: Pointer tool with layers selected (distribute needs 3+).
     $('#alignProps').classList.toggle('show', state.tool === 'pointer' && state.selected.size > 0 && !state.sel);
     $$('#alignProps [data-distribute]').forEach(b => { b.disabled = state.selected.size < 3; });
+    $('#btnFlatten').disabled = state.selected.size < 2;
     // Spacing field: the gap when all gaps are equal, "Mixed" otherwise; off unless the selection is a row/column.
     const run = state.tool === 'pointer' && !state.sel ? selectionRun() : null, gn = $('#gapNum');
     $('#spacingField').classList.toggle('disabled', !run);
@@ -4087,6 +4114,7 @@
   changed();
   Platform.onOpenFiles(files => openFiles(files)); // desktop app: Open with, command line, second launch
   if (Platform.canReadClipboard) $('#btnPaste').hidden = false;
+  if (TAKEN_KEYS.size) $$('[title]').forEach(el => { for (const k of TAKEN_KEYS) el.title = el.title.replace(` (${k})`, ''); });
   if (IS_MAC) $$('[title]').forEach(el => { el.title = fmtKeys(el.title); }); // ⌘ / ⌥ / ⇧ in tooltips
   $$('svg').forEach(el => el.setAttribute('aria-hidden', 'true')); // icons are decoration: each control has a name
 

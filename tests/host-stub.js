@@ -4,6 +4,7 @@
 window.__host = { prefs: null, done: null, theme: 'dark' };
 window.cutoutHost = {
   off: ['saveFile', 'theme', 'appMenu', 'clipboard', 'figmaPaste', 'new', 'dragOut'],
+  takenKeys: ['Ctrl+1', 'Ctrl+O', 'Ctrl+Alt+I'],
   prefs: { wandTol: 77 },
   savePrefs(p) { window.__host.prefs = p; },
   theme() { return window.__host.theme; },

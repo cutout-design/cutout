@@ -149,6 +149,33 @@ window.moreTests = async () => {
     // The old check doubled its time with each comment: 40 of them froze the window for hours
     r = await pasteSvg('<!---->'.repeat(40) + 'x</svg>');
     check('SVG paste: crafted comment text is checked quickly', !r.layer && r.ms < 200, `${Math.round(r.ms)} ms`);
+    // Flatten (Ctrl+E): the selected visible layers become one, looking the same, in the place of the
+    // topmost; a hidden selected layer stays as it is; one undo step
+    reset();
+    C.addImageLayer(image(200, 100, g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 200, 100); }), 'Paper'); await wait(20);
+    const sq = (w, color) => image(w, w, g => { g.fillStyle = color; g.fillRect(0, 0, w, w); });
+    for (const [name, c, x, y] of [['Red', sq(40, '#ff0000'), 10, 10], ['Blue', sq(20, '#0000ff'), 40, 40], ['Green', sq(10, '#00ff00'), 100, 10]]) {
+      C.addImageLayer(c, name); await wait(10); const l = S.layers[S.layers.length - 1]; l.x = x; l.y = y;
+    }
+    const [paper, red, blue, green] = S.layers; green.visible = false; C.changed();
+    S.selected = new Set([red.id]); S.active = red.id; C.changed();
+    key('e', { ctrlKey: true }); await wait(20);
+    check('Flatten needs two or more layers', S.layers.length === 4 && /two or more/.test($('#toast').textContent), $('#toast').textContent);
+    S.selected = new Set([red.id, blue.id, green.id]); S.active = blue.id; C.changed();
+    key('e', { ctrlKey: true }); await wait(30);
+    const flat = S.layers[1], pxAt = (l, x, y) => [...C.ctx2d(l.canvas).getImageData(x - l.x, y - l.y, 1, 1).data].slice(0, 3).join(',');
+    check('Flatten merges the visible selected layers in place', S.layers.length === 3 && S.layers[0] === paper && S.layers[2] === green && flat.x === 10 && flat.y === 10 && flat.canvas.width === 50 && flat.canvas.height === 50, S.layers.map(l => `${l.name} ${l.x},${l.y} ${l.canvas.width}×${l.canvas.height}`).join(' | '));
+    check('...looking the same (blue over red), named after the top one, selected', pxAt(flat, 45, 45) === '0,0,255' && pxAt(flat, 15, 15) === '255,0,0' && flat.name === 'Blue' && S.selected.size === 1 && S.active === flat.id, `${pxAt(flat, 45, 45)} / ${pxAt(flat, 15, 15)} / ${flat.name}`);
+    check('...and leaves a hidden selected layer as it was', !green.visible && green.x === 100);
+    key('z', { ctrlKey: true }); await wait(20);
+    S.selected = new Set([S.layers[1].id, S.layers[2].id]); C.changed(); await wait(10);
+    const fbtn = $('#btnFlatten'), shownWithTwo = !fbtn.disabled && $('#alignProps').classList.contains('show');
+    S.selected = new Set([S.layers[1].id]); C.changed(); await wait(10);
+    check('the options bar has Flatten, on with two or more layers', shownWithTwo && fbtn.disabled);
+    check('undo brings the layers back', S.layers.length === 4 && S.layers.map(l => l.name).join() === 'Paper,Red,Blue,Green', S.layers.map(l => l.name).join());
+    key('e', { ctrlKey: true, shiftKey: true }); await wait(20);
+    check('Ctrl+Shift+E does nothing', S.layers.length === 4 && !document.querySelector('dialog[open]'));
+
     // About Cutout links to the privacy page (app stores ask for a link in the app); OK has the focus
     $('#appMenu').click(); await wait(30);
     const about = [...document.querySelectorAll('#menu .menu-item')].find(b => b.getAttribute('aria-label') === 'About Cutout');

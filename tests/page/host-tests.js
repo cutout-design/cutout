@@ -27,6 +27,8 @@ window.hostTests = async () => {
   // What the host switched off is gone; what's left works through the host
   check('the Cutout menu is hidden', $('#appMenu').hidden);
   check('the Copy button is hidden', $('.topbar [data-cmd="copy"]').hidden);
+  // (without a host these tooltips name the keys, see index.html)
+  check('tooltips leave out keys the host keeps', $('[data-cmd="open"]').title === 'Open image' && $('#zoomLabel').title === 'Click for 100%', `${$('[data-cmd="open"]').title} / ${$('#zoomLabel').title}`);
   check('settings come from the host', S.opts.wandTol === 77, String(S.opts.wandTol));
   // (flip the host's theme both ways, so the machine's own theme can't make this pass)
   const themeWas = document.documentElement.dataset.theme;
@@ -96,6 +98,20 @@ window.hostTests = async () => {
 
   // Layer menu and dragging a layer row: no Save layer as…, and only a private drag type
   C.setTool('pointer'); S.sel = null; S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
+  // Artboard menu: no Save (the host's Done button ends the session), and no label for a key the
+  // host keeps (Ctrl+Alt+I, Ctrl+O). The artboard's own menu needs a click on the artboard with no
+  // layer under it (the layers are moved aside for that); outside the artboard there is another menu.
+  const ctx = (x, y) => { vc.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...client(x, y) })); return [...document.querySelectorAll('#menu .menu-item')]; };
+  const noKey = b => !!b && !b.querySelector('kbd') && !b.hasAttribute('aria-keyshortcuts');
+  S.selected = new Set(); S.active = null; S.layers.forEach(l => { l.x += 1000; }); C.changed(); await wait(20);
+  const abButtons = ctx(100, 50), abItems = abButtons.map(b => b.getAttribute('aria-label'));
+  const imgItem = abButtons.find(b => b.getAttribute('aria-label') === 'Image size…');
+  key('Escape'); await wait(10);
+  const outButtons = ctx(260, 50), openItem = outButtons.find(b => b.getAttribute('aria-label') === 'Open…');
+  key('Escape'); S.layers.forEach(l => { l.x -= 1000; }); C.changed(); await wait(20);
+  check('no Save in the artboard menu', abItems.includes('Image size…') && !abItems.includes('Save'), abItems.join(' | '));
+  check('menus show no key the host keeps (Image size, Open)', noKey(imgItem) && noKey(openItem), `${imgItem ? imgItem.textContent : 'no Image size'} / ${openItem ? openItem.textContent : 'no Open'}`);
+  S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
   const layerItems = await menu(100, 50, '');
   check('no Save layer as… in the layer menu', layerItems.length > 0 && !layerItems.includes('Save layer as…'), `${layerItems.length} items`);
   const row = document.querySelector(`.layer[data-id="${base.id}"]`), dt = new DataTransfer();

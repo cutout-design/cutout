@@ -109,10 +109,11 @@ Every pasted or opened image is a layer. The Layers panel lists them top first.
 - **Rename**: double-click the name, press F2, or right-click → Rename. Enter keeps the name, Esc cancels.
 - **Reorder**: drag rows up or down. Or use Ctrl+] / Ctrl+[ (forward / backward) and Ctrl+Shift+] / Ctrl+Shift+[ (to front / to back).
 - **Delete**: the Delete key, or Delete in the right-click menu.
+- **Flatten**: select two or more layers and press Ctrl+E (as in Figma) or click Flatten in the options bar to merge them into one bitmap layer that looks the same, in the place of the top one. Hidden layers in the selection stay as they are.
 - **Drag a row out of Cutout** to save that layer as a PNG file: onto the desktop, into a folder, or into Figma.
 - Hover over a row to see the layer's size and position.
 
-**Right-click a layer** (on the canvas or in the panel; on the canvas only while there is no pixel selection, since then right-click shows the selection menu) for: Copy, Cut, Duplicate, Rename, Delete, Edit pixels, Original size, Flip horizontal, Flip vertical, Rotate 90° right or left, Straighten, Shrink to content, Clear corners, Save layer as…, Fit artboard to layer, the four arrange commands, and Show or Hide.
+**Right-click a layer** (on the canvas or in the panel; on the canvas only while there is no pixel selection, since then right-click shows the selection menu) for: Copy, Cut, Duplicate, Rename, Delete, Edit pixels, Original size, Flatten, Flip horizontal, Flip vertical, Rotate 90° right or left, Straighten, Shrink to content, Clear corners, Save layer as…, Fit artboard to layer, the four arrange commands, and Show or Hide.
 
 Layers that become completely empty (all pixels erased or cut away) are removed automatically. Layers trim themselves to their visible pixels after edits, so a layer's box always fits its content.
 
@@ -360,7 +361,7 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 | Ctrl+V | Paste |
 | Ctrl+C / Ctrl+X | Copy / Cut |
 | Ctrl+S | Save |
-| Ctrl+Shift+S (or Ctrl+E) | Save as |
+| Ctrl+Shift+S | Save as |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 
@@ -374,6 +375,7 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 | F2 | Rename layer |
 | Arrow keys / Shift+arrow | Move 1 px / 10 px |
 | Shift+H / Shift+V | Flip horizontal / vertical |
+| Ctrl+E | Flatten the selected layers into one |
 | Ctrl+] / Ctrl+[ | Bring forward / Send backward |
 | Ctrl+Shift+] / Ctrl+Shift+[ | Bring to front / Send to back |
 | Alt+drag | Duplicate while dragging |
