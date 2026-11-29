@@ -172,6 +172,17 @@ async function runTestsInner() {
     const lab = label('Flattened (bottom → top)', 4100, 7050); lab.characters = `Flattened (bottom → top)\n→ ${names} ${ok ? '(right)' : '(WRONG, expected C, Flat, A)'}`;
     out.push('Flattened: ' + names + (ok ? '' : ' ERROR'));
   }
+  // a user's photo Figma shows at half size, edited at its own pixels (density 2 as opened): no size tag,
+  // so its 100% stays one image pixel per Figma pixel and Original size still offers it next time
+  let halfPhoto = null;
+  await layerCase('Layers: half-size photo edited', 7500, async h => { halfPhoto = rect('Half photo', 320, 210, 20, 20, img('FILL')); h.appendChild(halfPhoto); return [halfPhoto]; },
+    m => ({ ops: [{ nodeId: m.opened[0].nodeId, opened: m.opened[0], visible: true, action: 'image', bytes: MARKER, density: 2, dx: 0, dy: 0, place: false, ...docRect(m.opened[0], m) }], added: [], order: [m.opened[0].nodeId] }));
+  {
+    const tagged = halfPhoto && !halfPhoto.removed && halfPhoto.getPluginData('cutoutHash') !== '';
+    const lab = label('Half-size photo edited: size tag', 4100, 7500); lab.characters = `Half-size photo edited: size tag
+→ ${tagged ? 'tagged (WRONG, expected none)' : 'none (right)'}`;
+    out.push('Half-size photo tag: ' + (tagged ? 'tagged ERROR' : 'none'));
+  }
   figma.viewport.scrollAndZoomIntoView(page.children);
   console.log(out.join('\n'));
   figma.closePlugin(out.filter(l => /ERROR|can’t|need/.test(l)).length ? 'Some cases refused or failed (see console)' : 'Placement tests ran: check the markers');

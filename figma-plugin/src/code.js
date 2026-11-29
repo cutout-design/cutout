@@ -88,13 +88,14 @@ async function start() {
   const node = sel[0];
   let found = sel.length === 1 ? imageFillOf(node) : null;
   // An image layer Figma shows at another size than 100% (one image pixel per Figma pixel, as a pasted
-  // screenshot often is): opened as a layer at its Figma size, so Cutout's Original size can put it
-  // back to 100%, as Restore Image Dimensions does
+  // screenshot often is): opened as a layer, at its own pixels, so Cutout's Original size can mark it
+  // and Done puts it back to 100% in Figma, as Restore Image Dimensions does
   // (only a layer the layers path takes as it is: not a main component, inside an instance, a mask… those
   // keep the one-image path, which handles them)
   let at = null;
   if (found && !refuseReason(node) && plainImage(node) && !(await atFullSize(node, found.paint))) {
-    at = node.getPluginData('cutoutHash') === found.paint.imageHash ? Number(node.getPluginData('cutoutScale')) || 1 : 1;
+    const s = await figma.getImageByHash(found.paint.imageHash).getSizeAsync();
+    at = s.width / node.width; // (the document at the image's own pixels: edits keep them all)
     found = null;
   }
   let single = null, multi = null;

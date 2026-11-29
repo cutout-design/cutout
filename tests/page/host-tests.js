@@ -56,20 +56,18 @@ window.hostTests = async () => {
   const ex = C.exportDocument();
   check('exportDocument hands over the original pixels too', ex.layers[0].src === big && ex.layers[1].src === null);
 
-  // A host's 100% (the Figma plugin: a screenshot Figma shows at another size): Original size goes there,
-  // not to the pixels' own size; the layer's top left stays; undo, flips and copies keep it
+  // A layer the host shows at another size than its 100% (the Figma plugin: a screenshot Figma shows
+  // smaller): Original size marks it for the host (which resizes it on Done); its pixels don't change
   const shot = image(300, 200);
-  const [lf] = C.openLayersDocument(800, 600, [{ canvas: shot, name: 'Shot', x: 10, y: 20, full: { w: 600, h: 400 } }]);
+  const [lf] = C.openLayersDocument(800, 600, [{ canvas: shot, name: 'Shot', x: 10, y: 20, hostFull: { w: 300, h: 200 } }]);
   C.setTool('pointer'); S.selected = new Set([lf.id]); S.active = lf.id; C.changed(); await wait(20);
   const enabled = !$('#btnOrig').disabled;
   $('#btnOrig').click(); await wait(20);
   let lf2 = S.layers[0];
-  check('a host-set 100% size: Original size is on and goes there, top left kept', enabled && lf2.canvas.width === 600 && lf2.canvas.height === 400 && lf2.x === 10 && lf2.y === 20 && lf2.src === shot, `${lf2.canvas.width} × ${lf2.canvas.height} at ${lf2.x}, ${lf2.y}`);
+  check('a layer at another size in the host: Original size is on and marks it, pixels unchanged', enabled && lf2.atFull === true && lf2.canvas === shot && C.exportDocument().layers[0].atFull === true && /on Done/.test($('#toast').textContent), `${lf2.atFull}, ${$('#toast').textContent}`);
+  check('...then it is off (already marked)', $('#btnOrig').disabled);
   C.undo(); await wait(20); lf2 = S.layers[0];
-  key('H', { shiftKey: true, code: 'KeyH' }); await wait(20); lf2 = S.layers[0];
-  check('...after undo and a flip it is still there to go back to', lf2.canvas.width === 300 && !$('#btnOrig').disabled, `${lf2.canvas.width} wide`);
-  $('#btnOrig').click(); await wait(20); lf2 = S.layers[0];
-  check('...and Original size still gives it', lf2.canvas.width === 600 && lf2.canvas.height === 400, `${lf2.canvas.width} × ${lf2.canvas.height}`);
+  check('...and undo takes the mark back', !lf2.atFull && !$('#btnOrig').disabled && C.exportDocument().layers[0].atFull === false);
 
   // A host picks the document's color space (the Figma plugin: the file's color profile); the view follows
   // (outside a host the view follows the Color profile setting instead)

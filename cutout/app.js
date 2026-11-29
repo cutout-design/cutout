@@ -497,19 +497,19 @@
     l.x = Math.round(x);
     l.y = Math.round(y);
   }
-  /** The size Original size gives: the original pixels' own size, or the size a host set as the
-   *  layer's 100% (`l.full`, the Figma plugin: one image pixel per Figma pixel, in document pixels).
-   *  `l.full` belongs to one set of original pixels: a pixel edit (new `src`) leaves it behind. */
-  const fullSize = l => (l.full && l.full.of === l.src ? l.full : { w: l.src.width, h: l.src.height });
-  const isScaled = l => { if (!l || !l.src) return false; const f = fullSize(l); return l.canvas.width !== f.w || l.canvas.height !== f.h; };
+  const isScaled = l => !!(l && l.src && l.canvas !== l.src);
+  /** In a host, a layer can be at another size there than its pixels (the Figma plugin: an image
+   *  Figma shows smaller or larger than 100%). `l.hostFull` { w, h } is its 100% there; Original size
+   *  then marks it (`l.atFull`, undoable) and the host resizes it on Done. Its pixels don't change. */
+  const hostResizable = l => !!(l && l.hostFull && !l.atFull);
   function originalSize() {
-    const ls = state.layers.filter(l => state.selected.has(l.id) && isScaled(l));
+    const ls = state.layers.filter(l => state.selected.has(l.id) && (isScaled(l) || hostResizable(l)));
     if (!ls.length) { toast('Already at original size'); return; }
     pushHistory();
-    for (const l of ls) { const f = fullSize(l); resizeLayer(l, l.x, l.y, f.w, f.h); } // (top left stays)
+    for (const l of ls) { if (isScaled(l)) l.canvas = l.src; if (hostResizable(l)) l.atFull = true; }
     changed();
     const l = ls[ls.length - 1];
-    toast(`Original size ${l.canvas.width} × ${l.canvas.height}`);
+    toast(l.atFull ? `Original size ${l.hostFull.w} × ${l.hostFull.h} on Done` : `Original size ${l.canvas.width} × ${l.canvas.height}`);
   }
 
   /** Gives the layer a fresh canvas that covers `rect` (copy-on-write). */
@@ -550,11 +550,10 @@
     return openLayersDocument(canvas.width, canvas.height, [{ canvas, name, x: 0, y: 0 }])[0];
   }
   /** A host opens several layers as the document (the Figma plugin: each selected Figma layer as a
-   *  bitmap): an artboard of w × h and layers bottom → top, { canvas, name, x, y, w?, h?, full?, visible? }.
+   *  bitmap): an artboard of w × h and layers bottom → top, { canvas, name, x, y, w?, h?, visible? }.
    *  A layer shown at another size (w, h) keeps its original pixels (non-destructive scaling, as
-   *  after resizing it in Cutout: Original size brings them back). `full` { w, h } is the size
-   *  Original size gives instead of the pixels' own (the plugin: the image at 100% in Figma, one
-   *  image pixel per Figma pixel). No undo step, nothing unsaved. */
+   *  after resizing it in Cutout: Original size brings them back). `hostFull` { w, h }: the layer's
+   *  100% in the host, when the host shows it at another size (see hostResizable). No undo step. */
   function openLayersDocument(w, h, items) {
     state.layers = [];
     state.selected.clear();
@@ -565,8 +564,7 @@
     for (const it of items) {
       const l = newLayer(it.canvas, Math.round(it.x), Math.round(it.y), it.name);
       if (it.w && it.h && (Math.round(it.w) !== it.canvas.width || Math.round(it.h) !== it.canvas.height)) resizeLayer(l, it.x, it.y, it.w, it.h);
-      // its 100% in the host (Original size goes there), when that isn't simply its pixels' own size
-      if (it.full) { if (!l.src) l.src = l.canvas; l.full = { w: Math.max(1, Math.round(it.full.w)), h: Math.max(1, Math.round(it.full.h)), of: l.src }; }
+      if (it.hostFull) l.hostFull = { w: Math.round(it.hostFull.w), h: Math.round(it.hostFull.h) };
       if (it.visible === false) l.visible = false;
       state.layers.push(l);
       out.push(l);
@@ -931,10 +929,8 @@
     };
     for (const l of ls) {
       const w = l.canvas.width, h = l.canvas.height;
-      const full = l.src && l.full && l.full.of === l.src ? l.full : null;
       if (l.src && l.src === l.canvas) { l.canvas = l.src = tf(l.canvas); }
       else { l.canvas = tf(l.canvas); if (l.src) l.src = tf(l.src); } // keep Original size working
-      if (full) l.full = { w: rot ? full.h : full.w, h: rot ? full.w : full.h, of: l.src };
       if (rot) { l.x = Math.round(l.x + (w - h) / 2); l.y = Math.round(l.y + (h - w) / 2); }
     }
     changed();
@@ -946,7 +942,7 @@
     const dup = [];
     for (const l of state.layers.filter(x => state.selected.has(x.id))) {
       const n = newLayer(l.canvas, l.x, l.y, `${l.name} copy`);
-      if (l.src) { n.src = l.src; n.full = l.full; } // a scaled layer's copy keeps its original pixels (Original size)
+      if (l.src) n.src = l.src; // a scaled layer's copy keeps its original pixels (Original size)
       insertAbove(n, l.id);
       dup.push(n.id);
     }
@@ -1879,7 +1875,7 @@
   /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
    *  made, so a host can tell an untouched layer by its canvas. */
   function exportDocument() {
-    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, visible: l.visible })) };
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {
@@ -2580,7 +2576,7 @@
       { label: 'Rename', key: 'F2', disabled: !one, run: () => startRename(l.id) },
       { label: 'Delete', key: 'Del', run: deleteSelectedLayers },
       '-',
-      { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && isScaled(x)), run: originalSize },
+      { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && (isScaled(x) || hostResizable(x))), run: originalSize },
       { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2, run: flattenSelected },
       '-',
       { label: 'Flip horizontal', key: 'Shift+H', run: () => transformLayers('h') },
@@ -2887,7 +2883,7 @@
           const dup = [];
           for (const id of ids) {
             const l = getLayer(id), n = newLayer(l.canvas, l.x, l.y, `${l.name} copy`);
-            if (l.src) { n.src = l.src; n.full = l.full; }
+            if (l.src) n.src = l.src;
             insertAbove(n, l.id);
             dup.push(n.id);
           }
@@ -4000,7 +3996,7 @@
     set('#lx', r.x); set('#ly', r.y); set('#lw', r.w); set('#lh', r.h);
     const pw = Math.round((r.w / base.width) * 100), ph = Math.round((r.h / base.height) * 100);
     $('#lscale').textContent = pw === ph ? `${pw}%` : `${pw}% × ${ph}%`;
-    $('#btnOrig').disabled = !isScaled(l) && !l.dw;
+    $('#btnOrig').disabled = !isScaled(l) && !hostResizable(l) && !l.dw;
     $('#lockRatio').classList.toggle('on', state.opts.lockRatio !== false);
     $('#lockRatio').setAttribute('aria-pressed', String(state.opts.lockRatio !== false));
   }

@@ -171,19 +171,19 @@
       const x = Math.round((l.rect.x - U.x) * k), y = Math.round((l.rect.y - U.y) * k);
       // a photo keeps its pixels and is shown at its Figma size; a rendered layer is already at k×
       const w = l.kind === 'image' ? Math.round(l.rect.w * k) : c.width, h = l.kind === 'image' ? Math.round(l.rect.h * k) : c.height;
-      // a photo's 100% in Figma (one image pixel per Figma pixel, or its tag): where Original size goes
-      // (not when that would be huge: a dense photo in a selection at k 8 would be 8 × its pixels)
-      let full = l.kind === 'image' && l.px ? { w: l.px.width * k / (l.density || 1), h: l.px.height * k / (l.density || 1) } : null;
-      if (full && Math.max(full.w, full.h) > 8192) full = null;
-      return { canvas: c, name: l.name, x, y, w, h, full, opened: l };
+      // a photo Figma shows at another size than its 100% (one image pixel per Figma pixel, or its tag):
+      // Original size can mark it, and Done resizes it there (hostFull: its 100% in Figma pixels)
+      const d = l.density || 1, at100 = l.kind === 'image' && l.px && { w: l.px.width / d, h: l.px.height / d };
+      const hostFull = at100 && (Math.abs(at100.w - l.rect.w) > 0.5 || Math.abs(at100.h - l.rect.h) > 0.5) ? at100 : null;
+      return { canvas: c, name: l.name, x, y, w, h, hostFull, opened: l };
     });
-    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, full }) => ({ canvas, name, x, y, w, h, full })));
+    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, hostFull }) => ({ canvas, name, x, y, w, h, hostFull })));
     C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
     multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...msg.layers.map(l => l.index)), src: new Map() };
     made.forEach((l, i) => {
-      const { opened, canvas, x, y, w, h } = items[i];
+      const { opened, canvas, x, y, w, h, hostFull } = items[i];
       const { bytes, ...info } = opened; // (keep what code.js checks at Done, not the bytes)
-      multi.src.set(l.id, { opened: info, canvas, x, y, w, h });
+      multi.src.set(l.id, { opened: info, canvas, x, y, w, h, hostFull });
     });
     if (msg.shrunk) C.toast(msg.shrunk);
   });
@@ -237,6 +237,8 @@
         continue;
       }
       order.push(s.opened.nodeId);
+      // marked by Original size: its size becomes its 100% in Figma (top left kept)
+      if (l.atFull && s.hostFull) { g.w = s.hostFull.w * k; g.h = s.hostFull.h * k; }
       const moved = !near(g.x, s.x) || !near(g.y, s.y), sized = !near(g.w, s.w) || !near(g.h, s.h);
       // dx, dy: how far it moved, in Figma pixels (applied as is, so nothing is nudged by rounding)
       const base = { nodeId: s.opened.nodeId, opened: s.opened, visible: l.visible, x: g.x, y: g.y, w: g.w, h: g.h, dx: (g.x - s.x) / k, dy: (g.y - s.y) / k, place: moved || sized };
