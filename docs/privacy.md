@@ -1,10 +1,10 @@
 # Privacy Policy
 
-Effective date: November 28, 2026
+Effective date: November 29, 2026
 
 **Cutout collects nothing about you.** There's no account, no analytics, no ads, and no tracking. Nothing you open, paste, or make is sent to us or to anyone else.
 
-This page covers the Cutout app for Windows and Mac, the browser version at app.cutout.design, and the website at cutout.design.
+This page covers the Cutout app for Windows and Mac, the browser version at app.cutout.design, the Cutout plugin for Figma, and the website at cutout.design.
 
 ## Your images
 
@@ -18,7 +18,7 @@ When you paste a normal Figma copy that contains images, the copy holds links to
 
 The desktop app downloaded from GitHub checks for a new version once a day, and when you choose Check for Updates. It reads the list of releases from GitHub, and downloads an update only when you choose Download Update. The check carries no version, no ID, no language, and no cookies. Downloading an update fetches files named after the new version and, the first time, after the version you have installed (to download only the parts that changed). GitHub sees it like any web request (your IP address and the time), under GitHub's privacy statement. The browser version never checks: it is always the latest. The Mac App Store and Microsoft Store versions never check either: the store updates them.
 
-The Figma images and the update check are the only times the app goes online.
+The Figma images and the update check are the only times the app goes online. The Figma plugin never goes online.
 
 ## Settings
 
@@ -27,6 +27,17 @@ Your settings (theme, tolerances, eraser size, window size, the last folder you 
 ## Dragging a layer out
 
 Dragging a layer out of Cutout writes a temporary PNG file for the drag. Cutout deletes it again, at the latest when you quit.
+
+## Figma plugin
+
+Cutout is also a plugin for Figma, called Cutout Image Editor. It never goes online: Figma lets it reach no websites, and it downloads nothing, not even images. It reads them through Figma.
+
+- It reads only the layers you select when you open it, and the file's color profile.
+- It changes your file only when you press Done, as one undo step. Cancel changes nothing.
+- On layers it makes, it stores two small notes for Original size (which image it is and its scale), plus the Open in Cutout button.
+- Your settings and window size stay on your computer, in Figma's storage for plugins.
+
+Figma itself is covered by [Figma's privacy policy](https://www.figma.com/legal/privacy/).
 
 ## The website and the browser version
 
