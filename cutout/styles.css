@@ -59,9 +59,15 @@ body {
 
 #app {
   display: grid;
-  grid-template-rows: 44px 36px 1fr 26px;
+  grid-template-rows: 44px 36px 1fr var(--status-h);
   height: 100vh;
 }
+/* Status bar height per screen scale: with its 1 px top line and 22 px buttons, the space left above
+   and below must be an even number of device pixels, or the buttons sit 1 px off-center. */
+:root { --status-h: 27px; }                                    /* 100%: 2 + 2 px; 175%: about 3 + 3.5, the closest there */
+@media (resolution: 1.25dppx) { :root { --status-h: 28px; } }  /* 125%: about 3 + 3 (edges blend at fractional scales) */
+@media (resolution: 1.5dppx) { :root { --status-h: 28px; } }   /* 150%: 4 + 4 device px */
+@media (min-resolution: 2dppx) { :root { --status-h: 26px; } } /* 200%: 3 + 3 device px */
 
 /* ---------- buttons & inputs */
 button {
@@ -290,6 +296,8 @@ body.panel-resizing, body.panel-resizing * { cursor: ew-resize !important; user-
 
 .stage { position: relative; overflow: hidden; background: var(--stage); }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* the view of a Display P3 document (drawn under #view, which keeps the input) */
+.view-p3 { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .stage.drop::after {
   content: "";
   position: absolute;

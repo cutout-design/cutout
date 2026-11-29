@@ -6,6 +6,10 @@ What's new in each version of Cutout. The section for a version becomes its rele
 
 - Flatten: select two or more layers and press Ctrl+E (as in Figma), click Flatten in the options bar, or right-click, to merge them into one layer. Ctrl+E no longer means Save as (Ctrl+Shift+S still does).
 - Canvas size (Ctrl+Alt+C), Trim to content (Ctrl+Alt+T) and Image size (Ctrl+Alt+I) work from the keyboard on layouts where Ctrl+Alt types characters, such as US-International. Before, those shortcuts did nothing there.
+- Wide color: a photo with colors outside sRGB (often from a phone, in Display P3) is edited in Display P3, so its vivid colors are kept while you work. Screenshots, Figma copies and other sRGB images stay sRGB, pixel for pixel.
+- Color profile setting for Copy, Save and dragging a layer out, in the Cutout menu under Theme: sRGB (the default, as Figma files are) or Display P3, which keeps a photo's vivid colors and its color profile. Switching loses nothing. Not in Firefox, which can't keep Display P3 colors.
+- The status bar's buttons sit centered at every common screen scale (they were 1 px low at 150%), and the color readout says Transparent with a capital T.
+- The layer menu no longer has Edit pixels: double-click a layer (as in Fireworks) or press M.
 - The Layers panel can be resized: drag its left edge, or double-click the edge for the default width. Cutout remembers the width. With the keyboard, Tab to the edge and use the arrow keys.
 - Double-clicking a layer in the Layers panel renames it again. It had stopped working.
 - The artboard no longer disappears for a moment while the window is being resized.

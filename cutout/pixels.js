@@ -17,7 +17,16 @@
    * for images with colors outside sRGB (phone photos), so editing doesn't clip them and saving
    * keeps their profile. Set it before making the image's canvases (setColorSpace). */
   let workingSpace = 'srgb';
-  function setColorSpace(cs) { workingSpace = cs === 'display-p3' ? 'display-p3' : 'srgb'; }
+  /* Whether this browser makes Display P3 canvases. Firefox accepts the option but makes sRGB ones
+   * (reading sRGB numbers as P3 then calls plain red wide); WebKit (Playwright's) reports no color
+   * space at all. Without it everything stays sRGB, as before wide color. */
+  const canP3 = (() => {
+    try {
+      const g = document.createElement('canvas').getContext('2d', { colorSpace: 'display-p3' });
+      return !!(g && g.getContextAttributes && g.getContextAttributes().colorSpace === 'display-p3');
+    } catch (_) { return false; }
+  })();
+  function setColorSpace(cs) { workingSpace = cs === 'display-p3' && canP3 ? 'display-p3' : 'srgb'; }
   const colorSpace = () => workingSpace;
   function makeCanvas(w, h, cs = workingSpace) {
     const c = document.createElement('canvas');
@@ -27,15 +36,19 @@
     if (cs !== 'srgb') c.getContext('2d', { colorSpace: cs, willReadFrequently: true });
     return c;
   }
+  /** The color space a canvas was made in ('srgb' or 'display-p3'). */
+  const spaceOf = c => { const g = c.getContext('2d', { willReadFrequently: true }); return (g.getContextAttributes && g.getContextAttributes().colorSpace) || 'srgb'; };
   /** ImageData in the working color space (new ImageData() is always sRGB). */
   const imageData = (data, w, h) => new ImageData(data, w, h, { colorSpace: workingSpace });
   /* Whether an image has colors outside sRGB: read it in Display P3 and check whether any pixel,
    * converted to sRGB, falls outside 0–255 by more than 6 levels (8-bit P3 rounding alone puts
-   * ordinary colors 2–3 levels out; real P3 colors are 20+ out). Stops at the first one. */
+   * ordinary colors 2–3 levels out; real P3 colors are 20+ out). Mostly transparent pixels don't count:
+   * the soft edge of an sRGB shape reads far outside sRGB there. Stops at the first one. */
   const WIDE_LEVELS = 6;
   const P3_TO_SRGB = [1.2249, -0.2247, 0, -0.0420, 1.0419, 0, -0.0197, -0.0786, 1.0979];
   let toLinear = null;
   function hasWideColors(source) {
+    if (!canP3) return false; // can't tell (or keep) wide colors here
     const w = source.width, h = source.height, c = makeCanvas(w, h, 'display-p3'), g = ctx2d(c);
     g.drawImage(source, 0, 0);
     const d = g.getImageData(0, 0, w, h, { colorSpace: 'display-p3' }).data;
@@ -47,7 +60,7 @@
     const lo = -(WIDE_LEVELS / 255) / 12.92, hi = Math.pow((1 + WIDE_LEVELS / 255 + 0.055) / 1.055, 2.4);
     const m = P3_TO_SRGB;
     for (let o = 0; o < d.length; o += 4) {
-      if (d[o + 3] === 0) continue;
+      if (d[o + 3] < 128) continue; // mostly transparent: its color is too coarse to judge (soft edges)
       const r = toLinear[d[o]], gg = toLinear[d[o + 1]], b = toLinear[d[o + 2]];
       const R = m[0] * r + m[1] * gg + m[2] * b, G = m[3] * r + m[4] * gg + m[5] * b, B = m[6] * r + m[7] * gg + m[8] * b;
       if (R < lo || G < lo || B < lo || R > hi || G > hi || B > hi) return true;
@@ -103,10 +116,13 @@
     ctx2d(n).drawImage(c, -b.x, -b.y);
     return { canvas: n, dx: b.x, dy: b.y };
   }
-  async function blobToCanvas(blob) {
+  /** Decodes an image file into a canvas in the working space, or in `space`: a color space, or a
+   *  function that gets the decoded image and returns one (the app picks P3 for a wide-color photo). */
+  async function blobToCanvas(blob, space) {
+    const pick = src => (typeof space === 'function' ? space(src) : space || workingSpace);
     try {
       const bmp = await createImageBitmap(blob);
-      const c = makeCanvas(bmp.width, bmp.height);
+      const c = makeCanvas(bmp.width, bmp.height, pick(bmp));
       ctx2d(c).drawImage(bmp, 0, 0);
       if (bmp.close) bmp.close();
       return c;
@@ -114,7 +130,7 @@
       const url = URL.createObjectURL(blob);
       try {
         const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-        const c = makeCanvas(img.naturalWidth || 300, img.naturalHeight || 150);
+        const c = makeCanvas(img.naturalWidth || 300, img.naturalHeight || 150, pick(img));
         ctx2d(c).drawImage(img, 0, 0, c.width, c.height);
         return c;
       } finally { URL.revokeObjectURL(url); }
@@ -143,6 +159,14 @@
   function hexToRgb(hex) {
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  /** The pixel values that show an sRGB color (hex) in the working space: the same numbers in sRGB,
+   *  converted in Display P3 (#ff0000 is 234,51,35 there; P3's own 255,0,0 is a more vivid red). */
+  function paintRgb(hex) {
+    if (workingSpace === 'srgb') return hexToRgb(hex);
+    const g = ctx2d(makeCanvas(1, 1));
+    g.fillStyle = hex; g.fillRect(0, 0, 1, 1);
+    return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
   }
   const toHex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 
@@ -550,7 +574,7 @@
   }
 
   window.CutoutPixels = Object.freeze({
-    setColorSpace, colorSpace, imageData, hasWideColors, hasTransparency,
+    canP3, setColorSpace, colorSpace, spaceOf, imageData, hasWideColors, hasTransparency, paintRgb,
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
     blobToCanvas, resample, hexToRgb, toHex,
     rectIntersect, rectUnion, imageRect, containsPt, expandRect,
