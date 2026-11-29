@@ -173,7 +173,9 @@
   .hero .get { position: relative; display: inline-flex; }
   .hero .get > [hidden] { display: none; }
   .hero .menu { text-align: left; }
-  .hero .cmd-box { max-width: 420px; margin: 16px auto 0; text-align: left; }
+  .hero .cmd-box { width: fit-content; max-width: 100%; margin: 14px auto 0; text-align: left; } /* as wide as the command, centered under the button */
+  .hero .cmd code { flex: 0 1 auto; } /* the Copy button sits right after the command */
+  .hero .cmd-note { text-align: center; }
   .cmd-box { margin-top: 14px; }
   .cmd { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 3px 3px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
   .cmd code span { white-space: nowrap; } /* breaks only between words */
