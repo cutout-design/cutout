@@ -123,7 +123,9 @@ async function openLayers(sel) {
     if (it.kind === 'render') it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
   }
   const opened = items.map(it => ({
-    nodeId: it.node.id, name: it.node.name, kind: it.kind, hash: it.hash || null, px: it.px || null, tagged: !!it.tagged, parentId: parent.id,
+    // density: image pixels per Figma pixel at the image's 100% (1, or what this plugin tagged on its own bitmaps)
+    nodeId: it.node.id, name: it.node.name, kind: it.kind, hash: it.hash || null, px: it.px || null, tagged: !!it.tagged,
+    density: it.tagged ? Number(it.node.getPluginData('cutoutScale')) || 1 : 1, parentId: parent.id,
     index: parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
     rect: it.rect,
   }));

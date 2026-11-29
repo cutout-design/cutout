@@ -68,13 +68,29 @@ function placeFor(node) {
   return { parent: anchor.parent, index: anchor.parent.children.indexOf(anchor) + 1 };
 }
 
+/** True if an image layer shows its image at 100%: one image pixel per Figma pixel (or, for a bitmap
+ *  this plugin made, the density it tagged). */
+async function atFullSize(node, paint) {
+  const image = figma.getImageByHash(paint.imageHash);
+  if (!image) return true;
+  const s = await image.getSizeAsync();
+  // (an image cropped by its layer's shape has no plain 100%: it opens as it always did)
+  if (paint.scaleMode !== 'CROP' && Math.abs(s.width / s.height - node.width / node.height) >= 0.01) return true;
+  const d = node.getPluginData('cutoutHash') === paint.imageHash ? Number(node.getPluginData('cutoutScale')) || 1 : 1;
+  return Math.abs(node.width - s.width / d) < 0.5 && Math.abs(node.height - s.height / d) < 0.5;
+}
+
 async function start() {
   const sel = figma.currentPage.selection.slice();
   if (!sel.length) { figma.closePlugin('Select the layers to open in Cutout'); return; }
   // One layer with an image: that image is the document (full resolution, edits go back into its
   // fill, Trim resizes it). Anything else: each selected layer becomes a bitmap layer (layers.js).
   const node = sel[0];
-  const found = sel.length === 1 ? imageFillOf(node) : null;
+  let found = sel.length === 1 ? imageFillOf(node) : null;
+  // An image layer Figma shows at another size than 100% (one image pixel per Figma pixel, as a pasted
+  // screenshot often is): opened as a layer at its Figma size, so Cutout's Original size can put it
+  // back to 100%, as Restore Image Dimensions does
+  if (found && plainImage(node) && !(await atFullSize(node, found.paint))) found = null;
   let single = null, multi = null;
   if (found) {
     if ('locked' in node && node.locked) { figma.closePlugin('The layer is locked'); return; }
