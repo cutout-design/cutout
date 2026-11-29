@@ -2661,10 +2661,25 @@
   /* Updates (installed desktop app). main.js checks GitHub once a day and sends what it finds here;
    * Check for Updates asks right away. Dialogs wait while another dialog is open or a drag runs. */
   let updatesOn = false, offered = null; // offered: the version in the open Update dialog
+  let waitingUpdate = null, downloading = false; // waitingUpdate: the newest result waiting for a free moment
   Platform.updateSupported.then(on => { updatesOn = !!on; });
   function whenFree(fn) {
     if (!document.querySelector('dialog[open]') && !drag) { fn(); return; }
     setTimeout(() => whenFree(fn), 1000);
+  }
+  /** One update dialog at a time: a second result while one waits replaces it, and an "available"
+   *  result is dropped while that dialog is open or its download runs (a second check, or the daily one). */
+  function offerUpdate(r) {
+    if (r.status !== 'ready' && (downloading || $('#dlgUpdate').open)) return;
+    const queued = waitingUpdate;
+    waitingUpdate = r;
+    if (queued) return;
+    whenFree(() => {
+      const next = waitingUpdate;
+      waitingUpdate = null;
+      if (next.status !== 'ready' && downloading) return;
+      showUpdate(next);
+    });
   }
   function showUpdate(r) {
     $('#toast').classList.remove('show');
@@ -2687,12 +2702,13 @@
     try {
       const r = await Platform.checkForUpdates();
       if (r.status === 'current') toast('Cutout is up to date');
-      else if (r.status === 'available' || r.status === 'ready') whenFree(() => showUpdate(r));
+      else if (r.status === 'available' && downloading) toast(`Downloading Cutout ${r.version}`);
+      else if (r.status === 'available' || r.status === 'ready') offerUpdate(r);
       else toast('Couldn’t check for updates');
     } catch (_) { toast('Couldn’t check for updates'); }
     finally { checkUpdates.busy = false; }
   }
-  Platform.onUpdate(r => whenFree(() => showUpdate(r)));
+  Platform.onUpdate(offerUpdate);
   // Download progress: the toast stays up while the download runs (read out once, at the start)
   Platform.onUpdateProgress(pct => {
     if (!offered) return;
@@ -2702,18 +2718,23 @@
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => t.classList.remove('show'), 4000);
   });
-  $('#dlgUpdate').addEventListener('close', async e => {
-    const choice = e.currentTarget.returnValue;
+  // The choice is taken from the pressed button (the form's submit event, right away), not the dialog's
+  // close event: Chromium fires that with the next frame, and a window covered by others draws none,
+  // so the choice could arrive much later or not at all (seen in tests). Esc closes without a submit = Later.
+  $('#dlgUpdate form').addEventListener('submit', async e => {
+    const choice = e.submitter && e.submitter.value;
     if (choice === 'skip') { Platform.skipUpdate(); return; }
     if (choice !== 'download') return; // Later
     toast(`Downloading Cutout ${offered}`);
+    downloading = true;
     const r = await Platform.downloadUpdate().catch(() => ({ status: 'error' }));
-    if (r.status === 'ready') whenFree(() => showUpdate(r));
+    downloading = false;
+    if (r.status === 'ready') offerUpdate(r);
     else if (r.status === 'cancel' || r.status === 'moving') { /* Mac: the move question was answered; moving reopens Cutout */ }
     else toast('Couldn’t download the update');
   });
-  $('#dlgUpdateReady').addEventListener('close', e => {
-    if (e.currentTarget.returnValue === 'restart') Platform.restartToUpdate();
+  $('#dlgUpdateReady form').addEventListener('submit', e => {
+    if (e.submitter && e.submitter.value === 'restart') Platform.restartToUpdate();
   });
 
   /** About: the icon, the name, the version, then User Guide and Privacy Policy links (app stores

@@ -13,6 +13,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - The Layers panel can be resized: drag its left edge, or double-click the edge for the default width. Cutout remembers the width. With the keyboard, Tab to the edge and use the arrow keys.
 - Double-clicking a layer in the Layers panel renames it again. It had stopped working.
 - The artboard no longer disappears for a moment while the window is being resized.
+- The update message shows once: a second Check for Updates while it was waiting no longer brings it back after Later. <!-- download -->
 
 ## 2.0.2 (2026-11-28)
 

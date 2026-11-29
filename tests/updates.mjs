@@ -85,11 +85,17 @@ export default async function updateTests({ electron, here, wait }) {
     const again = hasItem && await until(`!!document.querySelector('#dlgUpdate[open]')`, 15000);
     check('Check for Updates in the Cutout menu shows the skipped version', again, await openDialog());
 
-    // 4. Later just closes it
-    // 1.5 s: with only 200 ms, the next step's Check for Updates dialog opened and vanished again
-    // (seen after main's accessibility and store changes were merged in; a person can't click that fast)
-    await press('Later'); await wait(1500);
+    // 4. A second Check for Updates while the dialog is open doesn't queue a second dialog, and Later just
+    // closes it. (Before, the second result waited and reopened the dialog a second after Later, or replaced
+    // the dialog between a click and its close event, so Download Update was lost.)
+    const before = requests.length;
+    await menuItem('Check for Updates');
+    for (let t = 0; t < 10000 && requests.length === before; t += 100) await wait(100);
+    await wait(1500); // the result has arrived, and a waiting dialog would have had its 1 s retry
+    await press('Later');
     check('Later closes the dialog', !(await openDialog()));
+    await wait(1500);
+    check("a second check while the dialog was open doesn't bring it back", requests.length > before && !(await openDialog()), await openDialog() || `${requests.length - before} new requests`);
 
     // 4b. A check the server never answers gives up (timeout, 3 s in tests), and the next check still works
     hang = true;
@@ -102,13 +108,13 @@ export default async function updateTests({ electron, here, wait }) {
 
     // 5. Download Update → "ready" dialog (Windows; the Mac needs a signed app, Linux has no updater)
     if (process.platform === 'win32') {
-      // In the full run (not when this suite runs alone) the dialog sometimes opens and closes again at
-      // once, without a close event; the cause wasn't found (see the 2.0.0 merge notes). Ask once more then.
       await menuItem('Check for Updates');
-      if (!(await until(`!!document.querySelector('#dlgUpdate[open]')`, 8000))) {
-        await menuItem('Check for Updates'); await until(`!!document.querySelector('#dlgUpdate[open]')`, 15000);
-      }
-      await press('Download Update');
+      await until(`!!document.querySelector('#dlgUpdate[open]')`, 15000);
+      // The choice acts at the click itself, not at the dialog's close event: Chromium fires that with the
+      // next frame, and a test window covered by other windows draws none (then the download never started).
+      const atClick = await ev(`(() => { [...document.querySelectorAll('#dlgUpdate[open] button')].find(b => b.textContent === 'Download Update').click();
+        return document.querySelector('#toast').textContent; })()`);
+      check('Download Update starts the download at the click', atClick === 'Downloading Cutout 99.0.0', atClick);
       // 60 s: antivirus may scan the downloaded file first
       const ready = await until(`!!document.querySelector('#dlgUpdateReady[open]')`, 60000);
       d = (await openDialog()) || 'no dialog; message: ' + await ev(`document.querySelector('#toast').textContent`) + '; requests: ' + requests.map(r => r.url.split('?')[0]).join(' ');
