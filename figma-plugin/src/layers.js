@@ -11,20 +11,19 @@ function refuseReason(n) {
   if (n.type === 'COMPONENT' || n.type === 'COMPONENT_SET') return 'Main components can’t be replaced. Open an instance or a copy';
   if (n.type === 'SLICE') return 'Slices can’t be opened';
   if ('isMask' in n && n.isMask) return 'Masks can’t be opened yet';
-  if ('locked' in n && n.locked) return 'Unlock the layers first';
+  if ('locked' in n && n.locked) return FIGJAM ? 'Unlock the objects first' : 'Unlock the layers first';
   if (n.parent && n.parent.type === 'BOOLEAN_OPERATION') return 'Parts of a boolean shape can’t be replaced. Select the whole shape';
   for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
   return null;
 }
-/** FigJam's look for an image (the white card under it, border, shadow, corners), to give new image
- *  layers made from it; null outside FigJam and for anything but an image (a rectangle with an image fill). */
-function lookOf(n) {
-  if (!FIGJAM || !n || n.removed || n.type !== 'RECTANGLE' || !('fills' in n) || n.fills === figma.mixed || !n.fills.some(f => f.type === 'IMAGE')) return null;
-  const top = n.fills.map(f => f.type).lastIndexOf('IMAGE');
-  const look = { under: n.fills.slice(0, Math.max(0, top)).filter(f => f.type === 'SOLID') };
-  for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in n && n[k] !== figma.mixed) look[k] = n[k];
-  return look;
-}
+/** FigJam's look for a pasted image, its white frame (on by default, the user can turn it off): a white
+ *  fill under the image, an 8 px white border outside it, three soft shadows, 4 px corners (read from
+ *  a paste in FigJam desktop). New images from Cutout get it, as a paste would; an object turned into
+ *  an image keeps its own look (in its pixels), and an edited image keeps whatever it had. */
+const SHADOW = (radius, a, y, spread) => ({ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a }, offset: { x: 0, y }, radius, spread, visible: true, blendMode: 'NORMAL', showShadowBehindNode: true });
+const PASTE_LOOK = { under: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }], strokes: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }], strokeWeight: 8, strokeAlign: 'OUTSIDE',
+  effects: [SHADOW(6, 0.1, 2, 0), SHADOW(2, 0.08, 0, 0), SHADOW(0, 0.2, 0, 1)], cornerRadius: 4 };
+const newImageLook = () => (FIGJAM ? PASTE_LOOK : null);
 function dress(r, look) {
   if (!look) return;
   r.fills = look.under.concat(r.fills);
@@ -38,19 +37,44 @@ function figjamRefusal(n) {
   if (n.type === 'CONNECTOR') return 'Connectors can’t be opened yet. Select the objects they join';
   return null;
 }
-/** FigJam: connectors joined to a node that's being replaced join its replacement instead (removing
- *  the node would delete them). */
-function reattach(from, to) {
-  if (!FIGJAM) return;
+/* ---------- FigJam connectors: removing an object deletes the connectors joined to it (or to anything
+ * inside it), so before an object is replaced or removed its connectors are moved: to its image when it
+ * becomes one, to the image it was flattened into, or left loose where they were (as FigJam's own
+ * delete leaves them). Found once per Done. */
+function connectorsOf(nodes) {
+  if (!FIGJAM) return [];
+  const owner = new Map(); // node id → the opened node it is (or is inside)
+  for (const n of nodes) {
+    owner.set(n.id, n);
+    if ('findAll' in n) for (const d of n.findAll(() => true)) owner.set(d.id, n);
+  }
   let cs = [];
-  try { cs = figma.currentPage.findAllWithCriteria({ types: ['CONNECTOR'] }); } catch (_) { return; }
-  for (const c of cs) {
-    for (const end of ['connectorStart', 'connectorEnd']) {
-      const e = c[end];
-      if (e && e.endpointNodeId === from.id) {
-        try { c[end] = { endpointNodeId: to.id, magnet: e.magnet || 'AUTO' }; } catch (_) { try { c[end] = { endpointNodeId: to.id, magnet: 'AUTO' }; } catch (_) { /* left as FigJam leaves it */ } }
-      }
-    }
+  try { cs = figma.currentPage.findAllWithCriteria({ types: ['CONNECTOR'] }); } catch (_) { return []; }
+  const links = [];
+  for (const c of cs) for (const end of ['connectorStart', 'connectorEnd']) {
+    const e = c[end], n = e && e.endpointNodeId && owner.get(e.endpointNodeId);
+    if (n && !owner.has(c.id)) links.push({ c, end, e, n, direct: e.endpointNodeId === n.id });
+  }
+  return links;
+}
+/** Where a connector end is on the canvas, for leaving it loose there. */
+function endPoint(l) {
+  let node = l.n;
+  if (!l.direct && 'findOne' in l.n) node = l.n.findOne(d => d.id === l.e.endpointNodeId) || l.n;
+  const b = node.absoluteBoundingBox || { x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2], width: node.width, height: node.height };
+  if (l.e.position && l.direct) return { x: b.x + l.e.position.x, y: b.y + l.e.position.y };
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+/** Moves the connector ends joined to n (or inside it) to `to`, or leaves them loose (`to` null). */
+function moveEnds(links, n, to) {
+  for (const l of links) {
+    if (l.n !== n || l.done) continue;
+    l.done = true;
+    const set = v => { try { l.c[l.end] = v; return true; } catch (_) { return false; } };
+    if (!to) { set({ position: endPoint(l) }); l.loose = true; continue; }
+    // an end pinned to a spot keeps it when the image is the object itself, in the same place
+    if (l.direct && l.e.position && set({ endpointNodeId: to.id, position: l.e.position })) continue;
+    if (!set({ endpointNodeId: to.id, magnet: l.direct && l.e.magnet ? l.e.magnet : 'AUTO' })) set({ endpointNodeId: to.id, magnet: 'AUTO' });
   }
 }
 const hasBackgroundBlur = n => 'effects' in n && n.effects.some(e => e.visible !== false && e.type === 'BACKGROUND_BLUR');
@@ -126,7 +150,7 @@ function slotFrame(n, child, r) {
  *  close: what to do with a refusal's message (the placement tests keep it and go on). */
 async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   const nodes = sel.filter(n => n.visible !== false);
-  if (!nodes.length) { close('The selected layers are hidden'); return; }
+  if (!nodes.length) { close(FIGJAM ? 'The selected objects are hidden' : 'The selected layers are hidden'); return; }
   const parent = nodes[0].parent;
   if (nodes.some(n => n.parent !== parent)) { close(FIGJAM ? 'Select objects in the same section' : 'Select layers in the same frame'); return; }
   for (const n of nodes) { const why = refuseReason(n) || figjamRefusal(n); if (why) { close(why); return; } }
@@ -169,7 +193,10 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   else if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
-    if (it.kind === 'render') it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) });
+    if (it.kind === 'render') {
+      try { it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) }); }
+      catch (_) { close(`Couldn’t open “${it.node.name}”`); return; }
+    }
   }
   const opened = items.map(it => ({
     // density: image pixels per Figma pixel at the image's 100% (1, or what this plugin tagged on its own bitmaps)
@@ -208,14 +235,12 @@ async function putBackLayers(msg) {
     const n = await figma.getNodeByIdAsync(op.nodeId);
     if (sameAsOpened(n, op.opened)) byId.set(op.nodeId, n); else skipped.push(op.opened.name);
   }
-  // (FigJam: new image layers look like FigJam's own images when an image was opened; a rendered
-  // object replaced by its picture already has its own look in its pixels)
-  const look = [...byId.values()].map(lookOf).find(l => l) || null;
+  const links = connectorsOf([...byId.values()]), loose = []; // (FigJam: see connectorsOf)
   const result = new Map(); // nodeId → the node standing for it now (itself or its replacement)
   for (const op of ops) {
     const n = byId.get(op.nodeId);
     if (!n) continue;
-    if (op.action === 'remove') { n.remove(); counts.removed++; continue; }
+    if (op.action === 'remove') { moveEnds(links, n, null); loose.push({ n: op.opened }); n.remove(); counts.removed++; continue; }
     result.set(op.nodeId, n);
     if (op.action === 'keep') continue;
     const r = toCanvas(op.x, op.y, op.w, op.h), flow = inFlowOf(n);
@@ -260,7 +285,7 @@ async function putBackLayers(msg) {
       placeAbs(rect, n.parent, r);
     }
     stand.visible = op.visible;
-    reattach(n, rect);
+    moveEnds(links, n, rect);
     n.remove();
     result.set(op.nodeId, stand); counts.updated++;
   }
@@ -268,13 +293,28 @@ async function putBackLayers(msg) {
   let top = -1;
   for (const s of result.values()) if (s.parent === parent) top = Math.max(top, parent.children.indexOf(s));
   if (top < 0) top = hi < 0 ? Math.min(msg.topIndex, parent.children.length - 1) : (anchor && !anchor.removed && anchor.parent === parent ? parent.children.indexOf(anchor) : parent.children.length) - 1;
+  const placed = new Map(); // new image → its canvas rectangle
   for (const a of added) {
-    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name, look);
+    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name, newImageLook());
     tag(rect, hash, a.density);
     parent.insertChild(Math.min(++top, parent.children.length), rect);
     if ('layoutMode' in parent && parent.layoutMode !== 'NONE') rect.layoutPositioning = 'ABSOLUTE';
     placeAbs(rect, parent, r);
     result.set('new:' + a.id, rect); counts.added++;
+    placed.set(rect, r); // (for the connectors below)
+  }
+  // Connectors of removed objects: to the new image that covers most of where the object was (several
+  // objects flattened into one), else left loose
+  const news = [...placed.keys()];
+  for (const l of links) {
+    if (!l.loose) continue;
+    const o = l.n.id && ops.find(op => op.nodeId === l.n.id), R = o && o.opened.rect;
+    let best = null, most = 0;
+    if (R) for (const img of news) {
+      const q = placed.get(img), w = Math.min(R.x + R.w, q.x + q.w) - Math.max(R.x, q.x), h = Math.min(R.y + R.h, q.y + q.h) - Math.max(R.y, q.y);
+      if (w > 0 && h > 0 && w * h > most) { most = w * h; best = img; }
+    }
+    if (best) try { l.c[l.end] = { endpointNodeId: best.id, magnet: 'AUTO' }; } catch (_) { /* stays loose */ }
   }
   // Layer order changed in Cutout: the same slots the layers had, in Cutout's order (bottom → top);
   // other layers in between stay where they are
@@ -300,6 +340,6 @@ async function putBackLayers(msg) {
   if (reordered) parts.push('reordered');
   let text = parts.length ? 'Done: ' + parts.join(', ') : 'No changes';
   if (counts.notMoved) text += `. ${counts.notMoved} in auto layout kept their place`;
-  if (skipped.length) text += `. Skipped ${skipped.length} changed in Figma meanwhile: ${skipped.slice(0, 3).join(', ')}`;
+  if (skipped.length) text += `. Skipped ${skipped.length} changed in ${FIGJAM ? 'FigJam' : 'Figma'} meanwhile: ${skipped.slice(0, 3).join(', ')}`;
   return text;
 }

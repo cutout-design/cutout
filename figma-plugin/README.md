@@ -24,13 +24,14 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   profile (sRGB or Display P3, with an image's numbers kept exactly), and the question before scaling
   anything down to Figma's 4096 px limit.
 - It runs in FigJam too, by the same rule (fix a pasted screenshot on a board: hide details with Smart
-  fill or a fill, cut a piece out, remove a background). A pasted FigJam image is a rectangle with a
-  white fill under a stretched image fill, a border, a shadow and round corners: Cutout edits the image
-  fill and keeps the rest, and new layers cut from it get the same look. FigJam's own objects (stickies,
-  shapes, code blocks, tables, stamps…) open as pictures of their box: left alone they stay what they
-  are, edited they become images (their shadow, outside the box, isn't in the picture), and connectors
-  joined to an edited object join its image. Sections and connectors themselves are refused: FigJam
-  gives no exact place for their picture.
+  fill or a fill, cut a piece out, remove a background). A pasted FigJam image has FigJam's white frame
+  (a white fill and border, a shadow, round corners; on by default, the user can turn it off): Cutout
+  edits only the image and keeps the frame setting, and new images from Cutout come back with the frame
+  on, as a paste would. FigJam's own objects (stickies, shapes, code blocks, tables, stamps…) open as
+  pictures of their box: left alone they stay what they are, edited they become images in their own look
+  (no frame; their shadow, outside the box, isn't in the picture). Connectors are never deleted with an
+  object: they join its image, the image it was flattened into, or stay loose when it was deleted.
+  Sections and connectors themselves are refused: FigJam gives no exact place for their picture.
 - To turn an object into an image without editing it (a sticky, a shape, a text), select it alone in
   Cutout and Flatten it (Ctrl+E, it says Flattened): Done then puts it back as an image. Without that,
   Done leaves objects you didn't change as they are. On a photo, or an object already flattened, it says

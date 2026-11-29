@@ -124,6 +124,55 @@ export default async function figjamTests({ root }) {
     check('an edited sticky becomes an image in its place, as a plain picture (its look is in its pixels)', said === 'Done: 1 updated' && k.removed && !!img && img.name === 'Note' && tr(img) === '300, 100' && img.width === 200 && img.fills.length === 1 && img.effects.length === 0, `${said}; ${img ? img.fills.length + ' fills at ' + tr(img) : 'no image'}`);
     check('...and a connector joined to it joins the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorEnd.endpointNodeId === 'other', c.connectorStart.endpointNodeId);
   }
+  // Connectors are never deleted along with an object (FigJam deletes them when their object goes)
+  const layersDone = (st, m, ops, added = [], order) => done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 0, ops, added, order: order || ops.filter(o => o.action !== 'remove').map(o => o.nodeId) });
+  {
+    // a group of two shapes, a connector joined to one of them (inside it); the group is edited
+    const st = stage(), a = st.node('SHAPE_WITH_TEXT', { noRender: true, _t: [[1, 0, 0], [0, 1, 0]] }), b = st.node('SHAPE_WITH_TEXT', { noRender: true, _t: [[1, 0, 150], [0, 1, 0]] });
+    const g = st.node('GROUP', { name: 'Group', width: 250, height: 100, children: [a, b], findAll() { return this.children.slice(); }, findOne(f) { return this.children.find(f) || null; } });
+    a.parent = g; b.parent = g; st.section.appendChild(g);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: b.id, magnet: 'RIGHT' }, connectorEnd: { endpointNodeId: 'other', magnet: 'AUTO' } }); st.section.appendChild(c);
+    await run(code, st, [g]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: 250 * m.k, h: 100 * m.k }]);
+    const img = st.calls.created[0];
+    check('a group edited: a connector joined to a shape inside it joins its image', g.removed && !!img && c.connectorStart.endpointNodeId === img.id && c.connectorStart.magnet === 'AUTO', JSON.stringify(c.connectorStart));
+  }
+  {
+    // two stickies flattened into one in Cutout (both removed, one new image), each with a connector
+    const st = stage(), a = st.node('STICKY', { noRender: true, width: 100, height: 100, _t: [[1, 0, 0], [0, 1, 0]] }), b = st.node('STICKY', { noRender: true, width: 100, height: 100, _t: [[1, 0, 400], [0, 1, 0]] });
+    st.section.appendChild(a); st.section.appendChild(b);
+    const ca = st.node('CONNECTOR', { connectorStart: { endpointNodeId: a.id, magnet: 'AUTO' }, connectorEnd: { endpointNodeId: 'x', magnet: 'AUTO' } });
+    const cb = st.node('CONNECTOR', { connectorStart: { endpointNodeId: 'y', magnet: 'AUTO' }, connectorEnd: { endpointNodeId: b.id, position: { x: 100, y: 50 } } });
+    st.section.appendChild(ca); st.section.appendChild(cb);
+    await run(code, st, [a, b]);
+    const m = st.calls.posted[0], [oa, ob] = m.layers;
+    const said = await layersDone(st, m, [{ nodeId: oa.nodeId, opened: oa, action: 'remove' }, { nodeId: ob.nodeId, opened: ob, action: 'remove' }],
+      [{ id: 9, name: 'Flat', x: 0, y: 0, w: 500 * m.k, h: 100 * m.k, visible: true, bytes: [5], density: m.k }], ['new:9']);
+    const flat = st.calls.created[0];
+    check('two stickies flattened into one: both connectors join the new image', a.removed && b.removed && !!flat && ca.connectorStart.endpointNodeId === flat.id && cb.connectorEnd.endpointNodeId === flat.id, `${said}; ${JSON.stringify(ca.connectorStart)} / ${JSON.stringify(cb.connectorEnd)}`);
+    check('...and the new image gets FigJam\'s paste look (white frame on), though no image was opened', !!flat && looksLikeFigJam(flat) && flat.strokeWeight === 8 && flat.strokeAlign === 'OUTSIDE' && flat.cornerRadius === 4,
+      flat ? `${flat.fills.map(f => f.type).join('+')}, stroke ${flat.strokeWeight} ${flat.strokeAlign}` : 'none');
+  }
+  {
+    // an object deleted in Cutout: its connector is left loose where it was, not deleted
+    const st = stage(), k = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 100, height: 80, _t: [[1, 0, 200], [0, 1, 100]] }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: 'other', magnet: 'AUTO' }, connectorEnd: { endpointNodeId: k.id, magnet: 'LEFT' } }); st.section.appendChild(c);
+    await run(code, st, [k]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }]);
+    check('an object deleted in Cutout: its connector stays, loose where the object was', k.removed && !c.removed && !c.connectorEnd.endpointNodeId && c.connectorEnd.position && c.connectorEnd.position.x === 250 && c.connectorEnd.position.y === 140, JSON.stringify(c.connectorEnd));
+  }
+  {
+    // an end pinned to a spot on a sticky keeps that spot on the sticky's image
+    const st = stage(), k = st.node('STICKY', { noRender: true, width: 200, height: 200 }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: k.id, position: { x: 30, y: 170 } }, connectorEnd: { endpointNodeId: 'other', magnet: 'AUTO' } }); st.section.appendChild(c);
+    await run(code, st, [k]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: 200 * m.k, h: 200 * m.k }]);
+    const img = st.calls.created[0];
+    check('a connector end pinned to a spot keeps its spot on the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorStart.position && c.connectorStart.position.x === 30 && c.connectorStart.position.y === 170, JSON.stringify(c.connectorStart));
+  }
   {
     const st = stage(), img = st.image(0, 0, 480, 300), n = st.node('STICKY', { noRender: true }); st.section.appendChild(n);
     await run(code, st, [img, n]);
@@ -146,7 +195,7 @@ export default async function figjamTests({ root }) {
       base: { bytes: [1, 2, 3], fullBytes: [1, 2, 3] }, layers: [{ name: 'Circle', x: 350, y: 130, w: 80, h: 80, bytes: [4, 5] }] });
     const piece = st.calls.created[0];
     check('Done: new pixels in the image fill, the white card, border, shadow and corners kept', said === 'Image updated, 1 new layer' && looksLikeFigJam(img) && img.fills[1].imageHash.startsWith('new'), said);
-    check('...the new layer looks like a FigJam image and sits where it was cut', !!piece && looksLikeFigJam(piece) && piece.parent === st.section && tr(piece) === '1262, 850' && piece.width === 80, piece ? `${piece.fills.map(f => f.type).join('+')} at ${tr(piece)}` : 'none');
+    check('...the new layer gets FigJam\'s paste look (white frame on) and sits where it was cut', !!piece && looksLikeFigJam(piece) && piece.strokeWeight === 8 && piece.parent === st.section && tr(piece) === '1262, 850' && piece.width === 80, piece ? `${piece.fills.map(f => f.type).join('+')} at ${tr(piece)}` : 'none');
     check('...as one undo step, with the Open in Cutout button on both', st.calls.undo === 1 && !!img.relaunch && !!piece.relaunch, `undo steps: ${st.calls.undo}`);
   }
   // Trimmed: the image layer shrinks to the result, content stays put, its look kept

@@ -12,7 +12,7 @@ async function runFigjamTests() {
   try { await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); } catch (_) { /* Medium is enough */ }
   const right = Math.max(0, ...page.children.map(n => ('x' in n ? n.x + n.width : 0)));
   const holder = figma.createSection(); holder.name = 'Plugin cases';
-  holder.x = right + 400; holder.y = 0; holder.resizeWithoutConstraints(2200, 4200);
+  holder.x = right + 400; holder.y = 0; holder.resizeWithoutConstraints(2200, 5600);
   const label = (s, x, y) => {
     const t = figma.createText(); t.fontName = { family: 'Inter', style: 'Medium' }; t.characters = s; t.fontSize = 16;
     holder.appendChild(t); t.x = x; t.y = y; return t;
@@ -111,9 +111,40 @@ async function runFigjamTests() {
       out.push(`${name}: ${res}`);
     }
   }
+  // Connectors are never deleted along with an object: a group edited (connector joined to a shape in
+  // it), two shapes flattened into one, a shape deleted (connector left loose)
+  const pair = (x, y) => { const a = at(figma.createShapeWithText(), x, y), b = at(figma.createShapeWithText(), x + 140, y); a.resize(100, 100); b.resize(100, 100); return [a, b]; };
+  const join = (from, x, y) => { const t = at(figma.createShapeWithText(), x, y); t.resize(80, 80); t.name = 'Far end'; const c = figma.createConnector(); holder.appendChild(c); c.connectorStart = { endpointNodeId: from.id, magnet: 'AUTO' }; c.connectorEnd = { endpointNodeId: t.id, magnet: 'AUTO' }; return c; };
+  const y0 = 80 + kinds.length * 400;
+  const cases2 = [
+    ['Group edited', async () => { const [a, b] = pair(40, y0); const c = join(b, 40, y0 + 200); const g = figma.group([a, b], holder); g.name = 'Pair';
+      refused = null; const m = await openLayers([g], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'replace', bytes: MARKER, density: m.k, visible: true, ...docRect(o, m) }], added: [], order: [o.nodeId] });
+      const img = holder.children.find(n => n.name === 'Pair' && n.type === 'RECTANGLE'); return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id, saw: c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined' }; }],
+    ['Two flattened into one', async () => { const [a, b] = pair(620, y0); const c = join(a, 620, y0 + 200);
+      refused = null; const m = await openLayers([a, b], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: Math.max(...m.opened.map(o => o.index)), ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'remove' })),
+        added: [{ id: 77, name: 'Flat pair', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k }], order: ['new:77'] });
+      const img = holder.children.find(n => n.name === 'Flat pair'); return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokeWeight === 8, saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokeWeight === 8 ? 'on' : 'off'}` : '') }; }],
+    ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200);
+      refused = null; const m = await openLayers([a], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'remove' }], added: [], order: [] });
+      // (a loose end reports the page as its node)
+      const e = !c.removed && c.connectorStart, free = !!e && (!e.endpointNodeId || e.endpointNodeId === figma.currentPage.id); return { said, ok: free && !!e.position, saw: c.removed ? 'connector gone' : !free ? 'still joined ' + JSON.stringify(e) : `loose at ${Math.round(e.position.x)}, ${Math.round(e.position.y)}` }; }],
+  ];
+  for (let i = 0; i < cases2.length; i++) {
+    const [name, runCase] = cases2[i], lab = label(name, 40 + i * 580, y0 - 50);
+    let res;
+    try { const r = await runCase(); res = `${r.said} → ${r.saw}${r.ok ? '' : ' (WRONG)'}`; } catch (e) { res = 'ERROR ' + (e && e.message || e); }
+    lab.characters = `Connectors, ${name}
+→ ${res}`;
+    out.push(`Connectors, ${name}: ${res}`);
+  }
   figma.viewport.scrollAndZoomIntoView([holder]);
   console.log(out.join('\n'));
   const bad = out.filter(l => /WRONG|ERROR/.test(l));
-  figma.closePlugin(bad.length ? `${bad.length} FigJam cases failed (labels and console)` : `FigJam cases ran: ${out.length} right`);
+  // the results in a window, to read or copy (closes with its ×)
+  const text = (bad.length ? `${bad.length} FigJam cases failed` : `FigJam cases ran: ${out.length} right`) + '\n\n' + out.join('\n');
+  figma.showUI(`<textarea style="width:100%;height:96vh;font:11px monospace">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>`, { width: 640, height: 520, title: 'FigJam cases' });
   return out;
 }
