@@ -109,11 +109,11 @@ window.pluginTests = async () => {
     selectAll(); await wait(20);
     const flatOn = !$('#btnFlatten').disabled;
     key('e', { ctrlKey: true }); await wait(50);
-    const flatOff = $('#btnFlatten').disabled, flatSaid = $('#toast').textContent;
+    const flatOff = $('#btnFlatten').disabled;
     await done();
     let dl1 = last('doneLayers'), op1 = dl1 && dl1.ops[0];
-    check('Flatten on one rendered object: it goes back as an image, its pixels unchanged', flatOn && flatOff && /Flattened/.test(flatSaid) && !!op1 && op1.action === 'replace' && op1.bytes && op1.bytes[0] === 0x89 && op1.w === 80 && await numbers(op1.bytes, 5, 30) === '20,90,220',
-      op1 ? `${op1.action}, button on ${flatOn} then ${flatOff}` : sent.map(m => m.type).join() || flatSaid);
+    check('Flatten on one rendered object: it goes back as an image, its pixels unchanged', flatOn && flatOff && !!op1 && op1.action === 'replace' && op1.bytes && op1.bytes[0] === 0x89 && op1.w === 80 && await numbers(op1.bytes, 5, 30) === '20,90,220',
+      op1 ? `${op1.action}, button on ${flatOn} then ${flatOff}` : sent.map(m => m.type).join());
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 40, h: 30 }, parentId: '0:1', layers: [await layer('2:4', 'Shape', 0, 0)], profile: 'SRGB' });
     selectAll(); key('e', { ctrlKey: true }); await wait(50);
     key('z', { ctrlKey: true }); await wait(50);

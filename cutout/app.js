@@ -976,7 +976,7 @@
   function flattenSelected() {
     const picked = state.layers.filter(l => state.selected.has(l.id));
     const one = flattenOne();
-    if (one) { pushHistory(); one.flattened = true; changed(); toast('Flattened. It goes back as an image'); return; }
+    if (one) { pushHistory(); one.flattened = true; changed(); return; } // (no message, like any Flatten)
     if (picked.length < 2) { toast('Select two or more layers'); return; }
     const shown = picked.filter(l => l.visible);
     if (shown.length < 2) { toast(shown.length ? 'Only one of them is visible' : 'The layers are hidden'); return; }
