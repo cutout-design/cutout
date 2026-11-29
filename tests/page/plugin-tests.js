@@ -1,0 +1,95 @@
+// The Figma plugin's window (figma-plugin/dist/ui.html, built by figma-plugin/build.mjs), without
+// Figma: tests/run.mjs opens the built window in the test app, and this suite plays Figma's part. It
+// sends the messages code.js would send (open / openLayers, with made-up images) and checks what the
+// window sends back on Done or Cancel. Outside Figma, parent is the window itself, so those replies
+// arrive here as message events. The placement in Figma itself is checked by the placement tests
+// (figma-plugin/src/tests.js), which need Figma.
+window.pluginTests = async () => {
+  const C = window.Cutout, S = C.state, $ = s => document.querySelector(s);
+  const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+  const sent = [];
+  addEventListener('message', e => { const m = e.data && e.data.pluginMessage; if (m && m.type !== 'open' && m.type !== 'openLayers') sent.push(m); });
+  const last = type => [...sent].reverse().find(m => m.type === type);
+  const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: o.code || (k.length === 1 ? 'Key' + k.toUpperCase() : k), bubbles: true, cancelable: true, ...o }));
+  const done = async () => { sent.length = 0; key('s', { ctrlKey: true }); for (let i = 0; i < 40 && !sent.some(m => m.type === 'done' || m.type === 'doneLayers' || m.type === 'cancel') && !$('dialog[open]'); i++) await wait(50); };
+  const fromFigma = async msg => { postMessage({ pluginMessage: msg }, '*'); for (let i = 0; i < 40 && !(S.layers.length && S.layers[0].name === (msg.name || msg.layers?.[0].name)); i++) await wait(50); await wait(50); };
+  const selectAll = () => { S.sel = null; S.selected = new Set(S.layers.map(l => l.id)); S.active = S.layers[S.layers.length - 1].id; C.changed(); };
+  // A PNG with exactly these numbers (an sRGB canvas keeps them as they are)
+  const png = async (w, h, paint) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'));
+    return new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+  };
+  // The numbers in a PNG as they are (no color conversion, the way Figma reads images)
+  const numbers = async (bytes, x, y) => {
+    const b = await createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas'); c.width = b.width; c.height = b.height;
+    const g = c.getContext('2d', { colorSpace: 'srgb' }); g.drawImage(b, 0, 0);
+    return [...g.getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
+  };
+  const picture = (w, h) => g => { g.fillStyle = 'rgb(200,30,40)'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(0, 0, w / 4, h); };
+
+  try {
+    // The window is Cutout's, with what has no meaning in Figma left out
+    const buttons = [...document.querySelectorAll('.topbar button')].map(b => b.textContent.trim());
+    check('Cutout runs as the plugin: Done and Cancel, no Cutout menu, no Copy button', buttons.includes('Done') && buttons.includes('Cancel') && $('#appMenu').hidden && $('.topbar [data-cmd="copy"]').hidden, buttons.join(', '));
+
+    // One image layer: opened as the document
+    await fromFigma({ type: 'open', bytes: await png(120, 80, picture(120, 80)), width: 120, height: 80, name: 'Photo', nodeId: '1:1', profile: 'SRGB' });
+    check('an image opens as the document, in sRGB for an sRGB file', S.layers.length === 1 && S.artboard.w === 120 && S.artboard.h === 80 && C.viewSpace() === 'srgb', `${S.layers.length} layers, ${S.artboard.w} × ${S.artboard.h}, ${C.viewSpace()}`);
+    await done();
+    check('Done without a change sends nothing back', !!last('cancel') && !last('done'), sent.map(m => m.type).join());
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50); // flip: the blue band moves to the right
+    await done();
+    let d = last('done');
+    check('an edit sends the image back to its layer, as a PNG', !!d && d.nodeId === '1:1' && !!d.base && d.base.bytes[0] === 0x89 && d.layers.length === 0, d ? `${d.layers.length} new layers` : sent.map(m => m.type).join());
+    check('...with the edit in it and every number kept', !!d && await numbers(d.base.bytes, 119, 40) === '20,90,220' && await numbers(d.base.bytes, 10, 40) === '200,30,40', d ? `${await numbers(d.base.bytes, 119, 40)} / ${await numbers(d.base.bytes, 10, 40)}` : '');
+
+    // A Display P3 file: opened, shown and handed back in Display P3, with the image's numbers as they are
+    await fromFigma({ type: 'open', bytes: await png(120, 80, picture(120, 80)), width: 120, height: 80, name: 'P3 photo', nodeId: '1:2', profile: 'DISPLAY_P3' });
+    const p3 = [...C.ctx2d(S.layers[0].canvas).getImageData(100, 40, 1, 1, { colorSpace: 'display-p3' }).data].slice(0, 3).join(',');
+    check('in a Display P3 file the document and the view are Display P3, numbers as they are', C.viewSpace() === 'display-p3' && p3 === '200,30,40', `${C.viewSpace()}, ${p3}`);
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    d = last('done');
+    check('...and its numbers go back unchanged', !!d && await numbers(d.base.bytes, 10, 40) === '200,30,40' && await numbers(d.base.bytes, 119, 40) === '20,90,220', d ? await numbers(d.base.bytes, 10, 40) : sent.map(m => m.type).join());
+
+    // If the original layer was deleted (say, duplicated first), the bottom visible layer goes back
+    await fromFigma({ type: 'open', bytes: await png(120, 80, picture(120, 80)), width: 120, height: 80, name: 'Card', nodeId: '1:3', profile: 'SRGB' });
+    S.layers.push(Object.assign({}, S.layers[0], { id: 9999, name: 'Card copy' })); S.layers.shift(); C.changed(); // a copy stays, the original is gone
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    d = last('done');
+    check('Done with the original layer deleted uses the bottom layer', !!d && d.nodeId === '1:3' && !!d.base, d ? 'done' : sent.map(m => m.type).join() || ($('dialog[open] .note') || {}).textContent);
+
+    // Several layers, flattened (Ctrl+E): both opened layers go, one new layer comes
+    const layer = async (nodeId, name, x, index) => ({ nodeId, name, kind: 'render', bytes: await png(80, 60, picture(80, 60)), rect: { x, y: 0, w: 40, h: 30 }, index, px: null, tagged: false, w: 40, h: 30 });
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 100, h: 30 }, parentId: '0:1', layers: [await layer('2:1', 'A', 0, 0), await layer('2:2', 'B', 60, 1)], profile: 'SRGB' });
+    check('several layers open as one document, at 2×', S.layers.length === 2 && S.artboard.w === 200 && S.artboard.h === 60, `${S.layers.length} layers, ${S.artboard.w} × ${S.artboard.h}`);
+    await done();
+    check('Done without a change sends nothing back', !!last('cancel') && !last('doneLayers'));
+    selectAll(); key('e', { ctrlKey: true }); await wait(50);
+    await done();
+    const dl = last('doneLayers');
+    check('Flatten: both layers removed, one image added in their place', !!dl && dl.ops.length === 2 && dl.ops.every(o => o.action === 'remove') && dl.added.length === 1 && dl.added[0].bytes[0] === 0x89 && dl.order.length === 1 && dl.order[0].startsWith('new:'),
+      dl ? `${dl.ops.map(o => o.action).join()}; ${dl.added.length} added` : sent.map(m => m.type).join());
+
+    // Figma takes at most 4096 px a side: Done asks first
+    await fromFigma({ type: 'open', bytes: await png(4200, 8, picture(4200, 8)), width: 4200, height: 8, name: 'Wide', nodeId: '1:4', profile: 'SRGB' });
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    const q = $('dialog[open]');
+    check('an image over 4096 px: Done asks before scaling it down', !!q && /This image is 4200 × 8 px\. Figma takes at most 4096 px on each side\./.test(q.textContent) && !last('done'), q ? q.querySelector('.note').textContent : 'no question');
+    if (q) { q.close('no'); await wait(50); }
+
+    // Cancel after an edit asks first; Keep editing keeps the window open
+    $('.topbar button[title="Close without changes"]').click(); await wait(50);
+    const q2 = $('dialog[open]');
+    check('Cancel after an edit asks first', !!q2 && /Discard your changes\?/.test(q2.textContent) && !last('cancel'));
+    if (q2) { q2.close('no'); await wait(50); }
+  } catch (e) {
+    check('the suite ran to the end', false, e.message);
+  }
+  S.layers.length = 0; C.changed(); // nothing unsaved, so the test app can go back to Cutout's page
+  return results;
+};
