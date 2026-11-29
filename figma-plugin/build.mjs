@@ -37,10 +37,9 @@ writeFileSync(join(dist, 'ui.html'), html);
 // code.js: the plugin's main code (the placement tests go only into the tests plugin below)
 writeFileSync(join(dist, 'code.js'), own('code.js') + '\n' + own('layers.js'));
 // The placement tests as their own development plugin (the main one has a single command, no menu);
-// Figma design files only: they build pages, components and text, which FigJam has none of
-// (the FigJam cases run without Figma, in tests/figjam.mjs)
-writeFileSync(join(tests, 'code.js'), own('code.js') + '\n' + own('layers.js') + '\n' + own('tests.js'));
+// on a FigJam board they run the board's own cases (tests-figjam.js)
+writeFileSync(join(tests, 'code.js'), own('code.js') + '\n' + own('layers.js') + '\n' + own('tests.js') + '\n' + own('tests-figjam.js'));
 copyFileSync(join(dist, 'ui.html'), join(tests, 'ui.html'));
 const main = JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8'));
-writeFileSync(join(tests, 'manifest.json'), JSON.stringify(Object.assign({}, main, { name: 'Cutout placement tests', id: main.id + '-tests', main: 'code.js', ui: 'ui.html', editorType: ['figma'], menu: [{ name: 'Run placement tests', command: 'tests' }], relaunchButtons: undefined }), null, 2) + '\n');
+writeFileSync(join(tests, 'manifest.json'), JSON.stringify(Object.assign({}, main, { name: 'Cutout placement tests', id: main.id + '-tests', main: 'code.js', ui: 'ui.html', menu: [{ name: 'Run placement tests', command: 'tests' }], relaunchButtons: undefined }), null, 2) + '\n');
 console.log(`Built figma-plugin/dist (${Math.round(html.length / 1024)} KB window) from cutout/`);

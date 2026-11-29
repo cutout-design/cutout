@@ -16,21 +16,10 @@ function refuseReason(n) {
   for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
   return null;
 }
-/* ---------- FigJam: images only for now. Everything else on a board is refused with a short message
- * (rendering those as pictures can come later). */
-const FIGJAM_KINDS = { STICKY: 'Stickies', SHAPE_WITH_TEXT: 'Shapes', CONNECTOR: 'Connectors', SECTION: 'Sections', STAMP: 'Stamps',
-  CODE_BLOCK: 'Code blocks', TABLE: 'Tables', WIDGET: 'Widgets', WASHI_TAPE: 'Washi tape', HIGHLIGHT: 'Highlights', VECTOR: 'Drawings',
-  LINE: 'Lines', TEXT: 'Text boxes', GROUP: 'Groups', FRAME: 'Frames', INSTANCE: 'Components', EMBED: 'Embeds', LINK_UNFURL: 'Link previews', MEDIA: 'Videos and GIFs' };
-/** Why a node on a FigJam board can't be opened, or null for an image. */
-function figjamRefusal(n) {
-  if (n.type === 'RECTANGLE' && imageFillOf(n)) return null; // (a stamp has an image fill too, but isn't a rectangle)
-  const what = FIGJAM_KINDS[n.type];
-  return what ? `${what} can’t be opened yet. Select an image` : 'Only images can be opened in FigJam for now';
-}
 /** FigJam's look for an image (the white card under it, border, shadow, corners), to give new image
- *  layers made from it; null outside FigJam. */
+ *  layers made from it; null outside FigJam and for anything but an image (a rectangle with an image fill). */
 function lookOf(n) {
-  if (!FIGJAM || !n || n.removed || !('fills' in n) || n.fills === figma.mixed) return null;
+  if (!FIGJAM || !n || n.removed || n.type !== 'RECTANGLE' || !('fills' in n) || n.fills === figma.mixed || !n.fills.some(f => f.type === 'IMAGE')) return null;
   const top = n.fills.map(f => f.type).lastIndexOf('IMAGE');
   const look = { under: n.fills.slice(0, Math.max(0, top)).filter(f => f.type === 'SOLID') };
   for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in n && n[k] !== figma.mixed) look[k] = n[k];
@@ -40,6 +29,29 @@ function dress(r, look) {
   if (!look) return;
   r.fills = look.under.concat(r.fills);
   for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in look) try { r[k] = look[k]; } catch (_) { /* not on this node */ }
+}
+/** FigJam objects that can't be opened: Figma gives no exact place for their picture (a section's
+ *  render adds its title and padding; a straight connector's box has no height). Null for the rest. */
+function figjamRefusal(n) {
+  if (!FIGJAM) return null;
+  if (n.type === 'SECTION') return 'Sections can’t be opened yet. Select what’s in them';
+  if (n.type === 'CONNECTOR') return 'Connectors can’t be opened yet. Select the objects they join';
+  return null;
+}
+/** FigJam: connectors joined to a node that's being replaced join its replacement instead (removing
+ *  the node would delete them). */
+function reattach(from, to) {
+  if (!FIGJAM) return;
+  let cs = [];
+  try { cs = figma.currentPage.findAllWithCriteria({ types: ['CONNECTOR'] }); } catch (_) { return; }
+  for (const c of cs) {
+    for (const end of ['connectorStart', 'connectorEnd']) {
+      const e = c[end];
+      if (e && e.endpointNodeId === from.id) {
+        try { c[end] = { endpointNodeId: to.id, magnet: e.magnet || 'AUTO' }; } catch (_) { try { c[end] = { endpointNodeId: to.id, magnet: 'AUTO' }; } catch (_) { /* left as FigJam leaves it */ } }
+      }
+    }
+  }
 }
 const hasBackgroundBlur = n => 'effects' in n && n.effects.some(e => e.visible !== false && e.type === 'BACKGROUND_BLUR');
 const inFlowOf = n => n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE';
@@ -110,19 +122,23 @@ function slotFrame(n, child, r) {
 
 /* ---------- Open a selection: each layer one bitmap layer in Cutout */
 /** at: for one image layer Figma shows at another size than 100%, its pixels per Figma pixel as shown:
- *  the document uses it, so the image opens at its own pixels (edits keep them all). */
-async function openLayers(sel, at = null) {
+ *  the document uses it, so the image opens at its own pixels (edits keep them all).
+ *  close: what to do with a refusal's message (the placement tests keep it and go on). */
+async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   const nodes = sel.filter(n => n.visible !== false);
-  if (!nodes.length) { figma.closePlugin('The selected layers are hidden'); return; }
+  if (!nodes.length) { close('The selected layers are hidden'); return; }
   const parent = nodes[0].parent;
-  if (nodes.some(n => n.parent !== parent)) { figma.closePlugin(FIGJAM ? 'Select images in the same section' : 'Select layers in the same frame'); return; }
-  for (const n of nodes) { const why = refuseReason(n); if (why) { figma.closePlugin(why); return; } }
-  if (nodes.some(hasBackgroundBlur)) { figma.closePlugin('A background blur can’t be kept as an image yet'); return; }
+  if (nodes.some(n => n.parent !== parent)) { close(FIGJAM ? 'Select objects in the same section' : 'Select layers in the same frame'); return; }
+  for (const n of nodes) { const why = refuseReason(n) || figjamRefusal(n); if (why) { close(why); return; } }
+  if (nodes.some(hasBackgroundBlur)) { close('A background blur can’t be kept as an image yet'); return; }
   nodes.sort((a, b) => parent.children.indexOf(a) - parent.children.indexOf(b)); // bottom → top
 
   const items = [];
   for (const n of nodes) {
-    const rb = n.absoluteRenderBounds;
+    // (FigJam's own objects, stickies, shapes, sections, connectors…, have no render bounds: their box
+    // stands in, and they're rendered at exactly that box, any shadow outside it left out)
+    const box = !n.absoluteRenderBounds && FIGJAM && n.absoluteBoundingBox;
+    const rb = n.absoluteRenderBounds || box;
     if (!rb || rb.width <= 0 || rb.height <= 0) continue; // nothing visible
     const img = plainImage(n), image = img && figma.getImageByHash(img.imageHash);
     if (image) {
@@ -136,11 +152,9 @@ async function openLayers(sel, at = null) {
         continue;
       }
     }
-    items.push({ node: n, kind: 'render', rect: { x: rb.x, y: rb.y, w: rb.width, h: rb.height } });
+    items.push({ node: n, kind: 'render', box: !!box, rect: { x: rb.x, y: rb.y, w: rb.width, h: rb.height } });
   }
-  if (!items.length) { figma.closePlugin('Nothing visible to open'); return; }
-  // (FigJam: a rendered image would bring FigJam's border and shadow into its pixels)
-  if (FIGJAM && items.some(it => it.kind === 'render')) { figma.closePlugin('Open cropped or turned images one at a time'); return; }
+  if (!items.length) { close('Nothing visible to open'); return; }
   const x0 = Math.min(...items.map(it => it.rect.x)), y0 = Math.min(...items.map(it => it.rect.y));
   const x1 = Math.max(...items.map(it => it.rect.x + it.rect.w)), y1 = Math.max(...items.map(it => it.rect.y + it.rect.h));
   const union = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -155,7 +169,7 @@ async function openLayers(sel, at = null) {
   else if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
-    if (it.kind === 'render') it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
+    if (it.kind === 'render') it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) });
   }
   const opened = items.map(it => ({
     // density: image pixels per Figma pixel at the image's 100% (1, or what this plugin tagged on its own bitmaps)
@@ -180,7 +194,7 @@ function sameAsOpened(n, o) {
 async function putBackLayers(msg) {
   const { k, union, ops, added, order } = msg;
   const toCanvas = (x, y, w, h) => ({ x: union.x + x / k, y: union.y + y / k, w: w / k, h: h / k });
-  const skipped = [], counts = { updated: 0, moved: 0, removed: 0, added: 0, notMoved: 0 };
+  const skipped = [], counts = { updated: 0, moved: 0, removed: 0, added: 0, notMoved: 0, hidden: 0, shown: 0 };
   const parent = await figma.getNodeByIdAsync(msg.parentId);
   if (!parent) return 'The frame is gone, so nothing changed';
   // Where new layers go if none of the opened ones is left (all removed, e.g. flattened into one):
@@ -194,7 +208,9 @@ async function putBackLayers(msg) {
     const n = await figma.getNodeByIdAsync(op.nodeId);
     if (sameAsOpened(n, op.opened)) byId.set(op.nodeId, n); else skipped.push(op.opened.name);
   }
-  const look = lookOf([...byId.values()][0]); // (FigJam: new image layers look like FigJam's own images)
+  // (FigJam: new image layers look like FigJam's own images when an image was opened; a rendered
+  // object replaced by its picture already has its own look in its pixels)
+  const look = [...byId.values()].map(lookOf).find(l => l) || null;
   const result = new Map(); // nodeId → the node standing for it now (itself or its replacement)
   for (const op of ops) {
     const n = byId.get(op.nodeId);
@@ -206,6 +222,7 @@ async function putBackLayers(msg) {
     if (op.opened.rect && op.dx !== undefined) { r.x = op.opened.rect.x + op.dx; r.y = op.opened.rect.y + op.dy; } // exact, not rounded
     if (op.action === 'move') { // moved or hidden only: stays what it is (a vector stays a vector)
       if (op.dx || op.dy) { if (flow) counts.notMoved++; else { moveBy(n, op.dx, op.dy); counts.moved++; } }
+      if (n.visible !== op.visible) counts[op.visible ? 'shown' : 'hidden']++;
       n.visible = op.visible;
       continue;
     }
@@ -231,7 +248,7 @@ async function putBackLayers(msg) {
       continue;
     }
     // 'replace': a rendered layer whose pixels changed becomes an image layer in its place
-    const { rect, hash } = imageRect(op.bytes, r, n.name, look);
+    const { rect, hash } = imageRect(op.bytes, r, n.name);
     tag(rect, hash, op.density);
     let stand = rect;
     if (flow) {
@@ -243,6 +260,7 @@ async function putBackLayers(msg) {
       placeAbs(rect, n.parent, r);
     }
     stand.visible = op.visible;
+    reattach(n, rect);
     n.remove();
     result.set(op.nodeId, stand); counts.updated++;
   }
@@ -277,6 +295,8 @@ async function putBackLayers(msg) {
   if (counts.moved) parts.push(`${counts.moved} moved`);
   if (counts.added) parts.push(`${counts.added} new`);
   if (counts.removed) parts.push(`${counts.removed} removed`);
+  if (counts.hidden) parts.push(`${counts.hidden} hidden`);
+  if (counts.shown) parts.push(`${counts.shown} shown`);
   if (reordered) parts.push('reordered');
   let text = parts.length ? 'Done: ' + parts.join(', ') : 'No changes';
   if (counts.notMoved) text += `. ${counts.notMoved} in auto layout kept their place`;

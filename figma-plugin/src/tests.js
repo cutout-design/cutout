@@ -11,7 +11,7 @@ let CARD = null; // the card image's hash in the file (made at the start of the 
 const SQUARE = { x: 420, y: 120, w: 140, h: 140 };
 
 async function runTests() {
-  try { return await runTestsInner(); }
+  try { return figma.editorType === 'figjam' ? await runFigjamTests() : await runTestsInner(); } // (FigJam: tests-figjam.js)
   catch (e) { figma.closePlugin('Tests stopped: ' + (e && e.message || e)); }
 }
 async function runTestsInner() {

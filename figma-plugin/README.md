@@ -23,12 +23,14 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   window to Figma: Done and Cancel, resizing and maximizing the window, colors in the file's color
   profile (sRGB or Display P3, with an image's numbers kept exactly), and the question before scaling
   anything down to Figma's 4096 px limit.
-- It runs in FigJam too, for images only for now (fix a pasted screenshot on a board: hide details with
-  Smart fill or a fill, cut a piece out, remove a background). A pasted FigJam image is a rectangle with
-  a white fill under a stretched image fill, a border, a shadow and round corners: Cutout edits the
-  image fill and keeps the rest, and new layers get the same look. Everything else on a board (stickies,
-  shapes, connectors, sections, stamps, code blocks, tables, widgets, drawings) is refused with a short
-  message; several images open together only when none is cropped or turned and they share a section.
+- It runs in FigJam too, by the same rule (fix a pasted screenshot on a board: hide details with Smart
+  fill or a fill, cut a piece out, remove a background). A pasted FigJam image is a rectangle with a
+  white fill under a stretched image fill, a border, a shadow and round corners: Cutout edits the image
+  fill and keeps the rest, and new layers cut from it get the same look. FigJam's own objects (stickies,
+  shapes, code blocks, tables, stamps…) open as pictures of their box: left alone they stay what they
+  are, edited they become images (their shadow, outside the box, isn't in the picture), and connectors
+  joined to an edited object join its image. Sections and connectors themselves are refused: FigJam
+  gives no exact place for their picture.
 - No network: the manifest allows no domains, and the window's content security policy allows no
   connections either. Settings and the window size are kept in Figma's `clientStorage` on your computer.
 
@@ -49,7 +51,7 @@ Development plugins run in the Figma desktop app.
 
 1. In Figma, open the menu → **Plugins** → **Development** → **Import plugin from manifest…**
 2. Choose `figma-plugin/manifest.json`. The plugin appears as **Cutout**.
-3. Select one or more layers (in FigJam, images) and run **Cutout** (Plugins, or Quick actions with Ctrl+/ or ⌘/).
+3. Select one or more layers (in FigJam, objects) and run **Cutout** (Plugins, or Quick actions with Ctrl+/ or ⌘/).
    Layers Cutout has edited show an **Open in Cutout** button in the right panel, under Tools.
 
 After changing anything in `cutout/` or `src/`, build again; Figma picks up the new files the next
@@ -61,8 +63,8 @@ time the plugin runs.
   its window in the test app and plays Figma's part with made-up images, checking what goes back on
   Done or Cancel (an edited image, a Display P3 file's numbers kept, Flatten, the 4096 px question).
 - `npm test` also runs `tests/figjam.mjs`: the plugin's sandbox code (`dist/code.js`) on a stand-in
-  FigJam board, checking what is refused, what opens, and that Done keeps FigJam's look.
-- The placement tests need Figma (a design file; the tests plugin isn't offered in FigJam): import `figma-plugin/dist/tests/manifest.json` the same way and run
+  FigJam board, checking how each kind of object opens and that Done keeps FigJam's look.
+- The placement tests need Figma: import `figma-plugin/dist/tests/manifest.json` the same way and run
   **Cutout placement tests** → **Run placement tests** in any file. They build a "Plugin cases" page
   with a made-up card image in many setups (crops, rotation, frames, instances, auto layout, groups,
   several layers) and label each case with its result; a WRONG or ERROR label means a failure.

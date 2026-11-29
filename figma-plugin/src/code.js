@@ -7,9 +7,10 @@
 const W = 1120, H = 740;         // first-run window size
 const MIN_W = 640, MIN_H = 420;  // smallest the resize grip allows
 const MAX = 4096;                // Figma's largest image side
-// FigJam boards: images only for now (figjamRefusal in layers.js). A pasted image there is a rectangle
-// with a white fill under a stretched image fill, a border, a shadow and round corners: Cutout edits
-// the image fill, and the rest is FigJam's look, kept (new image layers get it too).
+// FigJam boards work as Figma files do: anything opens (images at their own pixels, everything else
+// rendered), untouched objects stay what they are, edited ones become images. A pasted image there is
+// a rectangle with a white fill under a stretched image fill, a border, a shadow and round corners:
+// Cutout edits the image fill, and the rest is FigJam's look, kept (new image layers get it too).
 const FIGJAM = figma.editorType === 'figjam';
 const profileOf = () => { try { return figma.root.documentColorProfile || 'SRGB'; } catch (_) { return 'SRGB'; } };
 
@@ -87,12 +88,12 @@ async function atFullSize(node, paint) {
 
 async function start() {
   const sel = figma.currentPage.selection.slice();
-  if (!sel.length) { figma.closePlugin(FIGJAM ? 'Select an image to open in Cutout' : 'Select the layers to open in Cutout'); return; }
-  if (FIGJAM) for (const n of sel) { const why = figjamRefusal(n); if (why) { figma.closePlugin(why); return; } }
+  if (!sel.length) { figma.closePlugin(FIGJAM ? 'Select the objects to open in Cutout' : 'Select the layers to open in Cutout'); return; }
   // One layer with an image: that image is the document (full resolution, edits go back into its
   // fill, Trim resizes it). Anything else: each selected layer becomes a bitmap layer (layers.js).
   const node = sel[0];
-  let found = sel.length === 1 ? imageFillOf(node) : null;
+  // (in FigJam only an image is a rectangle with an image fill: a stamp has one too, and is rendered)
+  let found = sel.length === 1 && (!FIGJAM || node.type === 'RECTANGLE') ? imageFillOf(node) : null;
   // An image layer Figma shows at another size than 100% (one image pixel per Figma pixel, as a pasted
   // screenshot often is): opened as a layer, at its own pixels, so Cutout's Original size can mark it
   // and Done puts it back to 100% in Figma, as Restore Image Dimensions does
