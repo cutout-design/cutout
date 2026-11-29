@@ -79,7 +79,9 @@ function slotFrame(n, child, r) {
 }
 
 /* ---------- Open a selection: each layer one bitmap layer in Cutout */
-async function openLayers(sel) {
+/** at: for one image layer Figma shows at another size than 100%, its own density (image pixels per
+ *  Figma pixel at 100%): the document uses it, so the image at 100% is exactly its pixels. */
+async function openLayers(sel, at = null) {
   const nodes = sel.filter(n => n.visible !== false);
   if (!nodes.length) { figma.closePlugin('The selected layers are hidden'); return; }
   const parent = nodes[0].parent;
@@ -114,10 +116,11 @@ async function openLayers(sel) {
   // pixels, as long as every layer fits Figma's 4096 px and the document stays a workable size
   const biggest = Math.max(...items.map(it => Math.max(it.rect.w, it.rect.h)));
   const densest = Math.max(2, ...items.filter(it => it.kind === 'image').map(it => it.px.width / it.rect.w));
-  const k = Math.max(0.01, Math.min(densest, 4096 / biggest, MAX_DOC / Math.max(union.w, union.h)));
+  const k = Math.max(0.01, Math.min(at || densest, 4096 / biggest, MAX_DOC / Math.max(union.w, union.h)));
   const docCap = MAX_DOC / Math.max(union.w, union.h), limit = docCap < 4096 / biggest ? 'the document stays a workable size' : 'every layer fits Figma’s 4096 px';
   let shrunk = '';
-  if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
+  if (at) shrunk = 'Shown at its size in Figma. Original size takes it to 100%';
+  else if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
     if (it.kind === 'render') it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
@@ -185,10 +188,10 @@ async function putBackLayers(msg) {
       const i = fills.findIndex(f => f.type === 'IMAGE' && f.visible !== false);
       fills[i] = Object.assign({}, fills[i], { imageHash: hash });
       if (op.place) { if ('resizeWithoutConstraints' in n) n.resizeWithoutConstraints(Math.max(0.01, r.w), Math.max(0.01, r.h)); if (!flow) placeAbs(n, n.parent, r); }
-      // A user's own photo gets no size tag (100% stays 1 image px = 1 Figma px); a bitmap this plugin
-      // made keeps one, with the edit's density
+      // A user's own photo uploaded at one image pixel per Figma pixel gets no size tag (that is its
+      // 100%); otherwise (a bitmap this plugin made, or pixels at another density) the tag keeps its 100%
       n.fills = fills; n.visible = op.visible;
-      if (op.opened.tagged) tag(n, hash, op.density);
+      if (op.opened.tagged || Math.abs(op.density - 1) > 0.01) tag(n, hash, op.density);
       counts.updated++;
       continue;
     }

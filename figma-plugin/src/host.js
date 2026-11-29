@@ -172,7 +172,9 @@
       // a photo keeps its pixels and is shown at its Figma size; a rendered layer is already at k×
       const w = l.kind === 'image' ? Math.round(l.rect.w * k) : c.width, h = l.kind === 'image' ? Math.round(l.rect.h * k) : c.height;
       // a photo's 100% in Figma (one image pixel per Figma pixel, or its tag): where Original size goes
-      const full = l.kind === 'image' && l.px ? { w: l.px.width * k / (l.density || 1), h: l.px.height * k / (l.density || 1) } : null;
+      // (not when that would be huge: a dense photo in a selection at k 8 would be 8 × its pixels)
+      let full = l.kind === 'image' && l.px ? { w: l.px.width * k / (l.density || 1), h: l.px.height * k / (l.density || 1) } : null;
+      if (full && Math.max(full.w, full.h) > 8192) full = null;
       return { canvas: c, name: l.name, x, y, w, h, full, opened: l };
     });
     const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, full }) => ({ canvas, name, x, y, w, h, full })));
@@ -218,7 +220,9 @@
 
   async function doneLayers(doc) {
     const M = multi, k = M.k, ops = [], added = [], order = [];
-    if (!(await scaleDownOk(doc.layers.filter(l => l.visible).map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
+    // (only layers whose pixels go to Figma: one only resized, Original size say, uploads nothing)
+    const uploads = doc.layers.filter(l => { if (!l.visible) return false; const s = M.src.get(l.id); return !s || !samePixels(s.opened.kind === 'image' ? l.src || l.canvas : l.canvas, s.canvas); }); // (a resized rendered layer is uploaded)
+    if (!(await scaleDownOk(uploads.map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
     const o = doc.artboard.origin || { x: 0, y: 0, sx: 1, sy: 1 };
     const toOrig = l => ({ x: (l.x - o.x) / o.sx, y: (l.y - o.y) / o.sy, w: l.canvas.width / o.sx, h: l.canvas.height / o.sy });
     const near = (a, b) => Math.abs(a - b) < 0.5;
