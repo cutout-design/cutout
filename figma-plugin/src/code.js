@@ -90,7 +90,13 @@ async function start() {
   // An image layer Figma shows at another size than 100% (one image pixel per Figma pixel, as a pasted
   // screenshot often is): opened as a layer at its Figma size, so Cutout's Original size can put it
   // back to 100%, as Restore Image Dimensions does
-  if (found && plainImage(node) && !(await atFullSize(node, found.paint))) found = null;
+  // (only a layer the layers path takes as it is: not a main component, inside an instance, a mask… those
+  // keep the one-image path, which handles them)
+  let at = null;
+  if (found && !refuseReason(node) && plainImage(node) && !(await atFullSize(node, found.paint))) {
+    at = node.getPluginData('cutoutHash') === found.paint.imageHash ? Number(node.getPluginData('cutoutScale')) || 1 : 1;
+    found = null;
+  }
   let single = null, multi = null;
   if (found) {
     if ('locked' in node && node.locked) { figma.closePlugin('The layer is locked'); return; }
@@ -100,7 +106,7 @@ async function start() {
     if (isGif(bytes)) { figma.closePlugin('GIF images are not supported yet'); return; }
     single = { bytes, size: await image.getSizeAsync() };
   } else {
-    multi = await openLayers(sel);
+    multi = await openLayers(sel, at);
     if (!multi) return; // closed with a message
   }
 

@@ -122,6 +122,31 @@ window.pluginTests = async () => {
     selectAll(); $('#btnOrig').click(); await wait(20);
     check('...a bitmap Cutout made goes to its own 100% (its tagged density)', S.layers[0].canvas.width === 240 && S.layers[0].canvas.height === 160, `${S.layers[0].canvas.width} × ${S.layers[0].canvas.height}`);
 
+    // One image Figma shows at half size opens at its own scale (k = 1, as code.js asks for it): 100% is then
+    // exactly its pixels (nothing enlarged), and an edit after it uploads them at one pixel per Figma pixel
+    await fromFigma({ type: 'openLayers', k: 1, union: { x: 0, y: 0, w: 120, h: 80 }, parentId: '0:1', layers: [{ ...shot, name: 'Half', rect: { x: 0, y: 0, w: 120, h: 80 } }], profile: 'SRGB' });
+    const src0 = S.layers[0].src || S.layers[0].canvas;
+    selectAll(); $('#btnOrig').click(); await wait(20);
+    check('one resized image: 100% is exactly its own pixels', S.layers[0].canvas === src0 && S.layers[0].canvas.width === 240, `${S.layers[0].canvas.width} × ${S.layers[0].canvas.height}`);
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    dl2 = last('doneLayers'); op = dl2 && dl2.ops[0];
+    check('...an edit after Original size uploads it at its own pixels, one per Figma pixel', !!op && op.action === 'image' && op.density === 1 && op.w / dl2.k === 240, op ? `${op.action}, density ${op.density}, ${op.w / dl2.k} wide` : sent.map(m => m.type).join());
+
+    // Only resized, a big image asks nothing: its pixels aren't uploaded (2400 × 1600 at 1200 × 800, k 2 → 4800 wide)
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 1200, h: 800 }, parentId: '0:1', layers: [{ ...shot, name: 'Big', bytes: await png(2400, 1600, picture(2400, 1600)), px: { width: 2400, height: 1600 }, rect: { x: 0, y: 0, w: 1200, h: 800 } }], profile: 'SRGB' });
+    selectAll(); $('#btnOrig').click(); await wait(20);
+    await done();
+    dl2 = last('doneLayers'); op = dl2 && dl2.ops[0];
+    check('Original size on a big image: Done resizes it without asking to scale down', !$('dialog[open]') && !!op && op.action === 'resize' && op.w / dl2.k === 2400, op ? `${op.action} ${op.w / dl2.k}` : (($('dialog[open] .note') || {}).textContent || sent.map(m => m.type).join()));
+    if ($('dialog[open]')) { $('dialog[open]').close('no'); await wait(50); }
+
+    // A dense photo in a selection at a high scale (k 8): no 100% that would be 8 × its pixels (it stays as shown)
+    await fromFigma({ type: 'openLayers', k: 8, union: { x: 0, y: 0, w: 150, h: 100 }, parentId: '0:1', layers: [{ ...shot, name: 'Dense', bytes: await png(1200, 800, picture(1200, 800)), px: { width: 1200, height: 800 }, rect: { x: 0, y: 0, w: 150, h: 100 } }], profile: 'SRGB' });
+    selectAll(); await wait(20);
+    const dense = S.layers[0], painted = C.ctx2d(dense.canvas).getImageData(600, 400, 1, 1).data[3] === 255;
+    check('a dense photo at a high scale: no oversized 100%, the picture is there', $('#btnOrig').disabled && dense.canvas.width === 1200 && painted, `${dense.canvas.width} wide, Original size ${$('#btnOrig').disabled ? 'off' : 'on'}`);
+
     // Figma takes at most 4096 px a side: Done asks first
     await fromFigma({ type: 'open', bytes: await png(4200, 8, picture(4200, 8)), width: 4200, height: 8, name: 'Wide', nodeId: '1:4', profile: 'SRGB' });
     selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
