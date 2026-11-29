@@ -554,7 +554,8 @@
    *  bitmap): an artboard of w × h and layers bottom → top, { canvas, name, x, y, w?, h?, visible? }.
    *  A layer shown at another size (w, h) keeps its original pixels (non-destructive scaling, as
    *  after resizing it in Cutout: Original size brings them back). `hostFull` { w, h }: the layer's
-   *  100% in the host, when the host shows it at another size (see hostResizable). No undo step. */
+   *  100% in the host, when the host shows it at another size (see hostResizable). `object`: the layer
+   *  is a picture of the host's own object (see flattenOne). No undo step. */
   function openLayersDocument(w, h, items) {
     state.layers = [];
     state.selected.clear();
@@ -566,6 +567,7 @@
       const l = newLayer(it.canvas, Math.round(it.x), Math.round(it.y), it.name);
       if (it.w && it.h && (Math.round(it.w) !== it.canvas.width || Math.round(it.h) !== it.canvas.height)) resizeLayer(l, it.x, it.y, it.w, it.h);
       if (it.hostFull) l.hostFull = { w: Math.round(it.hostFull.w), h: Math.round(it.hostFull.h) };
+      if (it.object) l.hostObject = true; // (a picture of the host's own object: see flattenOne)
       if (it.visible === false) l.visible = false;
       state.layers.push(l);
       out.push(l);
@@ -960,10 +962,21 @@
     saveCanvasAs(clip.canvas, `${docName}-selection`);
   }
 
+  /** In a host, one layer that is a picture of the host's own object (a text, a shape, a sticky):
+   *  Flatten marks it (`l.flattened`, undoable), so the host puts it back as an image even with its
+   *  pixels unchanged, as Fireworks' Flatten Selection turns a vector into a bitmap. Without a host
+   *  every layer is already pixels, so Flatten needs two or more there. */
+  const flattenOne = () => {
+    if (!Host || state.selected.size !== 1) return null;
+    const l = state.layers.find(x => state.selected.has(x.id));
+    return l && l.hostObject && !l.flattened && l.visible ? l : null;
+  };
   /** Flatten (Ctrl+E, as in Figma; Fireworks' Flatten Selection): the selected layers become one
    *  bitmap layer, looking the same, in the place of the topmost. Hidden ones are left as they are. */
   function flattenSelected() {
     const picked = state.layers.filter(l => state.selected.has(l.id));
+    const one = flattenOne();
+    if (one) { pushHistory(); one.flattened = true; changed(); toast('Flattened. It goes back as an image'); return; }
     if (picked.length < 2) { toast('Select two or more layers'); return; }
     const shown = picked.filter(l => l.visible);
     if (shown.length < 2) { toast(shown.length ? 'Only one of them is visible' : 'The layers are hidden'); return; }
@@ -1877,7 +1890,7 @@
   /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
    *  made, so a host can tell an untouched layer by its canvas. */
   function exportDocument() {
-    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, hostFull: l.hostFull || null, visible: l.visible })) };
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, hostFull: l.hostFull || null, flattened: !!l.flattened, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {
@@ -2579,7 +2592,7 @@
       { label: 'Delete', key: 'Del', run: deleteSelectedLayers },
       '-',
       { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && (isScaled(x) || hostResizable(x))), run: originalSize },
-      { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2, run: flattenSelected },
+      { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2 && !flattenOne(), run: flattenSelected },
       '-',
       { label: 'Flip horizontal', key: 'Shift+H', run: () => transformLayers('h') },
       { label: 'Flip vertical', key: 'Shift+V', run: () => transformLayers('v') },
@@ -3769,7 +3782,7 @@
     // Align / distribute: Pointer tool with layers selected (distribute needs 3+).
     $('#alignProps').classList.toggle('show', state.tool === 'pointer' && state.selected.size > 0 && !state.sel);
     $$('#alignProps [data-distribute]').forEach(b => { b.disabled = state.selected.size < 3; });
-    $('#btnFlatten').disabled = state.selected.size < 2;
+    $('#btnFlatten').disabled = state.selected.size < 2 && !flattenOne();
     // Spacing field: the gap when all gaps are equal, "Mixed" otherwise; off unless the selection is a row/column.
     const run = state.tool === 'pointer' && !state.sel ? selectionRun() : null, gn = $('#gapNum');
     $('#spacingField').classList.toggle('disabled', !run);

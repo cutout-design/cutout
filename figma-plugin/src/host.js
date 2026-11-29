@@ -177,7 +177,8 @@
       const hostFull = at100 && (Math.abs(at100.w - l.rect.w) > 0.5 || Math.abs(at100.h - l.rect.h) > 0.5) ? at100 : null;
       return { canvas: c, name: l.name, x, y, w, h, hostFull, opened: l };
     });
-    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, hostFull }) => ({ canvas, name, x, y, w, h, hostFull })));
+    // (object: a rendered Figma object, not a photo; Flatten on it alone makes it an image on Done)
+    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, hostFull, opened }) => ({ canvas, name, x, y, w, h, hostFull, object: opened.kind !== 'image' })));
     C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
     multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...msg.layers.map(l => l.index)), src: new Map() };
     made.forEach((l, i) => {
@@ -221,7 +222,7 @@
   async function doneLayers(doc) {
     const M = multi, k = M.k, ops = [], added = [], order = [];
     // (only layers whose pixels go to Figma: one only resized, Original size say, uploads nothing)
-    const uploads = doc.layers.filter(l => { if (!l.visible) return false; const s = M.src.get(l.id); return !s || !samePixels(s.opened.kind === 'image' ? l.src || l.canvas : l.canvas, s.canvas); }); // (a resized rendered layer is uploaded)
+    const uploads = doc.layers.filter(l => { if (!l.visible) return false; const s = M.src.get(l.id); return !s || l.flattened || !samePixels(s.opened.kind === 'image' ? l.src || l.canvas : l.canvas, s.canvas); }); // (a resized rendered layer is uploaded)
     if (!(await scaleDownOk(uploads.map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
     const o = doc.artboard.origin || { x: 0, y: 0, sx: 1, sy: 1 };
     const toOrig = l => ({ x: (l.x - o.x) / o.sx, y: (l.y - o.y) / o.sy, w: l.canvas.width / o.sx, h: l.canvas.height / o.sy });
@@ -250,7 +251,8 @@
         else ops.push({ ...base, action: 'image', ...(await encodeFor(l.canvas, g.w / k)) });
         continue;
       }
-      const same = !sized && samePixels(l.src || l.canvas, s.canvas); // (Image size keeps the original in src)
+      // (Image size keeps the original in src; Flatten on it alone asks for an image with the same pixels)
+      const same = !sized && !l.flattened && samePixels(l.src || l.canvas, s.canvas);
       if (same && !moved && l.visible) ops.push({ ...base, action: 'keep' });
       else if (same) ops.push({ ...base, action: 'move' });
       else ops.push({ ...base, action: 'replace', ...(await encodeFor(l.canvas, g.w / k)) });
