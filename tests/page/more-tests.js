@@ -110,6 +110,10 @@ window.moreTests = async () => {
     key('c', { ctrlKey: true, altKey: true }); await wait(20);
     const dlg = $('#dlgCanvas');
     check('Ctrl+Alt+C opens Canvas size', dlg.open);
+    // On US-International and similar layouts Ctrl+Alt is AltGr, so the key arrives as a character
+    dlg.close('cancel'); await wait(20);
+    key('©', { ctrlKey: true, altKey: true, code: 'KeyC' }); await wait(20);
+    check('...also when Ctrl+Alt+C types a character (US-International: ©)', dlg.open);
     $('#cw').value = '140'; $('#ch').value = '120'; $('#cbgTransparent').checked = true;
     dlg.close('ok'); await wait(30);
     L = S.layers[0];

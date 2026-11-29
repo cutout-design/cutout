@@ -3324,7 +3324,10 @@
     }
     const ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey, code = e.code;
     // On a Mac, Option+letter types a special character (Option+A = "å"), so read the physical key.
-    const key = IS_MAC && alt && /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : e.key.toLowerCase();
+    // Elsewhere Ctrl+Alt is AltGr on many layouts (US-International: Ctrl+Alt+C = "©"): when it
+    // doesn't give a plain letter, read the physical key too.
+    const physical = /^Key[A-Z]$/.test(code) && alt && (IS_MAC || (ctrl && !/^[a-z]$/i.test(e.key)));
+    const key = physical ? code.slice(3).toLowerCase() : e.key.toLowerCase();
 
     if (e.key === ' ') {
       e.preventDefault();
