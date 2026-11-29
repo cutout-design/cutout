@@ -68,6 +68,14 @@ window.hostTests = async () => {
   check('...then it is off (already marked)', $('#btnOrig').disabled);
   C.undo(); await wait(20); lf2 = S.layers[0];
   check('...and undo takes the mark back', !lf2.atFull && !$('#btnOrig').disabled && C.exportDocument().layers[0].atFull === false);
+  // turned 90°, its 100% turns with it; a size set by hand afterwards drops the mark
+  await menu(150, 100, 'Rotate 90° right');
+  $('#btnOrig').click(); await wait(20);
+  let ex2 = C.exportDocument().layers[0];
+  check('...turned 90°: its 100% in the host turns with it', ex2.atFull && ex2.hostFull && ex2.hostFull.w === 200 && ex2.hostFull.h === 300, ex2.hostFull ? `${ex2.hostFull.w} × ${ex2.hostFull.h}` : 'none');
+  const lw = $('#lw'); lw.value = '100'; lw.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+  ex2 = C.exportDocument().layers[0];
+  check('...a size set by hand after Original size drops the mark (the button is on again)', !ex2.atFull && !$('#btnOrig').disabled, `${ex2.atFull}, width ${S.layers[0].canvas.width}`);
 
   // A host picks the document's color space (the Figma plugin: the file's color profile); the view follows
   // (outside a host the view follows the Color profile setting instead)
