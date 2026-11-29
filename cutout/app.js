@@ -3469,6 +3469,76 @@
     }
   });
 
+  /* Layers panel width: drag its left edge (or Tab to the handle and use the arrows), double-click
+   * or Enter resets. The chosen width is remembered (prefs.layersWidth); a window too narrow for it
+   * shrinks the panel for now so the canvas keeps STAGE_MIN, and the chosen width comes back when the
+   * window widens. The canvas keeps its left edge, so the image doesn't move while the panel resizes. */
+  const LAYERS_W = { def: 232, min: 200, max: 480 }, TOOLBAR_W = 52, STAGE_MIN = 360;
+  const mainEl = $('.main'), panelResize = $('#panelResize');
+  const clampLayersW = w => Math.round(Math.min(LAYERS_W.max, Math.max(LAYERS_W.min, +w || LAYERS_W.def)));
+  let layersWant = clampLayersW(state.opts.layersWidth);
+  if (state.opts.layersWidth !== undefined && state.opts.layersWidth !== layersWant) state.opts.layersWidth = layersWant;
+  const layersRoom = () => Math.max(LAYERS_W.min, Math.min(LAYERS_W.max, window.innerWidth - TOOLBAR_W - STAGE_MIN));
+  const layersWidth = () => Math.min(layersWant, layersRoom());
+  function applyLayersWidth() {
+    const w = layersWidth();
+    mainEl.style.setProperty('--layers-w', w + 'px');
+    panelResize.setAttribute('aria-valuenow', w);
+    panelResize.setAttribute('aria-valuemin', LAYERS_W.min);
+    panelResize.setAttribute('aria-valuemax', layersRoom());
+  }
+  function setLayersWidth(w, save = true) {
+    layersWant = clampLayersW(w);
+    applyLayersWidth();
+    if (save) { state.opts.layersWidth = layersWant; savePrefs(); }
+  }
+  applyLayersWidth();
+  window.addEventListener('resize', applyLayersWidth);
+  let panelDrag = null; // { id, x, w (width when the drag started), want }
+  function endPanelDrag(cancel) {
+    if (!panelDrag) return;
+    const d = panelDrag; panelDrag = null;
+    try { panelResize.releasePointerCapture(d.id); } catch (_) { /* already released */ }
+    panelResize.classList.remove('dragging');
+    document.body.classList.remove('panel-resizing');
+    if (cancel) setLayersWidth(d.want, false);
+    else { state.opts.layersWidth = layersWant; savePrefs(); }
+  }
+  panelResize.addEventListener('mousedown', e => e.preventDefault()); // no focus ring, no text selection
+  panelResize.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    panelDrag = { id: e.pointerId, x: e.clientX, w: layersWidth(), want: layersWant };
+    try { panelResize.setPointerCapture(e.pointerId); } catch (_) { /* synthetic pointer (Firefox throws) */ }
+    panelResize.classList.add('dragging');
+    document.body.classList.add('panel-resizing');
+  });
+  panelResize.addEventListener('pointermove', e => {
+    if (!panelDrag) return;
+    if (!e.buttons) { endPanelDrag(false); return; } // the release happened outside the window
+    setLayersWidth(panelDrag.w - (e.clientX - panelDrag.x), false); // the panel grows to the left
+  });
+  panelResize.addEventListener('pointerup', () => endPanelDrag(false));
+  panelResize.addEventListener('pointercancel', () => endPanelDrag(true));
+  panelResize.addEventListener('dblclick', () => setLayersWidth(LAYERS_W.def));
+  // Esc mid-drag puts the width back (like Esc on other drags); it never reaches the canvas commands
+  document.addEventListener('keydown', e => {
+    if (panelDrag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endPanelDrag(true); }
+  }, true);
+  panelResize.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = e.shiftKey ? 40 : 8, w = layersWidth();
+    let to = null;
+    if (e.key === 'ArrowLeft') to = w + step;        // wider: the edge moves left
+    else if (e.key === 'ArrowRight') to = w - step;
+    else if (e.key === 'Home') to = LAYERS_W.min;
+    else if (e.key === 'End') to = layersRoom();
+    else if (e.key === 'Enter') to = LAYERS_W.def;
+    if (to === null) return;
+    e.preventDefault(); e.stopPropagation();
+    setLayersWidth(to);
+  });
+
   /* ======================================================================
    * Chrome: tools, options, layers panel
    * ==================================================================== */
@@ -4139,5 +4209,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
+  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
 })();

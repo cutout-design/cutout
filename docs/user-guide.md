@@ -40,7 +40,7 @@ It works the way Fireworks and Sketch do: you select things directly and move th
 - **Options bar** (below the top bar): settings for the current tool, then controls for whatever is selected: the artboard, a layer, several layers, or a pixel selection. It changes as you work.
 - **Toolbar** (left): Pointer, Marquee, Magic wand, Paint bucket, Eraser.
 - **Canvas** (center): the artboard and its layers on a neutral background. A checkerboard shows transparency.
-- **Layers panel** (right): every layer, top layer first.
+- **Layers panel** (right): every layer, top layer first. Drag its left edge to make it wider or narrower (200 to 480 px); double-click the edge to go back to the default width. Cutout remembers the width. In a narrow window the panel gets smaller for a while, so the canvas keeps room, and widens again with the window.
 - **Status bar** (bottom): zoom controls, the pixel position under the cursor, and the color under the cursor (hex value, plus opacity if it isn't fully opaque, or "transparent").
 
 Right-click anywhere on the canvas for a menu that fits what's under the cursor: a pixel selection, a layer, the artboard, or empty space.
@@ -425,7 +425,7 @@ The canvas needs a pointer for drawing selections and moving things by hand, but
 
 - **Tab** moves through the top bar, the options bar, the canvas and the Layers panel; a blue ring shows where you are. Space or Enter presses a button; the arrow keys change a list or a slider; Esc leaves the control.
 - **Menus** (the Cutout menu, More, and the right-click menus) work with the arrow keys, Enter and Esc. **Control+Return** opens the canvas's right-click menu for what is selected: the pixel selection, the selected layer, or the artboard. On Windows the **Menu key** or **Shift+F10** does the same with the canvas focused.
-- **Layers panel**: Tab to a row and press Enter or Space to select it (Shift+Enter adds it to the selection). Each row has its eye button right after it.
+- **Layers panel**: Tab to a row and press Enter or Space to select it (Shift+Enter adds it to the selection). Each row has its eye button right after it. Before the rows, Tab reaches the panel's edge: the Left and Right arrows make the panel wider or narrower (Shift for bigger steps), Home and End go to the narrowest and widest, and Enter goes back to the default width.
 - **All the shortcuts** in this guide work as before, including the arrow keys for nudging and Ctrl+arrow for growing a selection.
 - **Screen readers** hear each control's name and state (which tool is chosen, whether a lock is on, which layers are selected) and every message Cutout shows, such as "Copied" or "Selection is empty".
 - **Reduce motion**: when your system asks for less motion, the selection's marching ants stand still and the panels don't animate.

@@ -2,7 +2,7 @@
 // protocol (synthetic DOM events miss how Chromium really behaves, e.g. the Menu key). Run by
 // tests/run.mjs (npm test).
 export default async function a11yTests({ send, ev, wait }) {
-  const KEYS = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowDown: 40, ArrowUp: 38, ArrowRight: 39, F10: 121, Delete: 46, ContextMenu: 93, s: 83 };
+  const KEYS = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowDown: 40, ArrowUp: 38, ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35, F10: 121, Delete: 46, ContextMenu: 93, s: 83 };
   const key = async (k, mods = 0) => {
     const code = k === ' ' ? 'Space' : k, vk = KEYS[k];
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods });
@@ -151,6 +151,33 @@ export default async function a11yTests({ send, ev, wait }) {
   const cc = JSON.parse(contrast);
   check('white text on the accent (Save, menu highlight) is 4.5:1 or more in both themes', ['light', 'dark'].every(t => cc[t].save >= 4.5 && cc[t].menu >= 4.5), contrast);
   check('accent lines (focus rings, outlines, handles) are 3:1 or more on panels, stage and background', ['light', 'dark'].every(t => cc[t].linePanel >= 3 && cc[t].lineStage >= 3 && cc[t].lineBg >= 3), contrast);
+  // 9b. The Layers panel's resize handle: Tab from the canvas reaches it; arrows, Home, End and Enter
+  // change the width (and don't nudge the selected layer); Esc leaves it
+  await ev(`(() => { const S = window.Cutout.state; S.selected = new Set([S.layers[1].id]); S.active = S.layers[1].id; window.Cutout.changed(); document.querySelector('#view').focus(); })()`);
+  await key('Tab'); await wait(150);
+  const hf = await focused();
+  const lineOn = await ev(`getComputedStyle(document.querySelector('#panelResize'), '::after').opacity`);
+  check('Tab from the canvas reaches the Layers panel handle, which shows its line', /^#panelResize fv/.test(hf) && lineOn === '1', hf + ' line ' + lineOn);
+  const pw = async () => JSON.parse(await ev(`JSON.stringify({ w: Math.round(document.querySelector('#layersPanel').getBoundingClientRect().width), now: +document.querySelector('#panelResize').getAttribute('aria-valuenow'), max: +document.querySelector('#panelResize').getAttribute('aria-valuemax'), saved: JSON.parse(localStorage.getItem('cutout.prefs.v1')).layersWidth })`));
+  const redX = await ev(`window.Cutout.state.layers[1].x`);
+  const steps = [];
+  for (const [k, mods] of [['Enter', 0], ['ArrowLeft', 0], ['ArrowLeft', 8], ['ArrowRight', 0], ['Home', 0], ['End', 0]]) { await key(k, mods); steps.push(await pw()); }
+  const room = steps[5].max;
+  check('Enter resets the handle to 232 px', steps[0].w === 232 && steps[0].now === 232 && steps[0].saved === 232, JSON.stringify(steps[0]));
+  check('ArrowLeft widens by 8, Shift+ArrowLeft by 40, ArrowRight narrows by 8, and each is saved', steps[1].w === 240 && steps[2].w === 280 && steps[3].w === 272 && steps[3].now === 272 && steps[3].saved === 272, steps.slice(1, 4).map(s => s.w).join(' → '));
+  check('Home goes to the minimum (200), End to the maximum', steps[4].w === 200 && steps[5].w === room && room > 220 && room <= 480, `${steps[4].w}, ${steps[5].w} of ${room}`);
+  check('...and the arrows did not nudge the selected layer', (await ev(`window.Cutout.state.layers[1].x`)) === redX);
+  // A narrow window shrinks the panel for now (the canvas keeps 360 px); the chosen width comes back
+  const vp = JSON.parse(await ev(`JSON.stringify({ w: innerWidth, h: innerHeight })`));
+  await send('Emulation.setDeviceMetricsOverride', { width: 52 + 360 + 220, height: vp.h, deviceScaleFactor: 0, mobile: false }); await wait(250);
+  const narrow = await pw();
+  const stageW = await ev(`Math.round(document.querySelector('#stage').getBoundingClientRect().width)`);
+  check('in a narrow window the panel shrinks so the canvas keeps 360 px', narrow.w === 220 && narrow.now === 220 && narrow.max === 220 && stageW === 360 && narrow.saved === room, JSON.stringify(narrow) + ' stage ' + stageW);
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  const wide = await pw();
+  check('...and gets its chosen width back when the window widens', wide.w === room, JSON.stringify(wide));
+  await key('Enter'); await key('Escape');
+  check('Esc leaves the handle', (await focused()) === 'body', await focused());
   // 10. Reduced motion
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await wait(100);
   const td = await ev(`getComputedStyle(document.querySelector('#toast')).transitionDuration`);

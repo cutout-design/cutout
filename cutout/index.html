@@ -225,7 +225,9 @@
       <canvas id="view" tabindex="0" aria-label="Canvas. Use the Menu key for commands."></canvas>
     </main>
 
-    <aside class="panel" aria-label="Layers panel">
+    <aside class="panel" id="layersPanel" aria-label="Layers panel">
+      <!-- Drag (or arrow keys) to change the panel's width; double-click resets it -->
+      <div class="panel-resize" id="panelResize" role="separator" aria-orientation="vertical" aria-label="Resize Layers panel" aria-controls="layersPanel" tabindex="0"></div>
       <div class="panel-head">
         <span>Layers</span>
       </div>

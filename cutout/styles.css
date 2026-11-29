@@ -218,9 +218,34 @@ label.check input { margin: 0; }
 /* ---------- main area */
 .main {
   display: grid;
-  grid-template-columns: 52px 1fr 232px;
+  grid-template-columns: 52px minmax(0, 1fr) var(--layers-w, 232px); /* app.js sets --layers-w */
   min-height: 0;
 }
+/* Layers panel resize handle: 6 px over the panel's left border; the line shows after a short hover */
+.panel-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px; /* centered on the 1 px border */
+  width: 6px;
+  z-index: 5;
+  cursor: ew-resize;
+}
+.panel-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: var(--accent-line);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.panel-resize:hover::after { opacity: 1; transition-delay: 0.15s; }
+.panel-resize.dragging::after, .panel-resize:focus-visible::after { opacity: 1; transition-delay: 0s; }
+.panel-resize:focus { outline: none; } /* keyboard focus shows the line instead of a ring */
+body.panel-resizing, body.panel-resizing * { cursor: ew-resize !important; user-select: none; }
 .toolbar {
   display: flex;
   flex-direction: column;
@@ -278,6 +303,7 @@ label.check input { margin: 0; }
 
 /* ---------- layers panel */
 .panel {
+  position: relative; /* holds the resize handle */
   display: flex;
   flex-direction: column;
   min-height: 0;
