@@ -144,13 +144,16 @@ export default async function figjamTests({ root }) {
     st.section.appendChild(a); st.section.appendChild(b);
     const ca = st.node('CONNECTOR', { connectorStart: { endpointNodeId: a.id, magnet: 'AUTO' }, connectorEnd: { endpointNodeId: 'x', magnet: 'AUTO' } });
     const cb = st.node('CONNECTOR', { connectorStart: { endpointNodeId: 'y', magnet: 'AUTO' }, connectorEnd: { endpointNodeId: b.id, position: { x: 100, y: 50 } } });
-    st.section.appendChild(ca); st.section.appendChild(cb);
+    const ab = st.node('CONNECTOR', { name: 'Between', connectorStart: { endpointNodeId: a.id, magnet: 'RIGHT' }, connectorEnd: { endpointNodeId: b.id, magnet: 'LEFT' } }); // (between the two)
+    st.section.appendChild(ca); st.section.appendChild(cb); st.section.appendChild(ab);
     await run(code, st, [a, b]);
     const m = st.calls.posted[0], [oa, ob] = m.layers;
     const said = await layersDone(st, m, [{ nodeId: oa.nodeId, opened: oa, action: 'remove' }, { nodeId: ob.nodeId, opened: ob, action: 'remove' }],
-      [{ id: 9, name: 'Flat', x: 0, y: 0, w: 500 * m.k, h: 100 * m.k, visible: true, bytes: [5], density: m.k }], ['new:9']);
+      [{ id: 9, name: 'Flat', x: 0, y: 0, w: 500 * m.k, h: 100 * m.k, visible: true, bytes: [5], density: m.k, from: [oa.nodeId, ob.nodeId] }], ['new:9']);
     const flat = st.calls.created[0];
     check('two stickies flattened into one: both connectors join the new image', a.removed && b.removed && !!flat && ca.connectorStart.endpointNodeId === flat.id && cb.connectorEnd.endpointNodeId === flat.id, `${said}; ${JSON.stringify(ca.connectorStart)} / ${JSON.stringify(cb.connectorEnd)}`);
+    check('...a connector between the two stays a free line where it was (not looped onto the image)', !ab.removed && !ab.connectorStart.endpointNodeId && !ab.connectorEnd.endpointNodeId && ab.connectorStart.position.x === 100 && ab.connectorEnd.position.x === 400,
+      `${JSON.stringify(ab.connectorStart)} / ${JSON.stringify(ab.connectorEnd)}`);
     check('...and the new image gets FigJam\'s paste look (white frame on), though no image was opened', !!flat && looksLikeFigJam(flat) && flat.strokeWeight === 8 && flat.strokeAlign === 'OUTSIDE' && flat.cornerRadius === 4,
       flat ? `${flat.fills.map(f => f.type).join('+')}, stroke ${flat.strokeWeight} ${flat.strokeAlign}` : 'none');
   }
@@ -161,7 +164,16 @@ export default async function figjamTests({ root }) {
     await run(code, st, [k]);
     const m = st.calls.posted[0], o = m.layers[0];
     await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }]);
-    check('an object deleted in Cutout: its connector stays, loose where the object was', k.removed && !c.removed && !c.connectorEnd.endpointNodeId && c.connectorEnd.position && c.connectorEnd.position.x === 250 && c.connectorEnd.position.y === 140, JSON.stringify(c.connectorEnd));
+    check('an object deleted in Cutout: its connector stays, loose where it was joined (the left side)', k.removed && !c.removed && !c.connectorEnd.endpointNodeId && c.connectorEnd.position && c.connectorEnd.position.x === 200 && c.connectorEnd.position.y === 140, JSON.stringify(c.connectorEnd));
+    // and a new layer that only happens to cover its place doesn't take the connector
+  }
+  {
+    const st = stage(), k = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 100, height: 80, _t: [[1, 0, 200], [0, 1, 100]] }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: 'other', magnet: 'AUTO' }, connectorEnd: { endpointNodeId: k.id, magnet: 'AUTO' } }); st.section.appendChild(c);
+    await run(code, st, [k]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }], [{ id: 4, name: 'Pasted', x: 0, y: 0, w: 100 * m.k, h: 80 * m.k, visible: true, bytes: [1], density: m.k, from: [] }], ['new:4']);
+    check('...a new layer that only covers its place doesn\'t take its connector', !c.removed && !c.connectorEnd.endpointNodeId, JSON.stringify(c.connectorEnd));
   }
   {
     // an end pinned to a spot on a sticky keeps that spot on the sticky's image

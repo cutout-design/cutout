@@ -233,7 +233,9 @@
       const s = M.src.get(l.id), g = toOrig(l);
       if (!s) { // new in Cutout
         if (!l.visible) continue;
-        added.push({ id: l.id, name: l.name, x: g.x, y: g.y, w: g.w, h: g.h, visible: true, ...(await encodeFor(l.canvas, g.w / k)) });
+        // from: the Figma layers it was flattened from (code.js moves their FigJam connectors to it)
+        const from = (l.mergedFrom || []).map(id => M.src.get(id)).filter(Boolean).map(s => s.opened.nodeId);
+        added.push({ id: l.id, name: l.name, x: g.x, y: g.y, w: g.w, h: g.h, visible: true, from, ...(await encodeFor(l.canvas, g.w / k)) });
         order.push('new:' + l.id);
         continue;
       }

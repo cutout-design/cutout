@@ -101,7 +101,7 @@ window.pluginTests = async () => {
     selectAll(); key('e', { ctrlKey: true }); await wait(50);
     await done();
     const dl = last('doneLayers');
-    check('Flatten: both layers removed, one image added in their place', !!dl && dl.ops.length === 2 && dl.ops.every(o => o.action === 'remove') && dl.added.length === 1 && dl.added[0].bytes[0] === 0x89 && dl.order.length === 1 && dl.order[0].startsWith('new:'),
+    check('Flatten: both layers removed, one image added in their place', !!dl && dl.ops.length === 2 && dl.ops.every(o => o.action === 'remove') && dl.added.length === 1 && dl.added[0].bytes[0] === 0x89 && dl.order.length === 1 && dl.order[0].startsWith('new:') && (dl.added[0].from || []).sort().join() === '2:1,2:2',
       dl ? `${dl.ops.map(o => o.action).join()}; ${dl.added.length} added` : sent.map(m => m.type).join());
 
     // One rendered object (a sticky, a text…): Flatten alone makes it an image on Done, pixels unchanged

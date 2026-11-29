@@ -39,8 +39,9 @@ function figjamRefusal(n) {
 }
 /* ---------- FigJam connectors: removing an object deletes the connectors joined to it (or to anything
  * inside it), so before an object is replaced or removed its connectors are moved: to its image when it
- * becomes one, to the image it was flattened into, or left loose where they were (as FigJam's own
- * delete leaves them). Found once per Done. */
+ * becomes one, to the image it was flattened into in Cutout (`from` of an added layer), or left loose where
+ * they were (as FigJam's own delete leaves them). A connector whose two ends would land on the same image
+ * (between two objects flattened together) stays loose instead of looping onto it. Found once per Done. */
 function connectorsOf(nodes) {
   if (!FIGJAM) return [];
   const owner = new Map(); // node id → the opened node it is (or is inside)
@@ -57,23 +58,26 @@ function connectorsOf(nodes) {
   }
   return links;
 }
-/** Where a connector end is on the canvas, for leaving it loose there. */
+/** Where a connector end is on the canvas, for leaving it loose there: its pinned spot, the middle of
+ *  the side it's joined to, or the object's center. */
 function endPoint(l) {
   let node = l.n;
-  if (!l.direct && 'findOne' in l.n) node = l.n.findOne(d => d.id === l.e.endpointNodeId) || l.n;
+  if ('findOne' in l.n && l.e.endpointNodeId !== l.n.id) node = l.n.findOne(d => d.id === l.e.endpointNodeId) || l.n;
   const b = node.absoluteBoundingBox || { x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2], width: node.width, height: node.height };
-  if (l.e.position && l.direct) return { x: b.x + l.e.position.x, y: b.y + l.e.position.y };
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  if (l.e.position) return { x: b.x + l.e.position.x, y: b.y + l.e.position.y };
+  const side = { TOP: [0.5, 0], BOTTOM: [0.5, 1], LEFT: [0, 0.5], RIGHT: [1, 0.5] }[l.e.magnet] || [0.5, 0.5];
+  return { x: b.x + b.width * side[0], y: b.y + b.height * side[1] };
 }
-/** Moves the connector ends joined to n (or inside it) to `to`, or leaves them loose (`to` null). */
-function moveEnds(links, n, to) {
+/** Moves the connector ends joined to n (or inside it) to `to`, or leaves them loose (`to` null).
+ *  off: where n's box starts inside `to` (an image placed at the render bounds, which take in a shadow). */
+function moveEnds(links, n, to, off = { x: 0, y: 0 }) {
   for (const l of links) {
     if (l.n !== n || l.done) continue;
     l.done = true;
     const set = v => { try { l.c[l.end] = v; return true; } catch (_) { return false; } };
     if (!to) { set({ position: endPoint(l) }); l.loose = true; continue; }
-    // an end pinned to a spot keeps it when the image is the object itself, in the same place
-    if (l.direct && l.e.position && set({ endpointNodeId: to.id, position: l.e.position })) continue;
+    // an end pinned to a spot keeps it when the image is the object itself
+    if (l.direct && l.e.position && set({ endpointNodeId: to.id, position: { x: l.e.position.x + off.x, y: l.e.position.y + off.y } })) continue;
     if (!set({ endpointNodeId: to.id, magnet: l.direct && l.e.magnet ? l.e.magnet : 'AUTO' })) set({ endpointNodeId: to.id, magnet: 'AUTO' });
   }
 }
@@ -235,12 +239,12 @@ async function putBackLayers(msg) {
     const n = await figma.getNodeByIdAsync(op.nodeId);
     if (sameAsOpened(n, op.opened)) byId.set(op.nodeId, n); else skipped.push(op.opened.name);
   }
-  const links = connectorsOf([...byId.values()]), loose = []; // (FigJam: see connectorsOf)
+  const links = connectorsOf([...byId.values()]); // (FigJam: see connectorsOf)
   const result = new Map(); // nodeId → the node standing for it now (itself or its replacement)
   for (const op of ops) {
     const n = byId.get(op.nodeId);
     if (!n) continue;
-    if (op.action === 'remove') { moveEnds(links, n, null); loose.push({ n: op.opened }); n.remove(); counts.removed++; continue; }
+    if (op.action === 'remove') { moveEnds(links, n, null); n.remove(); counts.removed++; continue; }
     result.set(op.nodeId, n);
     if (op.action === 'keep') continue;
     const r = toCanvas(op.x, op.y, op.w, op.h), flow = inFlowOf(n);
@@ -273,6 +277,7 @@ async function putBackLayers(msg) {
       continue;
     }
     // 'replace': a rendered layer whose pixels changed becomes an image layer in its place
+    const bb = n.absoluteBoundingBox, off = bb ? { x: bb.x - r.x, y: bb.y - r.y } : { x: 0, y: 0 }; // (n's box inside its image)
     const { rect, hash } = imageRect(op.bytes, r, n.name);
     tag(rect, hash, op.density);
     let stand = rect;
@@ -285,7 +290,7 @@ async function putBackLayers(msg) {
       placeAbs(rect, n.parent, r);
     }
     stand.visible = op.visible;
-    moveEnds(links, n, rect);
+    moveEnds(links, n, rect, off);
     n.remove();
     result.set(op.nodeId, stand); counts.updated++;
   }
@@ -293,7 +298,7 @@ async function putBackLayers(msg) {
   let top = -1;
   for (const s of result.values()) if (s.parent === parent) top = Math.max(top, parent.children.indexOf(s));
   if (top < 0) top = hi < 0 ? Math.min(msg.topIndex, parent.children.length - 1) : (anchor && !anchor.removed && anchor.parent === parent ? parent.children.indexOf(anchor) : parent.children.length) - 1;
-  const placed = new Map(); // new image → its canvas rectangle
+  const mergedInto = new Map(); // opened node id → the new image it was flattened into in Cutout
   for (const a of added) {
     const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name, newImageLook());
     tag(rect, hash, a.density);
@@ -301,20 +306,17 @@ async function putBackLayers(msg) {
     if ('layoutMode' in parent && parent.layoutMode !== 'NONE') rect.layoutPositioning = 'ABSOLUTE';
     placeAbs(rect, parent, r);
     result.set('new:' + a.id, rect); counts.added++;
-    placed.set(rect, r); // (for the connectors below)
+    for (const id of a.from || []) if (!mergedInto.has(id)) mergedInto.set(id, rect);
   }
-  // Connectors of removed objects: to the new image that covers most of where the object was (several
-  // objects flattened into one), else left loose
-  const news = [...placed.keys()];
+  // Connectors of objects flattened in Cutout: to the image they became, unless both ends of a connector
+  // would land on that one image (it stays loose where it was, as a free line)
   for (const l of links) {
     if (!l.loose) continue;
-    const o = l.n.id && ops.find(op => op.nodeId === l.n.id), R = o && o.opened.rect;
-    let best = null, most = 0;
-    if (R) for (const img of news) {
-      const q = placed.get(img), w = Math.min(R.x + R.w, q.x + q.w) - Math.max(R.x, q.x), h = Math.min(R.y + R.h, q.y + q.h) - Math.max(R.y, q.y);
-      if (w > 0 && h > 0 && w * h > most) { most = w * h; best = img; }
-    }
-    if (best) try { l.c[l.end] = { endpointNodeId: best.id, magnet: 'AUTO' }; } catch (_) { /* stays loose */ }
+    const img = mergedInto.get(l.n.id);
+    if (!img) continue;
+    const other = links.find(m => m !== l && m.c === l.c);
+    if (other && other.loose && mergedInto.get(other.n.id) === img) continue;
+    try { l.c[l.end] = { endpointNodeId: img.id, magnet: 'AUTO' }; } catch (_) { /* stays loose */ }
   }
   // Layer order changed in Cutout: the same slots the layers had, in Cutout's order (bottom → top);
   // other layers in between stay where they are

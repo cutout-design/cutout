@@ -990,6 +990,7 @@
     const top = shown[shown.length - 1];
     const n = t ? newLayer(t.canvas, rect.x + t.dx, rect.y + t.dy, top.name) : newLayer(c, rect.x, rect.y, top.name);
     insertAbove(n, top.id);
+    n.mergedFrom = shown.flatMap(l => l.mergedFrom || [l.id]); // (the layers it was made of: a host joins their links to it)
     for (const l of shown) removeLayer(l.id);
     selectOnly(n.id);
     toast('Flattened');
@@ -1893,7 +1894,7 @@
   /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
    *  made, so a host can tell an untouched layer by its canvas. */
   function exportDocument() {
-    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, hostFull: l.hostFull || null, flattened: !!l.flattened, visible: l.visible })) };
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, hostFull: l.hostFull || null, flattened: !!l.flattened, mergedFrom: l.mergedFrom || null, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {

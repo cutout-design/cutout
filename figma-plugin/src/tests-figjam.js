@@ -122,15 +122,22 @@ async function runFigjamTests() {
       const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'replace', bytes: MARKER, density: m.k, visible: true, ...docRect(o, m) }], added: [], order: [o.nodeId] });
       const img = holder.children.find(n => n.name === 'Pair' && n.type === 'RECTANGLE'); return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id, saw: c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined' }; }],
     ['Two flattened into one', async () => { const [a, b] = pair(620, y0); const c = join(a, 620, y0 + 200);
+      const ab = figma.createConnector(); holder.appendChild(ab); ab.name = 'Between'; ab.connectorStart = { endpointNodeId: a.id, magnet: 'RIGHT' }; ab.connectorEnd = { endpointNodeId: b.id, magnet: 'LEFT' };
       refused = null; const m = await openLayers([a, b], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: Math.max(...m.opened.map(o => o.index)), ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'remove' })),
-        added: [{ id: 77, name: 'Flat pair', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k }], order: ['new:77'] });
-      const img = holder.children.find(n => n.name === 'Flat pair'); return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokeWeight === 8, saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokeWeight === 8 ? 'on' : 'off'}` : '') }; }],
-    ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200);
+        added: [{ id: 77, name: 'Flat pair', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k, from: m.opened.map(o => o.nodeId) }], order: ['new:77'] });
+      const img = holder.children.find(n => n.name === 'Flat pair'), page = figma.currentPage.id;
+      const free = e => !e.endpointNodeId || e.endpointNodeId === page, between = !ab.removed && free(ab.connectorStart) && free(ab.connectorEnd);
+      return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokeWeight === 8 && between,
+        saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokeWeight === 8 ? 'on' : 'off'}` : '') + (between ? '; the one between stays loose' : ab.removed ? '; the one between is gone' : '; the one between is joined') }; }],
+    ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200); const bb = a.absoluteBoundingBox, mid = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };
       refused = null; const m = await openLayers([a], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'remove' }], added: [], order: [] });
       // (a loose end reports the page as its node)
-      const e = !c.removed && c.connectorStart, free = !!e && (!e.endpointNodeId || e.endpointNodeId === figma.currentPage.id); return { said, ok: free && !!e.position, saw: c.removed ? 'connector gone' : !free ? 'still joined ' + JSON.stringify(e) : `loose at ${Math.round(e.position.x)}, ${Math.round(e.position.y)}` }; }],
+      const e = !c.removed && c.connectorStart, free = !!e && (!e.endpointNodeId || e.endpointNodeId === figma.currentPage.id);
+      // where the loose end is: FigJam's position is the canvas point (checked against the shape's old center)
+      const at = free && e.position && Math.abs(e.position.x - mid.x) < 2 && Math.abs(e.position.y - mid.y) < 2;
+      return { said, ok: free && at, saw: c.removed ? 'connector gone' : !free ? 'still joined ' + JSON.stringify(e) : (at ? 'at the old center; ' : `not at the old center ${Math.round(mid.x)}, ${Math.round(mid.y)}; `) + `loose at ${Math.round(e.position.x)}, ${Math.round(e.position.y)}` }; }],
   ];
   for (let i = 0; i < cases2.length; i++) {
     const [name, runCase] = cases2[i], lab = label(name, 40 + i * 580, y0 - 50);
