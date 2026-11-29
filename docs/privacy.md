@@ -59,6 +59,10 @@ winget (Windows) and Homebrew (Mac) download the same files from GitHub Releases
 
 Cutout is also in both stores, as Cutout Image Editor. Those versions work the same way and send nothing more. Apple and Microsoft handle the download and updates, under [Apple's privacy policy](https://www.apple.com/legal/privacy/) and the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement). They show us only totals, such as downloads per country, plus usage and crash numbers only from people whose Mac or Windows settings share them with app developers. None of it tells us who you are.
 
+## Donations
+
+If you choose to give a donation, it goes through GitHub Sponsors, with payments processed by Stripe, under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Stripe's privacy policy](https://stripe.com/privacy). GitHub shows us your GitHub user name and how much you give. A private sponsorship hides them from everyone else, but not from us. We never get your email address.
+
 ## Crash reports
 
 Windows and macOS may send crash reports to Microsoft or Apple if you have that turned on in their settings. Cutout itself sends none.
