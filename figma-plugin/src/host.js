@@ -1,0 +1,294 @@
+'use strict';
+// Runs after Cutout's app.js: connects Cutout's window to Figma. Opens Figma's image as the
+// document, follows Figma's theme, turns Save into Done (Cancel next to it), and on Done sends the
+// result to code.js. Uses Cutout's handle (window.Cutout) and the shared pixel code (CutoutPixels).
+(function () {
+  const C = window.Cutout, P = window.CutoutPixels;
+  const $ = s => document.querySelector(s);
+  const send = (msg, transfer) => parent.postMessage({ pluginMessage: msg }, '*', transfer);
+  let from = null; // the opened image: { nodeId, jpeg, w, h, canvas, baseId }
+
+  // Figma's light/dark is Cutout's theme (themeColors puts figma-dark / figma-light on <html>)
+  new MutationObserver(() => C.applyTheme()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  C.applyTheme();
+
+  // Top bar: Save becomes Done, with Cancel before it
+  const save = $('.topbar [data-cmd="save"]');
+  save.textContent = 'Done';
+  save.title = 'Put the result back in Figma (Ctrl+S)';
+  const cancel = document.createElement('button');
+  cancel.textContent = 'Cancel';
+  cancel.title = 'Close without changes';
+  cancel.addEventListener('click', async () => {
+    if (C.isDirty() && !(await ask('Discard your changes?', 'Nothing goes back to Figma.', 'Discard', 'Keep editing', true))) return;
+    send({ type: 'cancel' });
+  });
+  save.before(cancel);
+
+  /** A question in Cutout's dialog style (plugin windows can't show the browser's confirm()). */
+  function ask(title, note, yes, no, safeDefault = false) {
+    const d = document.createElement('dialog');
+    d.innerHTML = '<form method="dialog" class="dlg"><h2></h2><p class="note"></p><div class="actions"><button value="yes" class="primary"></button><button value="no"></button></div></form>';
+    d.querySelector('h2').textContent = title;
+    d.querySelector('.note').textContent = note;
+    d.querySelector('[value=yes]').textContent = yes;
+    d.querySelector('[value=no]').textContent = no;
+    document.body.appendChild(d);
+    return new Promise(resolve => {
+      d.addEventListener('close', () => { resolve(d.returnValue === 'yes'); d.remove(); });
+      d.showModal();
+      // For a question that throws work away, Enter keeps it (focus starts on the safe button)
+      if (safeDefault) d.querySelector('[value=no]').focus();
+    });
+  }
+
+  // Double-clicking Cutout's top bar fills the Figma window, and again puts the window back
+  // (Figma's own title bar above it isn't the plugin's, so it can't take the double-click)
+  $('.topbar').addEventListener('dblclick', e => {
+    if (e.target.closest('button, input, select')) return;
+    // (outerWidth/outerHeight: the whole Figma window, which the plugin window may cover)
+    send({ type: 'maximize', w: innerWidth, h: innerHeight, ow: outerWidth, oh: outerHeight });
+  });
+
+  /* Colors follow the Figma file's color profile (File → Color profile): Figma uses an image's
+   * pixel numbers as they are, in the file's space, and never its embedded profile. So images are read
+   * without color conversion, edited in that space (the window shows it too), and their numbers go
+   * back unchanged. sRGB and older ("legacy") files are sRGB. */
+  let space = 'srgb';
+  function useFileProfile(profile) {
+    space = profile === 'DISPLAY_P3' && P.canP3 !== false ? 'display-p3' : 'srgb';
+    if (C.useSpace) C.useSpace(space); else P.setColorSpace(space);
+  }
+  const decodeRaw = bytes => createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  /** A canvas in the file's space holding exactly the numbers of a bitmap decoded with decodeRaw. */
+  function rawCanvas(bmp) {
+    const c = P.makeCanvas(bmp.width, bmp.height);
+    if (space === 'srgb') { P.ctx2d(c).drawImage(bmp, 0, 0); return c; }
+    // (drawing into a Display P3 canvas would convert the numbers: copy them over as P3 instead)
+    const t = document.createElement('canvas'); t.width = bmp.width; t.height = bmp.height;
+    const g = t.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
+    g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, t.width, t.height);
+    P.ctx2d(c).putImageData(new ImageData(d.data, t.width, t.height, { colorSpace: 'display-p3' }), 0, 0);
+    return c;
+  }
+
+  window.addEventListener('message', async e => {
+    const msg = e.data && e.data.pluginMessage;
+    if (!msg || msg.type !== 'open') return;
+    let bmp;
+    try { bmp = await decodeRaw(msg.bytes); }
+    catch (_) { send({ type: 'close', message: 'Couldn’t read this image' }); return; }
+    useFileProfile(msg.profile);
+    const canvas = rawCanvas(bmp);
+    multi = null; // (one window opens one document; a new one replaces whatever was open)
+    if (bmp.close) bmp.close(); // (its width and height read 0 from here on)
+    // A photo turned by its orientation tag decodes at another size than Figma uses: not supported yet
+    if (msg.width && (canvas.width !== msg.width || canvas.height !== msg.height)) { send({ type: 'close', message: 'This photo’s rotation isn’t supported yet' }); return; }
+    const base = C.openImageDocument(canvas, msg.name || 'Image'); // no undo step: Undo can't empty it
+    C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 }; // the image's top left, kept current by Cutout
+    from = { nodeId: msg.nodeId, jpeg: msg.bytes[0] === 0xff && msg.bytes[1] === 0xd8, w: canvas.width, h: canvas.height, canvas, baseId: base.id };
+  });
+
+  /** Encodes a canvas for Figma: no bigger than 4096 px a side (scaled down if needed; its place
+   *  and size in Figma don't change), JPEG when the original was a JPEG and nothing is transparent. */
+  async function encode(c) {
+    const big = Math.max(c.width, c.height);
+    if (big > 4096) { const k = 4096 / big; c = P.resample(c, c.width * k, c.height * k); } // done() asked first
+    const type = from.jpeg && !P.hasTransparency(c) ? 'image/jpeg' : 'image/png';
+    return new Uint8Array(await (await P.canvasToBlob(c, type, 0.92)).arrayBuffer());
+  }
+
+  /** Cutout's Save (Done, Ctrl+S): the document → code.js. The original image's layer goes back
+   *  into the Figma layer (only if it changed); every other visible layer becomes a new layer. */
+  let busy = false; // a second Done while the first is still encoding does nothing
+  async function done(doc) {
+    if (busy) return;
+    busy = true;
+    try { await doneInner(doc); }
+    catch (_) { C.toast('Couldn’t send the result to Figma'); }
+    finally { busy = false; }
+  }
+  async function doneInner(doc) {
+    if (multi) return doneLayers(doc);
+    if (!from) return;
+    const A = doc.artboard, o = A.origin || { x: 0, y: 0, sx: 1, sy: 1 };
+    // The original image's layer is what goes back into the Figma layer. If it was deleted (say,
+    // duplicated and the original deleted), the bottom visible layer takes its place.
+    const base0 = doc.layers.find(l => l.id === from.baseId) || doc.layers.find(l => l.visible);
+    if (!base0) { C.toast('Nothing to put back. Undo to bring the image back'); return; }
+    from.baseId = base0.id;
+    if (!base0.visible) { C.toast('The image layer is hidden. Show it first'); return; }
+    const base = base0;
+    // Figma takes images up to 4096 px a side: ask before scaling anything down
+    const sizes = [{ image: true, w: A.w, h: A.h }, ...doc.layers.filter(l => l.id !== from.baseId && l.visible).map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))];
+    if (!(await scaleDownOk(sizes))) return;
+    const resized = A.w !== from.w || A.h !== from.h || o.x || o.y || o.sx !== 1 || o.sy !== 1;
+    const baseChanged = resized || base.canvas !== from.canvas || base.x !== 0 || base.y !== 0 || !!A.bg;
+    let baseBytes = null, fullBytes = null;
+    if (baseChanged) {
+      // What the original layer shows: the artboard (and its background) with that layer on it
+      const c = P.makeCanvas(A.w, A.h), g = P.ctx2d(c);
+      if (A.bg) { g.fillStyle = A.bg; g.fillRect(0, 0, A.w, A.h); }
+      g.drawImage(base.canvas, base.x, base.y);
+      baseBytes = await encode(c);
+      if (resized) {
+        // The same result at the original image's size and place (transparent where it was trimmed
+        // away): for a layer that keeps its size, so its picture changes and nothing moves
+        const f = P.makeCanvas(from.w, from.h), fg = P.ctx2d(f);
+        fg.setTransform(1 / o.sx, 0, 0, 1 / o.sy, -o.x / o.sx, -o.y / o.sy);
+        fg.drawImage(c, 0, 0);
+        fullBytes = await encode(f);
+      }
+    }
+    const layers = [];
+    for (const l of doc.layers) {
+      if (l.id === from.baseId || !l.visible) continue; // hidden layers stay behind
+      layers.push({ name: l.name, x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height, bytes: await encode(l.canvas) });
+    }
+    if (!baseBytes && !layers.length) { send({ type: 'cancel' }); return; }
+    send({ type: 'done', nodeId: from.nodeId, artboard: { w: A.w, h: A.h }, origin: o, resized: !!resized, base: baseBytes && { bytes: baseBytes, fullBytes }, layers });
+  }
+  /* ---------- a selection of Figma layers, each its own Cutout layer (code.js / layers.js)
+   * "orig" coordinates: Cutout's document as it was opened; Cutout keeps artboard.origin current through
+   * Trim, Canvas size, artboard drags and Image size, so a layer's place maps back the same way. */
+  let multi = null; // { k, union, parentId, topIndex, src: Map(layer id → { opened, canvas, x, y, w, h }) }
+  window.addEventListener('message', async e => {
+    const msg = e.data && e.data.pluginMessage;
+    if (!msg || msg.type !== 'openLayers') return;
+    const k = msg.k, U = msg.union, decoded = [];
+    from = null;
+    try { for (const l of msg.layers) decoded.push(await decodeRaw(l.bytes)); }
+    catch (_) { send({ type: 'close', message: 'Couldn’t read a layer' }); return; }
+    // A photo turned by its orientation tag decodes at another size than Figma uses: not supported yet
+    if (msg.layers.some((l, i) => l.kind === 'image' && l.px && (decoded[i].width !== l.px.width || decoded[i].height !== l.px.height))) {
+      send({ type: 'close', message: 'A photo’s rotation isn’t supported yet' }); return;
+    }
+    useFileProfile(msg.profile);
+    const items = msg.layers.map((l, i) => {
+      const b = decoded[i], c = rawCanvas(b);
+      if (b.close) b.close();
+      const x = Math.round((l.rect.x - U.x) * k), y = Math.round((l.rect.y - U.y) * k);
+      // a photo keeps its pixels and is shown at its Figma size; a rendered layer is already at k×
+      const w = l.kind === 'image' ? Math.round(l.rect.w * k) : c.width, h = l.kind === 'image' ? Math.round(l.rect.h * k) : c.height;
+      return { canvas: c, name: l.name, x, y, w, h, opened: l };
+    });
+    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h }) => ({ canvas, name, x, y, w, h })));
+    C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
+    multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...msg.layers.map(l => l.index)), src: new Map() };
+    made.forEach((l, i) => {
+      const { opened, canvas, x, y, w, h } = items[i];
+      const { bytes, ...info } = opened; // (keep what code.js checks at Done, not the bytes)
+      multi.src.set(l.id, { opened: info, canvas, x, y, w, h });
+    });
+    if (msg.shrunk) C.toast(msg.shrunk);
+  });
+
+  /** True if two canvases hold the same pixels (an undo can rebuild an equal canvas). */
+  function samePixels(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.width !== b.width || a.height !== b.height) return false;
+    const da = P.getData(a).data, db = P.getData(b).data;
+    for (let i = 0; i < da.length; i++) if (da[i] !== db[i]) return false;
+    return true;
+  }
+  /** A canvas ready for Figma (scaled down past 4096 px, after asking) and how dense it is: image
+   *  pixels per Figma pixel, so Original size later knows its 100%. */
+  async function encodeFor(c, figmaW) {
+    const m = Math.max(c.width, c.height);
+    if (m > 4096) c = P.resample(c, c.width * 4096 / m, c.height * 4096 / m);
+    return { bytes: new Uint8Array(await (await P.canvasToBlob(c, 'image/png')).arrayBuffer()), density: c.width / figmaW };
+  }
+
+  /** Done for a layers document: what each Cutout layer means for its Figma layer. Untouched layers
+   *  are left alone; moved or hidden only, they move (vectors stay vectors); a photo resized only is
+   *  resized; changed pixels replace a layer with a bitmap (a photo gets them in its own fill);
+   *  deleted ones are removed in Figma. Positions are in "orig" coordinates (see above). */
+  /** Figma takes images up to 4096 px a side: asks before anything is scaled down (true: go ahead).
+   *  One too big is named; several are "several layers". */
+  async function scaleDownOk(sizes) {
+    const big = sizes.filter(x => Math.max(x.w, x.h) > 4096);
+    if (!big.length) return true;
+    const what = big.length > 1 ? 'Several layers are wider or taller than 4096 px, the most Figma takes.'
+      : `${big[0].image ? 'This image' : `The layer “${big[0].name}”`} is ${big[0].w} × ${big[0].h} px. Figma takes at most 4096 px on each side.`;
+    return ask('Scale down for Figma?', what, 'Scale down', 'Cancel');
+  }
+
+  async function doneLayers(doc) {
+    const M = multi, k = M.k, ops = [], added = [], order = [];
+    if (!(await scaleDownOk(doc.layers.filter(l => l.visible).map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
+    const o = doc.artboard.origin || { x: 0, y: 0, sx: 1, sy: 1 };
+    const toOrig = l => ({ x: (l.x - o.x) / o.sx, y: (l.y - o.y) / o.sy, w: l.canvas.width / o.sx, h: l.canvas.height / o.sy });
+    const near = (a, b) => Math.abs(a - b) < 0.5;
+    const inDoc = new Set(doc.layers.map(l => l.id));
+    for (const [id, s] of M.src) if (!inDoc.has(id)) ops.push({ nodeId: s.opened.nodeId, opened: s.opened, action: 'remove' });
+    for (const l of doc.layers) {
+      const s = M.src.get(l.id), g = toOrig(l);
+      if (!s) { // new in Cutout
+        if (!l.visible) continue;
+        added.push({ id: l.id, name: l.name, x: g.x, y: g.y, w: g.w, h: g.h, visible: true, ...(await encodeFor(l.canvas, g.w / k)) });
+        order.push('new:' + l.id);
+        continue;
+      }
+      order.push(s.opened.nodeId);
+      const moved = !near(g.x, s.x) || !near(g.y, s.y), sized = !near(g.w, s.w) || !near(g.h, s.h);
+      // dx, dy: how far it moved, in Figma pixels (applied as is, so nothing is nudged by rounding)
+      const base = { nodeId: s.opened.nodeId, opened: s.opened, visible: l.visible, x: g.x, y: g.y, w: g.w, h: g.h, dx: (g.x - s.x) / k, dy: (g.y - s.y) / k, place: moved || sized };
+      if (s.opened.kind === 'image') {
+        const pixels = samePixels(l.src || l.canvas, s.canvas); // still the original photo (maybe shown at another size)?
+        if (pixels && !moved && !sized) ops.push({ ...base, action: l.visible ? 'keep' : 'move' });
+        else if (pixels && !sized) ops.push({ ...base, action: 'move' });
+        else if (pixels) ops.push({ ...base, action: 'resize' }); // its own pixels: no upload, no new tag
+        else ops.push({ ...base, action: 'image', ...(await encodeFor(l.canvas, g.w / k)) });
+        continue;
+      }
+      const same = !sized && samePixels(l.src || l.canvas, s.canvas); // (Image size keeps the original in src)
+      if (same && !moved && l.visible) ops.push({ ...base, action: 'keep' });
+      else if (same) ops.push({ ...base, action: 'move' });
+      else ops.push({ ...base, action: 'replace', ...(await encodeFor(l.canvas, g.w / k)) });
+    }
+    // the layers from Figma in their opened order (bottom → top), to see whether Cutout reordered them
+    const opened = [...M.src.values()].sort((a, b) => a.opened.index - b.opened.index).map(s => s.opened.nodeId).filter(id => order.includes(id));
+    const reordered = order.filter(id => !id.startsWith('new:')).join() !== opened.join();
+    if (!added.length && !reordered && ops.every(op => op.action === 'keep')) { send({ type: 'cancel' }); return; }
+    send({ type: 'doneLayers', k, union: M.union, parentId: M.parentId, topIndex: M.topIndex, ops, added, order });
+  }
+
+  window.CutoutHost = { done, get from() { return from; }, get multi() { return multi; } };
+
+  /* ---------- resizing the window from any edge or corner (Figma's plugin windows have none);
+   * moves the window too when the left or top edge is dragged (code.js). Same minimum there. */
+  const MIN_W = 640, MIN_H = 420;
+  for (const edge of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+    const el = document.createElement('div');
+    el.className = 'edge ' + edge;
+    el.setAttribute('aria-hidden', 'true');
+    if (edge === 'se') el.title = 'Drag to resize';
+    document.body.appendChild(el);
+    let d = null, queued = null;
+    const size = e => {
+      const ex = e.screenX - d.x, ey = e.screenY - d.y;
+      let w = d.w, h = d.h, dx = 0, dy = 0;
+      if (edge.includes('e')) w = Math.max(MIN_W, d.w + ex);
+      if (edge.includes('s')) h = Math.max(MIN_H, d.h + ey);
+      if (edge.includes('w')) { w = Math.max(MIN_W, d.w - ex); dx = d.w - w; }
+      if (edge.includes('n')) { h = Math.max(MIN_H, d.h - ey); dy = d.h - h; }
+      return { w, h, dx, dy };
+    };
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      d = { x: e.screenX, y: e.screenY, w: innerWidth, h: innerHeight };
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* synthetic ids */ }
+      send({ type: 'resize', w: d.w, h: d.h, begin: true });
+      e.preventDefault();
+    });
+    el.addEventListener('pointermove', e => {
+      if (!d) return;
+      if (!e.buttons) { send({ type: 'resize', ...size(e), end: true }); d = null; return; }
+      const first = !queued;
+      queued = size(e);
+      if (first) requestAnimationFrame(() => { if (queued && d) send({ type: 'resize', ...queued }); queued = null; });
+    });
+    el.addEventListener('pointerup', e => { if (!d) return; send({ type: 'resize', ...size(e), end: true }); d = null; queued = null; });
+  }
+})();

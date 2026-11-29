@@ -1,0 +1,13 @@
+/* Cutout inside the Figma plugin: Cutout's own window, plus grab strips for resizing it from any
+   edge or corner (Figma's plugin windows have none; host.js asks Figma for each new size). */
+.edge { position: fixed; z-index: 20; touch-action: none; }
+.edge.n, .edge.s { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.edge.n { top: 0; } .edge.s { bottom: 0; }
+.edge.e, .edge.w { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.edge.e { right: 0; } .edge.w { left: 0; }
+.edge.nw, .edge.ne, .edge.sw, .edge.se { width: 8px; height: 8px; }
+.edge.nw { left: 0; top: 0; cursor: nwse-resize; } .edge.ne { right: 0; top: 0; cursor: nesw-resize; }
+.edge.sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.edge.se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0.6;
+  background: linear-gradient(135deg, transparent 0 55%, var(--muted) 55% 60%, transparent 60% 72%, var(--muted) 72% 77%, transparent 77%); }
+.edge.se:hover { opacity: 1; }

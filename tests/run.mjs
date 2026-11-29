@@ -102,6 +102,28 @@ try {
       if (id) { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id }); await reload(false); }
     }
   }
+  if (wanted('plugin')) { // the Figma plugin's window, built from this checkout, with this suite playing Figma
+    let moved = false;
+    const at = async (url, ready) => {
+      await ev('window.Cutout && (Cutout.state.layers.length = 0), true'); // nothing unsaved: no prompt
+      await send('Page.navigate', { url });
+      let ok = false;
+      for (let i = 0; i < 100 && !(ok = await ev(ready).catch(() => false)); i++) await wait(200);
+      if (!ok) throw new Error('the page did not open: ' + url);
+      await wait(300);
+    };
+    try {
+      await new Promise((ok, no) => spawn(process.execPath, [path.join(here, '..', 'figma-plugin', 'build.mjs')], { stdio: 'ignore' }).on('exit', c => (c ? no(new Error('the plugin build failed')) : ok())));
+      const home = await ev('location.href');
+      moved = home;
+      await at(new URL('../figma-plugin/dist/ui.html', import.meta.url).href, '!!(window.Cutout && window.cutoutHost && document.readyState === "complete")');
+      await ev(fs.readFileSync(path.join(here, 'page', 'plugin-tests.js'), 'utf8'));
+      report('pluginTests (the Figma plugin window, Figma played by the suite)', await ev('pluginTests()'));
+    } catch (e) { report('pluginTests', [`FAIL  the suite stopped: ${e.message}`]); }
+    finally {
+      if (moved) await at(moved, '!!(window.Cutout && document.readyState === "complete" && !window.cutoutHost)').catch(e => report('pluginTests', [`FAIL  back to Cutout's page: ${e.message}`]));
+    }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;

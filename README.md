@@ -81,4 +81,5 @@ Cutout is free and open source under the [MIT license](LICENSE).
 ## Third-party code
 
 - [fzstd](https://github.com/101arrowz/fzstd) by Arjun Barrett (MIT) and [kiwi](https://github.com/evanw/kiwi) by Evan Wallace (MIT), in `cutout/vendor/`, decode Figma copies. Their license notices are at the top of each file.
+- The Figma plugin (`figma-plugin/`) is built only from Cutout's own code; it includes no third-party code.
 - The desktop app is built on [Electron](https://www.electronjs.org/) (MIT); its own and Chromium's licenses ship with the app.
