@@ -32,8 +32,9 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   in their own look (no frame). Connectors are never deleted with an
   object: they join its image, the image it was flattened into, or stay loose when it was deleted.
   Connectors open too (select shapes with their arrows and flatten them into one picture); a connector
-  goes where its ends are, so moving it alone in Cutout leaves it in place. Objects in and out of a section can be opened together. Sections themselves are refused:
-  FigJam gives no exact place for their picture.
+  goes where its ends are, so moving it alone in Cutout leaves it in place. Objects in and out of a
+  section can be opened together, and a selected section opens what's in it: the section itself stays
+  on the board as it is (FigJam gives no exact place for a section's picture).
 - To turn an object into an image without editing it (a sticky, a shape, a text), select it alone in
   Cutout and Flatten it (Ctrl+E, it says Flattened): Done then puts it back as an image. Without that,
   Done leaves objects you didn't change as they are. On a photo, or an object already flattened, it says

@@ -66,11 +66,13 @@ async function runFigjamTests() {
       const lab = label(name, x, y - 50);
       let res;
       try {
-        const nodes = build(x, y), n = nodes[0], type = n.type, before = { x: n.absoluteTransform[0][2], y: n.absoluteTransform[1][2] };
+        // (a selected section opens what's in it: the checks look at its sticky, and the section stays)
+        const nodes = build(x, y), sec = nodes[0].type === 'SECTION' ? nodes[0] : null, n = sec ? sec.children[0] : nodes[0];
+        const type = n.type, before = { x: n.absoluteTransform[0][2], y: n.absoluteTransform[1][2] };
         refused = null;
         const m = await openLayers(nodes, null, msg => { refused = msg; });
         // sections and connectors are refused (Figma gives no exact place for their picture)
-        const refuse = { 'Section with a sticky': 'Sections can’t be opened yet. Select what’s in them' }[kind];
+        const refuse = null;
         if (refuse) { res = refused === refuse && !m ? `refused: ${refused}` : `${m ? 'opened' : refused} (WRONG, expected the refusal)`; lab.characters = `${name}
 → ${res}`; out.push(`${name}: ${res}`); continue; }
         if (!m) throw new Error('refused: ' + refused);
@@ -86,7 +88,7 @@ async function runFigjamTests() {
         // What should be true now
         let ok, saw;
         if (act === 'replace') {
-          const img = o.kind === 'image' ? n : holder.children.find(c => c.type === 'RECTANGLE' && c.name === o.name && !c.removed && c.fills.some(f => f.type === 'IMAGE'));
+          const img = o.kind === 'image' ? n : holder.findOne(c => c.type === 'RECTANGLE' && c.name === o.name && !c.removed && c.fills.some(f => f.type === 'IMAGE'));
           ok = !!img && (o.kind === 'image' || n.removed) && /1 updated/.test(said);
           saw = img ? `image at ${Math.round(img.x)}, ${Math.round(img.y)}` : 'no image';
           if (kind === 'Shape with a connector') { // (its connector now joins the image)
@@ -107,6 +109,7 @@ async function runFigjamTests() {
         } else {
           ok = n.removed && /1 removed/.test(said); saw = n.removed ? 'removed' : 'still there';
         }
+        if (sec && sec.removed) { ok = false; saw += '; the section is gone'; }
         if (!fits) { ok = false; saw += `; picture ${pw} × ${ph}, place ${Math.round(r.w)} × ${Math.round(r.h)}`; }
         res = `${said} → ${saw}${ok ? '' : ' (WRONG)'}`;
       } catch (e) { res = 'ERROR ' + (e && e.message || e); }

@@ -126,11 +126,18 @@ export default async function figjamTests({ root }) {
     if (!m || m.type !== 'openLayers' || l.kind !== 'render' || !right) wrong.push(`${type}: ${m ? m.type + ' ' + (l && l.kind) + ' ' + JSON.stringify(l && l.rect) + (ex ? ' frame ' + !!ex.frame : '') : st.calls.closed}`);
   }
   check('stickies, shapes, code blocks, tables, widgets, washi tape, stamps and highlights open as pictures', !wrong.length, wrong.join('; '));
-  // Sections: Figma gives no exact place for their picture (it adds the title and padding)
+  // A section: what's in it opens (sections inside included); the section itself stays as it is
   {
-    const st = stage(), n = st.node('SECTION', { noRender: true }); st.section.appendChild(n);
-    await run(code, st, [n]);
-    check('a section: refused, nothing opened', st.calls.closed === 'Sections can’t be opened yet. Select what’s in them' && !st.calls.posted.length, st.calls.closed);
+    const st = stage(), inner = st.node('SECTION', { noRender: true, children: [] }), k = st.node('STICKY', { noRender: true }), sub = st.node('SECTION', { noRender: true, children: [] }), t = st.node('SHAPE_WITH_TEXT', { noRender: true });
+    st.section.appendChild(inner); inner.children.push(k, sub); k.parent = inner; sub.parent = inner; sub.children.push(t); t.parent = sub;
+    await run(code, st, [inner]);
+    const m = st.calls.posted[0];
+    check('a selected section opens what is in it, a section inside included', !!m && m.layers.map(l => l.nodeId).sort().join() === [k.id, t.id].sort().join() && !m.layers.some(l => l.nodeId === inner.id || l.nodeId === sub.id), m ? m.layers.map(l => l.name).join() : st.calls.closed);
+  }
+  {
+    const st = stage(), empty = st.node('SECTION', { noRender: true, children: [] }); st.section.appendChild(empty);
+    await run(code, st, [empty]);
+    check('...an empty section: nothing to open', st.calls.closed === 'Nothing visible to open' && !st.calls.posted.length, st.calls.closed);
   }
   // A connector: pictured through a temporary frame around its box (a copy inside, in its place), both removed
   {

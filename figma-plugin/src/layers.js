@@ -16,12 +16,17 @@ function refuseReason(n) {
   for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
   return null;
 }
-/** FigJam objects that can't be opened: Figma gives no exact place for a section's picture (its render
- *  adds the title and padding). Null for the rest. */
-function figjamRefusal(n) {
-  if (!FIGJAM) return null;
-  if (n.type === 'SECTION') return 'Sections can’t be opened yet. Select what’s in them';
-  return null;
+/** FigJam: a selected section counts as everything in it (sections inside included); the section itself
+ *  isn't opened and stays on the board (Figma gives no exact place for a section's picture: its render
+ *  adds the title and padding, and a section can't go into the temporary frame of framedPicture). */
+function expandSections(sel) {
+  const out = [], seen = new Set();
+  const walk = n => {
+    if (n.type === 'SECTION') { for (const c of n.children) walk(c); return; }
+    if (!seen.has(n.id)) { seen.add(n.id); out.push(n); }
+  };
+  for (const n of sel) walk(n);
+  return out;
 }
 /** A picture with a known place for FigJam's own objects (stickies, shapes, code blocks, tables,
  *  connectors): FigJam gives them no render bounds, and their box leaves out what's drawn outside it (a
@@ -161,7 +166,9 @@ function slotFrame(n, child, r) {
  *  the document uses it, so the image opens at its own pixels (edits keep them all).
  *  close: what to do with a refusal's message (the placement tests keep it and go on). */
 async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
-  const nodes = sel.filter(n => n.visible !== false);
+  const picked = FIGJAM ? expandSections(sel) : sel;
+  if (!picked.length) { close('Nothing visible to open'); return; } // (only empty sections)
+  const nodes = picked.filter(n => n.visible !== false);
   if (!nodes.length) { close(FIGJAM ? 'The selected objects are hidden' : 'The selected layers are hidden'); return; }
   // In Figma files, layers from one frame (one document maps back to one parent). On a FigJam board,
   // objects in and out of a section go together (a connector with a loose end sits on the board itself):
@@ -172,7 +179,7 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
     for (const n of nodes) count.set(n.parent, (count.get(n.parent) || 0) + 1);
     parent = [...count].sort((a, b) => b[1] - a[1])[0][0];
   } else if (nodes.some(n => n.parent !== parent)) { close('Select layers in the same frame'); return; }
-  for (const n of nodes) { const why = refuseReason(n) || figjamRefusal(n); if (why) { close(why); return; } }
+  for (const n of nodes) { const why = refuseReason(n); if (why) { close(why); return; } }
   if (nodes.some(hasBackgroundBlur)) { close('A background blur can’t be kept as an image yet'); return; }
   // bottom → top (on a board, the others after those in the main parent, each in their own order)
   const rank = n => (n.parent === parent ? 0 : 1);
