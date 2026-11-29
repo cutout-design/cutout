@@ -264,9 +264,9 @@ async function putBackLayers(msg) {
   for (const op of ops) {
     const n = byId.get(op.nodeId);
     if (!n) continue;
-    // (FigJam deletes a connector along with the object it joins: one flattened together with its objects
-    // may be gone already)
-    if (n.removed) { if (op.action === 'remove') counts.removed++; continue; }
+    // (FigJam deletes a connector along with the object it joins, so an opened connector may be gone by
+    // now; FigJam doesn't mark it removed, so ask for it again)
+    if (n.removed || (FIGJAM && !(await figma.getNodeByIdAsync(op.nodeId)))) { if (op.action === 'remove') counts.removed++; continue; }
     if (op.action === 'remove') { moveEnds(links, n, null); n.remove(); counts.removed++; continue; }
     result.set(op.nodeId, n);
     if (op.action === 'keep') continue;

@@ -42,7 +42,14 @@ function stage(editorType = 'figjam') {
       getPluginData(k) { return this.plugin[k] || ''; }, setPluginData(k, v) { this.plugin[k] = v; },
       setRelaunchData(d) { this.relaunch = d; },
       resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, resize(w, h) { this.width = w; this.height = h; },
-      remove() { this.removed = true; const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); this.parent = null; },
+      remove() {
+        if (this.gone) throw new Error(`in remove: The node with id "${this.id}" does not exist`);
+        this.removed = true; const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); this.parent = null;
+        // (FigJam deletes the connectors still joined to it, and doesn't mark them removed)
+        for (const c of registry) if (c.type === 'CONNECTOR' && !c.removed && !c.gone && [c.connectorStart, c.connectorEnd].some(e => e && e.endpointNodeId === this.id)) {
+          c.gone = true; const q = c.parent; if (q) q.children.splice(q.children.indexOf(c), 1);
+        }
+      },
       async exportAsync(o) { calls.exports.push({ id: this.id, ...o }); return new Uint8Array(PNG); },
       ...props };
     registry.push(n);
@@ -69,7 +76,7 @@ function stage(editorType = 'figjam') {
         async exportAsync(o) { calls.exports.push({ id: this.id, frame: true, x: this.x, y: this.y, w: this.width, h: this.height, inside: this.children.map(c => `${c.x},${c.y}`).join(), ...o }); return new Uint8Array(PNG); } });
       calls.frames.push(f); return f;
     },
-    async getNodeByIdAsync(id) { return [section, ...registry].find(n => n.id === id && !n.removed) || null; },
+    async getNodeByIdAsync(id) { return [section, ...registry].find(n => n.id === id && !n.removed && !n.gone) || null; },
     showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
     closePlugin(m) { calls.closed = m === undefined ? '' : m; },
     commitUndo() { calls.undo++; },
@@ -145,6 +152,18 @@ export default async function figjamTests({ root }) {
     // (pictured 40 px around its box; the plugin window trims the empty margin, not played here)
     check('an edited sticky becomes an image in its place, as a plain picture (its look is in its pixels)', said === 'Done: 1 updated' && k.removed && !!img && img.name === 'Note' && tr(img) === '260, 60' && img.width === 280 && img.fills.length === 1 && img.effects.length === 0, `${said}; ${img ? img.fills.length + ' fills at ' + tr(img) : 'no image'}`);
     check('...and a connector joined to it joins the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorEnd.endpointNodeId === 'other', c.connectorStart.endpointNodeId);
+  }
+  {
+    // everything selected and flattened into one: the shapes and the arrow between them (removing a
+    // shape makes FigJam delete the arrow before its own turn comes)
+    const st = stage(), a = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 100, height: 100, _t: [[1, 0, 0], [0, 1, 0]] }), b = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 100, height: 100, _t: [[1, 0, 300], [0, 1, 0]] });
+    st.section.appendChild(a); st.section.appendChild(b);
+    const c = st.node('CONNECTOR', { noRender: true, width: 200, height: 0, _t: [[1, 0, 100], [0, 1, 50]], connectorStart: { endpointNodeId: a.id, magnet: 'RIGHT' }, connectorEnd: { endpointNodeId: b.id, magnet: 'LEFT' } }); st.section.appendChild(c);
+    await run(code, st, [a, b, c]);
+    const m = st.calls.posted[0];
+    const said = m && await done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 2, order: ['new:5'],
+      ops: m.layers.map(l => ({ nodeId: l.nodeId, opened: l, action: 'remove' })), added: [{ id: 5, name: 'All', x: 0, y: 0, w: 400 * m.k, h: 100 * m.k, visible: true, bytes: [3], density: m.k, from: m.layers.map(l => l.nodeId) }] });
+    check('everything selected and flattened, arrow included: one image, no error', said === 'Done: 1 new, 3 removed' && a.removed && b.removed && (c.removed || c.gone) && st.calls.created.length === 1, said || st.calls.closed);
   }
   // Connectors are never deleted along with an object (FigJam deletes them when their object goes)
   {
