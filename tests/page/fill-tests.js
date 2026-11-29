@@ -105,6 +105,38 @@ window.fillTests = async () => {
     check('the gaps between cards stay white', maxDiff(region(layer(), 505, 130, 10, 420), [255, 255, 255]) <= 1 && maxDiff(region(layer(), 130, 345, 760, 10), [255, 255, 255]) <= 1);
     key('z', { ctrlKey: true }); await wait(30);
 
+    // Rounded white cards with a 1 px border, a dark notification over their bottoms (the corners,
+    // the border and the gap between the cards are all under it). The fill must rebuild them exactly:
+    // blends (block fill, patches) left a notch at one corner and a lump in the other card. Once on a
+    // page close to white (#f6f7fb: rim reads as one color) and once on a darker one (block fill's case).
+    for (const page of ['#f6f7fb', '#e6e9ef']) {
+      const scene = notice => image(700, 300, g => {
+        g.fillStyle = page; g.fillRect(0, 0, 700, 300);
+        for (const x of [40, 278]) { g.beginPath(); g.roundRect(x + 0.5, 40.5, 213, 131, 16); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#e5e7eb'; g.lineWidth = 1; g.stroke(); }
+        if (notice) { g.fillStyle = '#111827'; g.beginPath(); g.roundRect(180, 156, 282, 52, 14); g.fill(); g.fillStyle = '#ffffff'; g.font = '600 14px Segoe UI'; g.fillText('Trip saved', 226, 187); }
+      });
+      reset(); C.addImageLayer(scene(true), 'Notice'); await wait(20);
+      C.setTool('marquee'); await drag(174, 149, 468, 214);
+      const b9 = layer().canvas; key('Backspace', { shiftKey: true });
+      const ok9 = await until(() => layer().canvas !== b9);
+      const got = region(layer(), 174, 149, 294, 65), want = C.ctx2d(scene(false)).getImageData(174, 149, 294, 65).data;
+      let off = 0, max = 0; for (let i = 0; i < got.length; i += 4) { const d = Math.max(...[0, 1, 2, 3].map(c => Math.abs(got[i + c] - want[i + c]))); max = Math.max(max, d); if (d > 4) off++; }
+      check(`rounded card corners and borders come back (page ${page})`, ok9 && off <= 10, `${off} pixels off, max ${max}`);
+      key('z', { ctrlKey: true }); await wait(30);
+    }
+
+    // A word in a card, next to other words: plain card comes back. (Shifted copies of the card have
+    // no seams whether they bring a word along or not, so this checks they don't.)
+    reset();
+    C.addImageLayer(image(600, 300, g => { g.fillStyle = '#f6f7fb'; g.fillRect(0, 0, 600, 300);
+      g.beginPath(); g.roundRect(40.5, 40.5, 519, 219, 16); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#e5e7eb'; g.stroke();
+      g.fillStyle = '#334155'; g.font = '600 15px Segoe UI'; for (const [t, x, y] of [['Gate B12', 80, 160], ['Boarding', 300, 150], ['Seat 14C', 180, 196], ['Remove me', 300, 196], ['Window', 420, 196]]) g.fillText(t, x, y); }), 'Words'); await wait(20);
+    C.setTool('marquee'); await drag(292, 180, 396, 204);
+    const b10 = layer().canvas; key('Backspace', { shiftKey: true });
+    const ok10 = await until(() => layer().canvas !== b10);
+    check('a word between words comes out as plain card', ok10 && maxDiff(region(layer(), 292, 180, 104, 24), [255, 255, 255]) <= 4, 'max diff ' + maxDiff(region(layer(), 292, 180, 104, 24), [255, 255, 255]));
+    key('z', { ctrlKey: true }); await wait(30);
+
     // Gradient and texture
     reset();
     C.addImageLayer(image(500, 300, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#4f46e5'); gr.addColorStop(1, '#ec4899'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(200, 110, 100, 60); }), 'Gradient'); await wait(20);

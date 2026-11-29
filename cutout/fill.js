@@ -1,6 +1,10 @@
 /* Cutout: fill a selection from its surroundings (content-aware fill, no AI).
  *
- * Three ways, chosen by looking at the rim of the hole:
+ * Four ways, chosen by looking at the rim of the hole:
+ * - Flat UI with structure (cards, 1 px borders, rounded corners): whole pieces of the image are
+ *   copied with a few shifts that line the surroundings up with themselves (a repeated card, a
+ *   straight edge), handing over between them where the seams don't show (graph cuts). Exact copies
+ *   keep corners and borders sharp. Refuses when the seams would show; then one of the others runs.
  * - Blocks of flat color (UI: cards, panels, the gaps between them): each pixel takes the block
  *   most of its four straight-line neighbours on the rim belong to, then blends within that block.
  *   Rebuilds cards and gaps that run through the hole; it can only continue colors from the rim.
@@ -16,7 +20,7 @@
  * (Uint8ClampedArray, changed in place); `mask` is 1 where pixels should be filled.
  * Returns false when there aren't enough surroundings to copy from.
  */
-function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'smooth' or 'patch' (tests only)
+function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regions', 'smooth' or 'patch' (tests only)
   const R = 3, P = 2 * R + 1; // 7×7 patches
   let seed = 12345; const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 
@@ -296,6 +300,184 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'smooth' or 'pa
     return true;
   };
 
+  // Flat UI (cards, borders, rounded corners)? Then copy whole pieces of the image instead of
+  // blending: find the shifts that line the surroundings up with themselves (a repeated card, a
+  // straight edge), then give each hole pixel one of those shifts, choosing where one copy hands
+  // over to the next so the seams don't show (graph cuts, alpha expansion; He & Sun 2012,
+  // "Statistics of patch offsets for image completion"). Exact copies keep rounded corners and
+  // 1 px borders sharp, which blends (block fill, patches) can't. Refuses (returns false) when
+  // the surroundings aren't flat, a pixel has nowhere to copy from, or the seams would show.
+  const offsetFill = () => {
+    const bw = maxX - minX + 1, bh = maxY - minY + 1, holeN = mask0.reduce((a, v) => a + v, 0);
+    if (holeN > 40000) return false; // (about 1 s at this size, and it grows fast)
+    const known = i => !mask0[i];
+    const cd = (a, b) => Math.max(Math.abs(col0[a * 4] - col0[b * 4]), Math.abs(col0[a * 4 + 1] - col0[b * 4 + 1]), Math.abs(col0[a * 4 + 2] - col0[b * 4 + 2]), Math.abs(col0[a * 4 + 3] - col0[b * 4 + 3]));
+    // flat: in a band around the hole, nearly all pixels equal their right and lower neighbours
+    const m = Math.max(16, Math.min(96, Math.max(bw, bh) >> 1));
+    const rx0 = Math.max(0, minX - m), ry0 = Math.max(0, minY - m), rx1 = Math.min(W0 - 1, maxX + m), ry1 = Math.min(H0 - 1, maxY + m);
+    let band = 0, flat = 0; const edges = [];
+    for (let y = ry0; y < ry1; y++) for (let x = rx0; x < rx1; x++) {
+      const i = y * W0 + x; if (!known(i) || !known(i + 1) || !known(i + W0)) continue;
+      const d = Math.max(cd(i, i + 1), cd(i, i + W0));
+      band++; if (d <= 2) flat++; else if (d >= 6) edges.push(i);
+    }
+    if (!band || flat < band * 0.85 || !edges.length) return false;
+    // candidate shifts: those that carry the most edge pixels onto the same color
+    // (Small shifts are left out: any shift along a straight edge matches it, so they'd crowd out the
+    // ones that line up a repeated card. Each pick also brings its opposite, the same repeat.)
+    const pick = (horiz) => {
+      const span = horiz ? W0 : H0, score = new Float64Array(2 * span), ext = horiz ? bw : bh;
+      // only edge pixels that change along the shift (a horizontal line matches every sideways shift)
+      const step = horiz ? 1 : W0, along = edges.filter(i => { const a = horiz ? i % W0 : (i / W0) | 0;
+        return (a > 0 && known(i - step) && cd(i, i - step) > 2) || (known(i + step) && cd(i, i + step) > 2); });
+      for (let d = Math.max(8, Math.round(ext / 10)); d < span; d++) for (const s of [d, -d]) {
+        let n = 0;
+        for (const i of along) {
+          const x = i % W0, y = (i / W0) | 0, xx = horiz ? x + s : x, yy = horiz ? y : y + s;
+          if (xx < 0 || yy < 0 || xx >= W0 || yy >= H0) continue;
+          const j = yy * W0 + xx; if (known(j) && cd(i, j) <= 1) n++;
+        }
+        score[s + span] = n;
+      }
+      const order = [...score.keys()].filter(k => score[k] > 0).sort((a, b) => score[b] - score[a]);
+      const out = [], add = s => { if (s && Math.abs(s) < span && !out.includes(s)) out.push(s); };
+      for (const k of order) { if (out.length >= 12) break; if (out.every(o => Math.abs(o - (k - span)) > 3)) { add(k - span); add(span - k); } }
+      for (const f of [1, 2, 4]) { const s = Math.round(ext * f / 4) + 1; add(s); add(-s); } // so every pixel has somewhere to copy from
+      return out.map(s => horiz ? s : s * W0);
+    };
+    const labels = [...pick(true), ...pick(false)];
+    const K = labels.length, holes = [], idx = new Int32Array(N0).fill(-1);
+    for (let i = 0; i < N0; i++) if (mask0[i]) { idx[i] = holes.length; holes.push(i); }
+    const n = holes.length;
+    const shifted = (i, k) => { // the pixel shift k copies to i, or -1 when it is off the image or in the hole
+      const s = labels[k], j = i + s; if (j < 0 || j >= N0) return -1;
+      if (Math.abs(s) < W0) { const x = i % W0 + s; if (x < 0 || x >= W0) return -1; }
+      return known(j) ? j : -1;
+    };
+    const src = new Int32Array(n * K);
+    for (let p = 0; p < n; p++) for (let k = 0; k < K; k++) src[p * K + k] = shifted(holes[p], k);
+    // costs: how much what two shifts put at the same place differs. Any visible difference costs a
+    // fixed step on top, so breaking a faint edge (white card on a near-white page) costs as much as a
+    // strong one; with squared differences alone, a lump of page color in a card was cheaper than
+    // the right seam.
+    const BIG = 1e7, d2 = (a, b) => { if (a < 0 || b < 0) return BIG; const e = cd(a, b); return e <= 2 ? e * e : 400 + e * e; };
+    // unary: a hole pixel next to a known pixel k: the copy must agree with the original at k. And
+    // copying a busy pixel (one that differs from a neighbour) costs a little: a word copied into the
+    // middle of the hole has no seams either, but plain background is what belongs there. Edges the
+    // rim continues (a border, a corner) still win, since breaking them makes seams.
+    const busy = i => { const x = i % W0;
+      for (const j of [x > 0 ? i - 1 : -1, x < W0 - 1 ? i + 1 : -1, i - W0, i + W0]) if (j >= 0 && j < N0 && known(j) && cd(i, j) > 2) return true;
+      return false; };
+    const unary = new Float64Array(n * K);
+    for (let p = 0; p < n; p++) {
+      const i = holes[p], x = i % W0;
+      for (let k = 0; k < K; k++) {
+        if (src[p * K + k] < 0) { unary[p * K + k] = Infinity; continue; }
+        let u = 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < W0 - 1 ? i + 1 : -1, i >= W0 ? i - W0 : -1, i < N0 - W0 ? i + W0 : -1])
+          if (j >= 0 && known(j)) u += d2(shifted(j, k), j);
+        unary[p * K + k] = u + (busy(src[p * K + k]) ? 2 : 0);
+      }
+    }
+    // neighbour pairs inside the hole
+    const pairs = [];
+    for (let p = 0; p < n; p++) { const i = holes[p], x = i % W0;
+      if (x < W0 - 1 && mask0[i + 1]) pairs.push(p, idx[i + 1]);
+      if (i < N0 - W0 && mask0[i + W0]) pairs.push(p, idx[i + W0]); }
+    // a seam between p (copy a) and q (copy b): how far the two copies disagree at p and at q. Where
+    // one copy doesn't reach (off the image, or into the hole), the other half counts twice.
+    const V = (p, q, a, b) => {
+      if (a === b) return 0;
+      const pa = src[p * K + a], pb = src[p * K + b], qa = src[q * K + a], qb = src[q * K + b];
+      const hp = pa >= 0 && pb >= 0, hq = qa >= 0 && qb >= 0;
+      if (hp && hq) return d2(pa, pb) + d2(qa, qb);
+      if (hp) return 2 * d2(pa, pb);
+      if (hq) return 2 * d2(qa, qb);
+      return BIG;
+    };
+    // start: each pixel's cheapest copy
+    const lab = new Int32Array(n);
+    for (let p = 0; p < n; p++) { let b = -1, bu = Infinity; for (let k = 0; k < K; k++) if (unary[p * K + k] < bu) { bu = unary[p * K + k]; b = k; } if (b < 0) return false; lab[p] = b; }
+    const energy = () => { let e = 0; for (let p = 0; p < n; p++) e += unary[p * K + lab[p]]; for (let t = 0; t < pairs.length; t += 2) e += Math.min(BIG, V(pairs[t], pairs[t + 1], lab[pairs[t]], lab[pairs[t + 1]])); return e; };
+    // max flow (Dinic) on a graph rebuilt for each expansion move
+    const NV = n + 2; let S = n, T = n + 1;
+    const head = new Int32Array(NV), level = new Int32Array(NV), it = new Int32Array(NV), queue = new Int32Array(NV);
+    let to, cap, nxt, ne;
+    const addEdge = (u, v, c) => { to[ne] = v; cap[ne] = c; nxt[ne] = head[u]; head[u] = ne++; to[ne] = u; cap[ne] = 0; nxt[ne] = head[v]; head[v] = ne++; };
+    const maxEdges = 2 * (2 * n + pairs.length / 2 + 8);
+    to = new Int32Array(maxEdges); cap = new Float64Array(maxEdges); nxt = new Int32Array(maxEdges);
+    const stackV = new Int32Array(NV), stackE = new Int32Array(NV);
+    const maxflow = () => {
+      for (;;) {
+        level.fill(-1, 0, T + 1); level[S] = 0; let qh = 0, qt = 0; queue[qt++] = S;
+        while (qh < qt) { const u = queue[qh++]; for (let e = head[u]; e >= 0; e = nxt[e]) if (cap[e] > 1e-9 && level[to[e]] < 0) { level[to[e]] = level[u] + 1; queue[qt++] = to[e]; } }
+        if (level[T] < 0) return;
+        it.set(head.subarray(0, T + 1));
+        for (;;) { // one augmenting path by iterative DFS along the levels
+          let sp = 0, u = S;
+          while (u !== T) {
+            let e = it[u];
+            while (e >= 0 && !(cap[e] > 1e-9 && level[to[e]] === level[u] + 1)) e = nxt[e];
+            it[u] = e;
+            if (e < 0) { level[u] = -1; if (!sp) break; sp--; u = stackV[sp]; it[u] = nxt[it[u]]; continue; }
+            stackV[sp] = u; stackE[sp] = e; sp++; u = to[e];
+          }
+          if (u !== T) break;
+          let f = Infinity; for (let k = 0; k < sp; k++) f = Math.min(f, cap[stackE[k]]);
+          for (let k = 0; k < sp; k++) { cap[stackE[k]] -= f; cap[stackE[k] ^ 1] += f; }
+        }
+      }
+    };
+    // One alpha-expansion move: every pixel that can copy with shift a either keeps its shift or takes
+    // a, whichever is cheaper overall (a minimum cut). Only those pixels go into the graph; the others
+    // are fixed and only add to their neighbours' costs. Returns true if the labeling got cheaper.
+    const node = new Int32Array(n), su = new Float64Array(n), tu = new Float64Array(n); // tu: keep, su: take a
+    const expand = a => {
+      let m = 0;
+      for (let p = 0; p < n; p++) {
+        if (lab[p] === a || unary[p * K + a] === Infinity) { node[p] = -1; continue; }
+        node[p] = m++; su[p] = unary[p * K + a]; tu[p] = unary[p * K + lab[p]];
+      }
+      if (!m) return false;
+      S = m; T = m + 1; head.fill(-1, 0, m + 2); ne = 0;
+      for (let t = 0; t < pairs.length; t += 2) {
+        const p = pairs[t], q = pairs[t + 1], fp = node[p] >= 0, fq = node[q] >= 0, lp = lab[p], lq = lab[q];
+        if (!fp && !fq) continue;
+        if (!fq) { tu[p] += Math.min(BIG, V(p, q, lp, lq)); su[p] += Math.min(BIG, V(p, q, a, lq)); continue; }
+        if (!fp) { tu[q] += Math.min(BIG, V(p, q, lp, lq)); su[q] += Math.min(BIG, V(p, q, lp, a)); continue; }
+        const A = Math.min(BIG, V(p, q, lp, lq)), B = Math.min(BIG, V(p, q, lp, a)), C = Math.min(BIG, V(p, q, a, lq));
+        const A2 = Math.min(A, B + C); // keep the move graph-representable (D = V(a, a) = 0)
+        // E = A2 + (C - A2) x_p - C x_q + (B + C - A2)(1 - x_p) x_q, x = 1: take a
+        su[p] += C - A2; su[q] -= C;
+        addEdge(node[p], node[q], B + C - A2);
+      }
+      for (let p = 0; p < n; p++) { if (node[p] < 0) continue; const d = su[p] - tu[p]; if (d > 0) addEdge(S, node[p], d); else if (d < 0) addEdge(node[p], T, -d); }
+      const before = energy();
+      maxflow();
+      // pixels the source can still reach keep their shift; the rest take a
+      const old = Int32Array.from(lab);
+      for (let p = 0; p < n; p++) if (node[p] >= 0 && level[node[p]] < 0) lab[p] = a;
+      if (energy() < before - 1e-6) return true;
+      lab.set(old); return false;
+    };
+    // cycles over all shifts until none helps; a shift that failed fails again until another one changes something
+    const failedAt = new Int32Array(K).fill(-1); let changes = 0;
+    for (let cycle = 0; cycle < 6; cycle++) {
+      const before = changes;
+      for (let k = 0; k < K; k++) { const a = cycle % 2 ? K - 1 - k : k; if (failedAt[a] === changes) continue; if (expand(a)) changes++; else failedAt[a] = changes; }
+      if (changes === before) break;
+    }
+    // accept only near-seamless results (exact copies cost about 0.1 a pixel, the notification over
+    // the cards about 5; a selection cutting through a tag and an icon, a mess, about 23)
+    let seam = 0; for (let p = 0; p < n; p++) seam += unary[p * K + lab[p]];
+    for (let t = 0; t < pairs.length; t += 2) seam += V(pairs[t], pairs[t + 1], lab[pairs[t]], lab[pairs[t + 1]]);
+    if (seam > n * 10) return false;
+    for (let p = 0; p < n; p++) { const i = holes[p], j = src[p * K + lab[p]]; for (let c = 0; c < 4; c++) data[i * 4 + c] = col0[j * 4 + c]; }
+    return true;
+  };
+
+  if (force === 'offset') return offsetFill();
+  if (!force && offsetFill()) return true;
   const regions = force ? null : rimRegions();
   if (force === 'regions' || (regions && regions.count > 1)) return fillRegions(regions || rimRegions());
   if (force === 'smooth' || (force !== 'patch' && smoothAround())) {

@@ -5,6 +5,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 ## Unreleased
 
 - Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it.
+- Smart fill rebuilds rounded corners and thin borders in screenshots. Removing a notification that covered the bottom of two cards left a notch in one card's corner and a lump in the other; now the corners, borders and the gap between the cards come back exactly, copied from matching parts of the screenshot.
 
 ## 2.1.0 (2026-11-28)
 
