@@ -56,6 +56,14 @@ window.hostTests = async () => {
   const ex = C.exportDocument();
   check('exportDocument hands over the original pixels too', ex.layers[0].src === big && ex.layers[1].src === null);
 
+  // A host picks the document's color space (the Figma plugin: the file's color profile); the view follows
+  // (outside a host the view follows the Color profile setting instead)
+  if (C.useSpace && C.viewSpace) {
+    C.useSpace('display-p3'); const p3 = C.viewSpace();
+    C.useSpace('srgb'); const s = C.viewSpace();
+    check('a host sets the color space, and the view shows it', p3 === 'display-p3' && s === 'srgb', `${p3} / ${s}`);
+  }
+
   // Opening the host's image: the document, no undo step, nothing unsaved; an earlier history is cleared
   C.addImageLayer(image(30, 30), 'Before'); await wait(10); // leaves an undo step behind
   const base = C.openImageDocument(image(200, 100), 'Card');
