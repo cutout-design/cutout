@@ -105,12 +105,12 @@ window.hostTests = async () => {
   const noKey = b => !!b && !b.querySelector('kbd') && !b.hasAttribute('aria-keyshortcuts');
   S.selected = new Set(); S.active = null; S.layers.forEach(l => { l.x += 1000; }); C.changed(); await wait(20);
   const abButtons = ctx(100, 50), abItems = abButtons.map(b => b.getAttribute('aria-label'));
-  const imgItem = abButtons.find(b => b.getAttribute('aria-label') === 'Image size…');
+  const imgItem = abButtons.find(b => b.getAttribute('aria-label') === 'Canvas size…');
   key('Escape'); await wait(10);
   const outButtons = ctx(260, 50), openItem = outButtons.find(b => b.getAttribute('aria-label') === 'Open…');
   key('Escape'); S.layers.forEach(l => { l.x -= 1000; }); C.changed(); await wait(20);
   check('no Save in the artboard menu', abItems.includes('Image size…') && !abItems.includes('Save'), abItems.join(' | '));
-  check('menus show no key the host keeps (Image size, Open)', noKey(imgItem) && noKey(openItem), `${imgItem ? imgItem.textContent : 'no Image size'} / ${openItem ? openItem.textContent : 'no Open'}`);
+  check('menus show no key the host keeps (Canvas size, Open)', noKey(imgItem) && noKey(openItem), `${imgItem ? imgItem.textContent : 'no Canvas size'} / ${openItem ? openItem.textContent : 'no Open'}`);
   S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
   const layerItems = await menu(100, 50, '');
   check('no Save layer as… in the layer menu', layerItems.length > 0 && !layerItems.includes('Save layer as…'), `${layerItems.length} items`);
@@ -122,12 +122,15 @@ window.hostTests = async () => {
   // Copy and paste stay inside Cutout (the next check proves the copy is Cutout's own: the paste
   // event below carries only text, so a layer can only come from Cutout's copy)
   key('c', { ctrlKey: true }); await wait(30);
-  check('Copy says Copied', /^Copied/.test(toastText()), toastText());
+  check('Copy says it pastes in Cutout only', /^Copied .*Pastes in Cutout only$/.test(toastText()), toastText());
+  key('c', { ctrlKey: true, altKey: true, code: 'KeyC' }); await wait(30);
+  check('a key the host also acts on does nothing in Cutout (Ctrl+Alt+C)', !$('#dlgCanvas').open);
+  if ($('#dlgCanvas').open) $('#dlgCanvas').close('cancel');
   paste({ 'text/plain': 'something else' }); await wait(30);
   check('Ctrl+V pastes Cutout’s own copy, in place', S.layers.length === 2 && S.layers[1].x === 0 && S.layers[1].y === 0, `${S.layers.length} layers`);
   window.dispatchEvent(new Event('blur')); await wait(10);
   paste({ 'text/html': '<meta charset="utf-8"><span data-buffer="(figmeta)abc"></span>' }); await wait(30);
-  check('after leaving the window, a Figma copy gets the plain message (not Cutout’s copy)', /can’t be pasted here/.test(toastText()) && S.layers.length === 2, `${toastText()}; ${S.layers.length} layers`);
+  check('after leaving the window, a Figma copy says how to edit Figma layers (not Cutout’s copy)', /select them in Figma, then open Cutout/.test(toastText()) && S.layers.length === 2, `${toastText()}; ${S.layers.length} layers`);
 
   // Save hands the document to the host; Save as does nothing
   H.done = null;
