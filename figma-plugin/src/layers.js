@@ -79,8 +79,8 @@ function slotFrame(n, child, r) {
 }
 
 /* ---------- Open a selection: each layer one bitmap layer in Cutout */
-/** at: for one image layer Figma shows at another size than 100%, its own density (image pixels per
- *  Figma pixel at 100%): the document uses it, so the image at 100% is exactly its pixels. */
+/** at: for one image layer Figma shows at another size than 100%, its pixels per Figma pixel as shown:
+ *  the document uses it, so the image opens at its own pixels (edits keep them all). */
 async function openLayers(sel, at = null) {
   const nodes = sel.filter(n => n.visible !== false);
   if (!nodes.length) { figma.closePlugin('The selected layers are hidden'); return; }
@@ -119,7 +119,7 @@ async function openLayers(sel, at = null) {
   const k = Math.max(0.01, Math.min(at || densest, 4096 / biggest, MAX_DOC / Math.max(union.w, union.h)));
   const docCap = MAX_DOC / Math.max(union.w, union.h), limit = docCap < 4096 / biggest ? 'the document stays a workable size' : 'every layer fits Figma’s 4096 px';
   let shrunk = '';
-  if (at) shrunk = 'Shown at its size in Figma. Original size takes it to 100%';
+  if (at) shrunk = 'Figma shows this image at another size. Original size puts it back to 100%';
   else if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
@@ -188,10 +188,12 @@ async function putBackLayers(msg) {
       const i = fills.findIndex(f => f.type === 'IMAGE' && f.visible !== false);
       fills[i] = Object.assign({}, fills[i], { imageHash: hash });
       if (op.place) { if ('resizeWithoutConstraints' in n) n.resizeWithoutConstraints(Math.max(0.01, r.w), Math.max(0.01, r.h)); if (!flow) placeAbs(n, n.parent, r); }
-      // A user's own photo uploaded at one image pixel per Figma pixel gets no size tag (that is its
-      // 100%); otherwise (a bitmap this plugin made, or pixels at another density) the tag keeps its 100%
+      // A user's own photo keeps its 100% (one image pixel per Figma pixel) as long as its pixels go back
+      // at the density they had: no tag. A bitmap this plugin made, or pixels enlarged or shrunk in
+      // Cutout, get the tag, so Original size later knows their 100%
       n.fills = fills; n.visible = op.visible;
-      if (op.opened.tagged || Math.abs(op.density - 1) > 0.01) tag(n, hash, op.density);
+      const had = op.opened.px && op.opened.rect && op.opened.rect.w ? op.opened.px.width / op.opened.rect.w : 1; // (its density as opened)
+      if (op.opened.tagged || (Math.abs(op.density - had) > 0.01 && Math.abs(op.density - 1) > 0.01)) tag(n, hash, op.density);
       counts.updated++;
       continue;
     }

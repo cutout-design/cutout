@@ -17,8 +17,8 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   step: edited layers get their new pixels, moved, hidden and deleted ones follow, new layers are added
   as images, and untouched layers stay exactly as they were.
 - An image layer Figma shows at another size than its pixels (a pasted screenshot often is) opens at
-  its Figma size; Cutout's **Original size** then takes it back to 100%, one image pixel per Figma
-  pixel, and Done only resizes the layer (its image isn't uploaded again).
+  its own pixels, so edits keep them all. Cutout's **Original size** then marks it, and Done puts it
+  back to 100% in Figma, one image pixel per Figma pixel (its image isn't uploaded again unless edited).
 - `src/host-pre.js` (before `app.js`) and `src/host.js`, `src/host.css` (after it) connect Cutout's
   window to Figma: Done and Cancel, resizing and maximizing the window, colors in the file's color
   profile (sRGB or Display P3, with an image's numbers kept exactly), and the question before scaling
