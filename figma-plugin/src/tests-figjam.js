@@ -139,6 +139,15 @@ async function runFigjamTests() {
         added: [{ id: 78, name: 'Pair with arrow', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k, from: m.opened.map(o => o.nodeId) }], order: ['new:78'] });
       const img = holder.children.find(n => n.name === 'Pair with arrow'), stray = holder.children.filter(n => n.type === 'FRAME').length;
       return { said, ok: a.removed && b.removed && ab.removed && !!img && !stray, saw: (ab.removed ? 'the arrow is in the picture' : 'the arrow is still there') + (stray ? `; ${stray} frames left over` : '') }; }],
+    ['In and out of a section', async () => { // (one shape in the section, one on the board itself: opened together)
+      const [a] = pair(2360, y0), b = figma.createShapeWithText(); b.resize(100, 100); figma.currentPage.appendChild(b); b.x = holder.x - 400; b.y = holder.y + y0; b.name = 'Outside';
+      refused = null; const m = await openLayers([a, b], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const ax = a.absoluteTransform[0][2], bx = b.absoluteTransform[0][2];
+      const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: 0, added: [], order: m.opened.map(o => o.nodeId),
+        ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'move', visible: true, ...docRect(o, m), dx: 40, dy: 0 })) });
+      const ok = /2 moved/.test(said) && Math.abs(a.absoluteTransform[0][2] - ax - 40) < 0.5 && Math.abs(b.absoluteTransform[0][2] - bx - 40) < 0.5;
+      b.remove(); // (tidy: the board keeps only the section)
+      return { said, ok, saw: ok ? 'both moved' : 'not both moved' }; }],
     ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200); const bb = a.absoluteBoundingBox, mid = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };
       refused = null; const m = await openLayers([a], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'remove' }], added: [], order: [] });
@@ -146,7 +155,7 @@ async function runFigjamTests() {
       const e = !c.removed && c.connectorStart, free = !!e && (!e.endpointNodeId || e.endpointNodeId === figma.currentPage.id);
       // where the loose end is: FigJam's position is the canvas point (checked against the shape's old center)
       const at = free && e.position && Math.abs(e.position.x - mid.x) < 2 && Math.abs(e.position.y - mid.y) < 2;
-      return { said, ok: free && at, saw: c.removed ? 'connector gone' : !free ? 'still joined ' + JSON.stringify(e) : (at ? 'at the old center; ' : `not at the old center ${Math.round(mid.x)}, ${Math.round(mid.y)}; `) + `loose at ${Math.round(e.position.x)}, ${Math.round(e.position.y)}` }; }],
+      return { said, ok: free && at, saw: (c.parent ? `connector now in ${c.parent.type}; ` : '') + (c.removed ? 'connector gone' : !free ? 'still joined ' + JSON.stringify(e) : (at ? 'at the old center; ' : `not at the old center ${Math.round(mid.x)}, ${Math.round(mid.y)}; `)) + `loose at ${Math.round(e.position.x)}, ${Math.round(e.position.y)}` }; }],
   ];
   for (let i = 0; i < cases2.length; i++) {
     const [name, runCase] = cases2[i], lab = label(name, 40 + i * 580, y0 - 50);

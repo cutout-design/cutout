@@ -10,7 +10,8 @@ const MAX = 4096;                // Figma's largest image side
 // FigJam boards work as Figma files do: anything opens (images at their own pixels, everything else
 // rendered), untouched objects stay what they are, edited ones become images. A pasted image there is
 // a rectangle with a white fill under a stretched image fill, a border, a shadow and round corners:
-// Cutout edits the image fill, and the rest is FigJam's look, kept; new images get FigJam's paste look.
+// Cutout edits the image fill, and the rest is FigJam's look, kept; new images come without the frame,
+// as FigJam's Copy as PNG pastes back.
 const FIGJAM = figma.editorType === 'figjam';
 const profileOf = () => { try { return figma.root.documentColorProfile || 'SRGB'; } catch (_) { return 'SRGB'; } };
 
@@ -268,7 +269,6 @@ async function putBack(msg, hash0, size) {
       r.name = l.name || 'Layer';
       r.resizeWithoutConstraints(q.w, q.h);
       r.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: STRETCH, imageHash: figma.createImage(new Uint8Array(l.bytes)).hash }];
-      dress(r, newImageLook()); // (FigJam: like a paste, white frame on)
       place.parent.insertChild(Math.min(index++, place.parent.children.length), r);
       if ('layoutMode' in place.parent && place.parent.layoutMode !== 'NONE') r.layoutPositioning = 'ABSOLUTE';
       r.relativeTransform = six(mul(inv(placeAbs), mul(nodeAbs, translate(q.x, q.y))));

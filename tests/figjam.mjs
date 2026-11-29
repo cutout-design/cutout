@@ -21,6 +21,7 @@ function stage(editorType = 'figjam') {
   let ids = 100, hashes = 0;
   const calls = { closed: null, posted: [], undo: 0, created: [], exports: [], frames: [], clones: [] };
   const images = new Map(); // hash → size
+  const registry = []; // every node made, wherever it is
   const section = { id: '1:1', type: 'SECTION', name: 'Section', children: [], absoluteTransform: ID, relativeTransform: ID, parent: null, removed: false,
     insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
     appendChild(n) { this.insertChild(this.children.length, n); } };
@@ -44,6 +45,7 @@ function stage(editorType = 'figjam') {
       remove() { this.removed = true; const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); this.parent = null; },
       async exportAsync(o) { calls.exports.push({ id: this.id, ...o }); return new Uint8Array(PNG); },
       ...props };
+    registry.push(n);
     return n;
   };
   const image = (x, y, w, h, extra = {}) => {
@@ -67,7 +69,7 @@ function stage(editorType = 'figjam') {
         async exportAsync(o) { calls.exports.push({ id: this.id, frame: true, x: this.x, y: this.y, w: this.width, h: this.height, inside: this.children.map(c => `${c.x},${c.y}`).join(), ...o }); return new Uint8Array(PNG); } });
       calls.frames.push(f); return f;
     },
-    async getNodeByIdAsync(id) { const all = [section, ...section.children, ...calls.created]; return all.find(n => n.id === id) || null; },
+    async getNodeByIdAsync(id) { return [section, ...registry].find(n => n.id === id && !n.removed) || null; },
     showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
     closePlugin(m) { calls.closed = m === undefined ? '' : m; },
     commitUndo() { calls.undo++; },
@@ -90,6 +92,7 @@ async function done(st, msg) {
   return st.calls.closed;
 }
 const tr = n => `${n.relativeTransform[0][2]}, ${n.relativeTransform[1][2]}`;
+const plainImg = n => !!n && n.fills.length === 1 && n.fills[0].type === 'IMAGE' && n.effects.length === 0 && n.strokes.length === 0;
 const looksLikeFigJam = n => n.fills.length === 2 && n.fills[0].type === 'SOLID' && n.fills[1].type === 'IMAGE' && n.strokes.length === 1 && n.effects.length === 3 && n.cornerRadius === 4;
 
 export default async function figjamTests({ root }) {
@@ -184,8 +187,8 @@ export default async function figjamTests({ root }) {
     check('two stickies flattened into one: both connectors join the new image', a.removed && b.removed && !!flat && ca.connectorStart.endpointNodeId === flat.id && cb.connectorEnd.endpointNodeId === flat.id, `${said}; ${JSON.stringify(ca.connectorStart)} / ${JSON.stringify(cb.connectorEnd)}`);
     check('...a connector between the two stays a free line where it was (not looped onto the image)', !ab.removed && !ab.connectorStart.endpointNodeId && !ab.connectorEnd.endpointNodeId && ab.connectorStart.position.x === 100 && ab.connectorEnd.position.x === 400,
       `${JSON.stringify(ab.connectorStart)} / ${JSON.stringify(ab.connectorEnd)}`);
-    check('...and the new image gets FigJam\'s paste look (white frame on), though no image was opened', !!flat && looksLikeFigJam(flat) && flat.strokeWeight === 8 && flat.strokeAlign === 'OUTSIDE' && flat.cornerRadius === 4,
-      flat ? `${flat.fills.map(f => f.type).join('+')}, stroke ${flat.strokeWeight} ${flat.strokeAlign}` : 'none');
+    check('...and the new image has no white frame (as FigJam\'s Copy as PNG pastes back)', plainImg(flat),
+      flat ? `${flat.fills.map(f => f.type).join('+')}, stroke ${flat.strokes.length}` : 'none');
   }
   {
     // an object deleted in Cutout: its connector is left loose where it was, not deleted
@@ -237,7 +240,7 @@ export default async function figjamTests({ root }) {
       base: { bytes: [1, 2, 3], fullBytes: [1, 2, 3] }, layers: [{ name: 'Circle', x: 350, y: 130, w: 80, h: 80, bytes: [4, 5] }] });
     const piece = st.calls.created[0];
     check('Done: new pixels in the image fill, the white card, border, shadow and corners kept', said === 'Image updated, 1 new layer' && looksLikeFigJam(img) && img.fills[1].imageHash.startsWith('new'), said);
-    check('...the new layer gets FigJam\'s paste look (white frame on) and sits where it was cut', !!piece && looksLikeFigJam(piece) && piece.strokeWeight === 8 && piece.parent === st.section && tr(piece) === '1262, 850' && piece.width === 80, piece ? `${piece.fills.map(f => f.type).join('+')} at ${tr(piece)}` : 'none');
+    check('...the new layer has no white frame and sits where it was cut', plainImg(piece) && piece.parent === st.section && tr(piece) === '1262, 850' && piece.width === 80, piece ? `${piece.fills.map(f => f.type).join('+')} at ${tr(piece)}` : 'none');
     check('...as one undo step, with the Open in Cutout button on both', st.calls.undo === 1 && !!img.relaunch && !!piece.relaunch, `undo steps: ${st.calls.undo}`);
   }
   // Trimmed: the image layer shrinks to the result, content stays put, its look kept
@@ -262,7 +265,7 @@ export default async function figjamTests({ root }) {
         added: [{ id: 7, name: 'Piece', x: 10 * k, y: 10 * k, w: 50 * k, h: 50 * k, visible: true, bytes: [8], density: k }],
         order: [la.nodeId, lb.nodeId, 'new:7'] });
       const added = st.calls.created[0];
-      check('...Done: edited, moved, hidden and new layers, all with FigJam\'s look', said === 'Done: 1 updated, 1 moved, 1 new, 1 hidden' && b.visible === false && looksLikeFigJam(a) && a.fills[1].imageHash.startsWith('new') && tr(b) === '600, 20' && looksLikeFigJam(b) && !!added && looksLikeFigJam(added) && tr(added) === '10, 10' && st.calls.undo === 1, said);
+      check('...Done: edited, moved, hidden and new layers; the images keep their frame, the new one has none', said === 'Done: 1 updated, 1 moved, 1 new, 1 hidden' && b.visible === false && looksLikeFigJam(a) && a.fills[1].imageHash.startsWith('new') && tr(b) === '600, 20' && looksLikeFigJam(b) && plainImg(added) && tr(added) === '10, 10' && st.calls.undo === 1, said);
     }
   }
   {
@@ -276,7 +279,15 @@ export default async function figjamTests({ root }) {
     const st = stage(), a = st.image(0, 0, 480, 300), b = st.image(600, 0, 200, 200);
     st.section.children.splice(st.section.children.indexOf(b), 1); b.parent = st.figma.currentPage; // (b on the board, outside the section)
     await run(code, st, [a, b]);
-    check('objects in different sections: refused', st.calls.closed === 'Select objects in the same section', st.calls.closed);
+    const m = st.calls.posted[0];
+    check('objects in and out of a section open together, each with its own parent', !!m && m.layers.length === 2 && m.parentId === st.section.id && m.layers.some(l => l.parentId === st.figma.currentPage.id) && m.layers.some(l => l.parentId === st.section.id),
+      m ? m.layers.map(l => l.parentId).join() : st.calls.closed);
+    if (m) {
+      const [la, lb] = m.layers, k = m.k;
+      const said = await done(st, { type: 'doneLayers', k, union: m.union, parentId: m.parentId, topIndex: 1, added: [], order: [la.nodeId, lb.nodeId],
+        ops: m.layers.map(l => ({ nodeId: l.nodeId, opened: l, action: 'move', visible: true, x: 0, y: 0, w: 1, h: 1, dx: 10, dy: 0 })) });
+      check('...and Done moves both (neither counts as changed in Figma meanwhile)', said === 'Done: 2 moved' && a.x === 10 && b.x === 610, said);
+    }
   }
   // In Figma design files nothing changes: a framed image opens, and new layers are plain images
   {

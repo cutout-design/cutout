@@ -16,19 +16,6 @@ function refuseReason(n) {
   for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
   return null;
 }
-/** FigJam's look for a pasted image, its white frame (on by default, the user can turn it off): a white
- *  fill under the image, an 8 px white border outside it, three soft shadows, 4 px corners (read from
- *  a paste in FigJam desktop). New images from Cutout get it, as a paste would; an object turned into
- *  an image keeps its own look (in its pixels), and an edited image keeps whatever it had. */
-const SHADOW = (radius, a, y, spread) => ({ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a }, offset: { x: 0, y }, radius, spread, visible: true, blendMode: 'NORMAL', showShadowBehindNode: true });
-const PASTE_LOOK = { under: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }], strokes: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }], strokeWeight: 8, strokeAlign: 'OUTSIDE',
-  effects: [SHADOW(6, 0.1, 2, 0), SHADOW(2, 0.08, 0, 0), SHADOW(0, 0.2, 0, 1)], cornerRadius: 4 };
-const newImageLook = () => (FIGJAM ? PASTE_LOOK : null);
-function dress(r, look) {
-  if (!look) return;
-  r.fills = look.under.concat(r.fills);
-  for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in look) try { r[k] = look[k]; } catch (_) { /* not on this node */ }
-}
 /** FigJam objects that can't be opened: Figma gives no exact place for a section's picture (its render
  *  adds the title and padding). Null for the rest. */
 function figjamRefusal(n) {
@@ -148,12 +135,11 @@ function moveBy(n, dx, dy) {
 }
 const tag = (n, hash, density) => { n.setPluginData('cutoutHash', hash); n.setPluginData('cutoutScale', String(density)); };
 /** An image layer (rectangle, image stretched to it) at canvas rectangle r. */
-function imageRect(bytes, r, name, look = null) {
+function imageRect(bytes, r, name) {
   const rect = figma.createRectangle(), hash = figma.createImage(new Uint8Array(bytes)).hash;
   rect.name = name || 'Layer';
   rect.resizeWithoutConstraints(Math.max(0.01, r.w), Math.max(0.01, r.h));
   rect.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: STRETCH, imageHash: hash }];
-  dress(rect, look);
   return { rect, hash };
 }
 /** In auto layout, a frame of the old layer's own size keeps its slot; the image floats in it at r. */
@@ -177,11 +163,20 @@ function slotFrame(n, child, r) {
 async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   const nodes = sel.filter(n => n.visible !== false);
   if (!nodes.length) { close(FIGJAM ? 'The selected objects are hidden' : 'The selected layers are hidden'); return; }
-  const parent = nodes[0].parent;
-  if (nodes.some(n => n.parent !== parent)) { close(FIGJAM ? 'Select objects in the same section' : 'Select layers in the same frame'); return; }
+  // In Figma files, layers from one frame (one document maps back to one parent). On a FigJam board,
+  // objects in and out of a section go together (a connector with a loose end sits on the board itself):
+  // new images go where most of them are
+  let parent = nodes[0].parent;
+  if (FIGJAM) {
+    const count = new Map();
+    for (const n of nodes) count.set(n.parent, (count.get(n.parent) || 0) + 1);
+    parent = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  } else if (nodes.some(n => n.parent !== parent)) { close('Select layers in the same frame'); return; }
   for (const n of nodes) { const why = refuseReason(n) || figjamRefusal(n); if (why) { close(why); return; } }
   if (nodes.some(hasBackgroundBlur)) { close('A background blur can’t be kept as an image yet'); return; }
-  nodes.sort((a, b) => parent.children.indexOf(a) - parent.children.indexOf(b)); // bottom → top
+  // bottom → top (on a board, the others after those in the main parent, each in their own order)
+  const rank = n => (n.parent === parent ? 0 : 1);
+  nodes.sort((a, b) => rank(a) - rank(b) || a.parent.children.indexOf(a) - b.parent.children.indexOf(b));
 
   const items = [];
   for (const n of nodes) {
@@ -230,8 +225,8 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   const opened = items.map(it => ({
     // density: image pixels per Figma pixel at the image's 100% (1, or what this plugin tagged on its own bitmaps)
     nodeId: it.node.id, name: it.node.name, kind: it.kind, framed: !!it.framed, hash: it.hash || null, px: it.px || null, tagged: !!it.tagged,
-    density: it.tagged ? Number(it.node.getPluginData('cutoutScale')) || 1 : 1, parentId: parent.id,
-    index: parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
+    density: it.tagged ? Number(it.node.getPluginData('cutoutScale')) || 1 : 1, parentId: it.node.parent.id,
+    index: it.node.parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
     rect: it.rect,
   }));
   return { k, union, shrunk, layers: items.map((it, i) => ({ ...opened[i], bytes: it.bytes })), opened };
@@ -329,7 +324,7 @@ async function putBackLayers(msg) {
   if (top < 0) top = hi < 0 ? Math.min(msg.topIndex, parent.children.length - 1) : (anchor && !anchor.removed && anchor.parent === parent ? parent.children.indexOf(anchor) : parent.children.length) - 1;
   const mergedInto = new Map(); // opened node id → the new image it was flattened into in Cutout
   for (const a of added) {
-    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name, newImageLook());
+    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name);
     tag(rect, hash, a.density);
     parent.insertChild(Math.min(++top, parent.children.length), rect);
     if ('layoutMode' in parent && parent.layoutMode !== 'NONE') rect.layoutPositioning = 'ABSOLUTE';

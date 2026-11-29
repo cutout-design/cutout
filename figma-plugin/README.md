@@ -26,13 +26,13 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
 - It runs in FigJam too, by the same rule (fix a pasted screenshot on a board: hide details with Smart
   fill or a fill, cut a piece out, remove a background). A pasted FigJam image has FigJam's white frame
   (a white fill and border, a shadow, round corners; on by default, the user can turn it off): Cutout
-  edits only the image and keeps the frame setting, and new images from Cutout come back with the frame
-  on, as a paste would. FigJam's own objects (stickies, shapes, code blocks, tables, stamps…) open as
+  edits only the image and keeps the frame setting, and new images from Cutout come back without it,
+  as FigJam's Copy as PNG pastes back (the plugin follows Copy as PNG wherever it can). FigJam's own objects (stickies, shapes, code blocks, tables, stamps…) open as
   pictures, outlines and shadows included: left alone they stay what they are, edited they become images
   in their own look (no frame). Connectors are never deleted with an
   object: they join its image, the image it was flattened into, or stay loose when it was deleted.
   Connectors open too (select shapes with their arrows and flatten them into one picture); a connector
-  goes where its ends are, so moving it alone in Cutout leaves it in place. Sections are refused:
+  goes where its ends are, so moving it alone in Cutout leaves it in place. Objects in and out of a section can be opened together. Sections themselves are refused:
   FigJam gives no exact place for their picture.
 - To turn an object into an image without editing it (a sticky, a shape, a text), select it alone in
   Cutout and Flatten it (Ctrl+E, it says Flattened): Done then puts it back as an image. Without that,
