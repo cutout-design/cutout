@@ -36,7 +36,8 @@ function render(name, w, h, icon) {
   const html = path.join(tmp, name + '.html');
   fs.writeFileSync(html, `<!doctype html><style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block}</style>${svg(w, h, icon)}`);
   const png = path.join(out, name);
-  execFileSync(edge, ['--headless', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
+  // Its own profile per render: with Edge open, a shared one hands the call to a running instance and no file appears.
+  execFileSync(edge, ['--headless', '--disable-gpu', `--user-data-dir=${path.join(tmp, 'profile-' + name)}`, '--hide-scrollbars', '--force-device-scale-factor=1',
     '--default-background-color=00000000', `--window-size=${w},${h}`, `--screenshot=${png}`, 'file:///' + html.replace(/\\/g, '/')], { stdio: 'ignore' });
   console.log(name, `${w}x${h}`);
 }
@@ -54,12 +55,13 @@ for (const size of [16, 24, 32, 48, 256]) {
     if (size === 24) render(name, 24, 24, 24); else copy(name, `icon-${size}.png`);
   }
 }
-// Medium tile: icon at about 2/3 of the tile, like Windows' guidance for tile padding.
-for (const [scale, px] of [[100, 150], [200, 300]]) render(`Square150x150Logo.scale-${scale}.png`, px, px, Math.round(px * 0.66));
+// Medium tile: icon fills the image. When the listing has no logo of its own, the Store shows this
+// tile inside its own rounded box, so padding here made the icon look small there.
+for (const [scale, px] of [[100, 150], [200, 300]]) render(`Square150x150Logo.scale-${scale}.png`, px, px, px);
 // Wide tile (required by the manifest even though Windows 11 doesn't show tiles).
 for (const [scale, w, h] of [[100, 310, 150], [200, 620, 300]]) render(`Wide310x150Logo.scale-${scale}.png`, w, h, Math.round(h * 0.66));
 // Store logo (package logo shown in installers and Settings > Apps).
 for (const [scale, px] of [[100, 50], [200, 100]]) render(`StoreLogo.scale-${scale}.png`, px, px, px);
 
-fs.rmSync(tmp, { recursive: true, force: true });
+fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); // Edge lets go of its profile a moment late
 console.log('Done:', out);
