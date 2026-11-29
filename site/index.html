@@ -173,17 +173,15 @@
   .hero .get { position: relative; display: inline-flex; }
   .hero .get > [hidden] { display: none; }
   .hero .menu { text-align: left; }
-  .hero .cmd-box { width: fit-content; max-width: 100%; margin: 14px auto 0; text-align: left; } /* as wide as the command, centered under the button */
-  .hero .cmd code { flex: 0 1 auto; } /* the Copy button sits right after the command */
-  .hero .cmd-note { text-align: center; }
-  .cmd-box { margin-top: 14px; }
+  .hero .cmd-box { margin: 14px auto 0; text-align: left; } /* centered under the button */
+  .cmd-box { width: fit-content; max-width: 100%; margin-top: 14px; } /* as wide as the command; the Copy button sits right after it */
   .cmd { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 3px 3px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
   .cmd code span { white-space: nowrap; } /* breaks only between words */
-  .cmd code { flex: 1; min-width: 0; padding: 5px 0; font: 500 13px/1.45 ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); overflow-wrap: anywhere; }
+  .cmd code { flex: 0 1 auto; min-width: 0; padding: 5px 0; font: 500 13px/1.45 ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); overflow-wrap: anywhere; }
   .copy { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
   .copy:hover { background: var(--hover); color: var(--text); }
   .copy svg { width: 16px; height: 16px; }
-  .cmd-note { margin: 6px 0 0 !important; font-size: 13px !important; color: var(--muted); }
+  .cmd-note { margin: 6px 0 0 !important; font-size: 13px !important; color: var(--muted); text-align: center; }
   .note { margin-top: 24px; color: var(--faint); font-size: 14px; text-align: center; }
 
   footer { padding: 40px 0 56px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; }
