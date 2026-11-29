@@ -2,7 +2,7 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
-## Unreleased
+## 2.1.0 (2026-11-28)
 
 - Windows: Flatten: select two or more layers and press Ctrl+E (as in Figma), click Flatten in the options bar, or right-click, to merge them into one layer. Ctrl+E no longer means Save as (Ctrl+Shift+S still does).
 - Mac: Flatten: select two or more layers and press ⌘E (as in Figma), click Flatten in the options bar, or right-click, to merge them into one layer. ⌘E no longer means Save as (⇧⌘S still does).
