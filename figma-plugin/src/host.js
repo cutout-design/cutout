@@ -171,9 +171,11 @@
       const x = Math.round((l.rect.x - U.x) * k), y = Math.round((l.rect.y - U.y) * k);
       // a photo keeps its pixels and is shown at its Figma size; a rendered layer is already at k×
       const w = l.kind === 'image' ? Math.round(l.rect.w * k) : c.width, h = l.kind === 'image' ? Math.round(l.rect.h * k) : c.height;
-      return { canvas: c, name: l.name, x, y, w, h, opened: l };
+      // a photo's 100% in Figma (one image pixel per Figma pixel, or its tag): where Original size goes
+      const full = l.kind === 'image' && l.px ? { w: l.px.width * k / (l.density || 1), h: l.px.height * k / (l.density || 1) } : null;
+      return { canvas: c, name: l.name, x, y, w, h, full, opened: l };
     });
-    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h }) => ({ canvas, name, x, y, w, h })));
+    const made = C.openLayersDocument(Math.ceil(U.w * k), Math.ceil(U.h * k), items.map(({ canvas, name, x, y, w, h, full }) => ({ canvas, name, x, y, w, h, full })));
     C.state.artboard.origin = { x: 0, y: 0, sx: 1, sy: 1 };
     multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...msg.layers.map(l => l.index)), src: new Map() };
     made.forEach((l, i) => {

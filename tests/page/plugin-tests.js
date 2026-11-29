@@ -104,6 +104,24 @@ window.pluginTests = async () => {
     check('Flatten: both layers removed, one image added in their place', !!dl && dl.ops.length === 2 && dl.ops.every(o => o.action === 'remove') && dl.added.length === 1 && dl.added[0].bytes[0] === 0x89 && dl.order.length === 1 && dl.order[0].startsWith('new:'),
       dl ? `${dl.ops.map(o => o.action).join()}; ${dl.added.length} added` : sent.map(m => m.type).join());
 
+    // A screenshot Figma shows at a quarter of its size (240 × 160 pixels at 60 × 40): Original size puts it
+    // back to 100% (one image pixel per Figma pixel, Restore Image Dimensions in Figma); Done only resizes the
+    // Figma layer (its own pixels, nothing uploaded), top left kept
+    const shot = { nodeId: '3:1', name: 'Screenshot', kind: 'image', bytes: await png(240, 160, picture(240, 160)), rect: { x: 0, y: 0, w: 60, h: 40 }, index: 0, px: { width: 240, height: 160 }, tagged: false, density: 1, w: 60, h: 40 };
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 60, h: 40 }, parentId: '0:1', layers: [shot], profile: 'SRGB' });
+    selectAll(); await wait(20);
+    const shown = `${S.layers[0].canvas.width} × ${S.layers[0].canvas.height}`, origOn = !$('#btnOrig').disabled;
+    $('#btnOrig').click(); await wait(20);
+    const at100 = `${S.layers[0].canvas.width} × ${S.layers[0].canvas.height}`;
+    await done();
+    let dl2 = last('doneLayers'), op = dl2 && dl2.ops[0];
+    check('a screenshot shown smaller in Figma: Original size takes it to 100% there', shown === '120 × 80' && origOn && at100 === '480 × 320', `shown ${shown}, after ${at100}`);
+    check('...and Done only resizes the Figma layer, to its pixels at 100%', !!op && op.action === 'resize' && op.w / dl2.k === 240 && op.h / dl2.k === 160 && op.x === 0 && op.y === 0 && !op.bytes, op ? `${op.action} ${op.w / dl2.k} × ${op.h / dl2.k} at ${op.x}, ${op.y}` : sent.map(m => m.type).join());
+    // a bitmap the plugin made at 2 pixels per Figma pixel: its 100% is half its pixels
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 30, h: 20 }, parentId: '0:1', layers: [{ ...shot, name: 'Made by Cutout', tagged: true, density: 2, rect: { x: 0, y: 0, w: 30, h: 20 } }], profile: 'SRGB' });
+    selectAll(); $('#btnOrig').click(); await wait(20);
+    check('...a bitmap Cutout made goes to its own 100% (its tagged density)', S.layers[0].canvas.width === 240 && S.layers[0].canvas.height === 160, `${S.layers[0].canvas.width} × ${S.layers[0].canvas.height}`);
+
     // Figma takes at most 4096 px a side: Done asks first
     await fromFigma({ type: 'open', bytes: await png(4200, 8, picture(4200, 8)), width: 4200, height: 8, name: 'Wide', nodeId: '1:4', profile: 'SRGB' });
     selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
