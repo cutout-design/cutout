@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Canvas size (Ctrl+Alt+C), Trim to content (Ctrl+Alt+T) and Image size (Ctrl+Alt+I) work from the keyboard on layouts where Ctrl+Alt types characters, such as US-International. Before, those shortcuts did nothing there.
+
 ## 2.0.2 (2026-11-28)
 
 - Mac: Cutout now downloads as a disk image (.dmg): open it and drag Cutout to Applications. Unzipping the old .zip into a synced folder (such as OneDrive) could break the app ("Library missing").
