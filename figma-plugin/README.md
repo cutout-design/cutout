@@ -32,8 +32,9 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   joined to an edited object join its image. Sections and connectors themselves are refused: FigJam
   gives no exact place for their picture.
 - To turn an object into an image without editing it (a sticky, a shape, a text), select it alone in
-  Cutout and Flatten it (Ctrl+E): Done then puts it back as an image. Without that, Done leaves objects
-  you didn't change as they are. In the app itself Flatten still needs two or more layers.
+  Cutout and Flatten it (Ctrl+E, it says Flattened): Done then puts it back as an image. Without that,
+  Done leaves objects you didn't change as they are. On a photo, or an object already flattened, it says
+  Already an image. In the app itself Flatten still needs two or more layers.
 - No network: the manifest allows no domains, and the window's content security policy allows no
   connections either. Settings and the window size are kept in Figma's `clientStorage` on your computer.
 

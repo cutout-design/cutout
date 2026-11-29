@@ -109,11 +109,13 @@ window.pluginTests = async () => {
     selectAll(); await wait(20);
     const flatOn = !$('#btnFlatten').disabled;
     key('e', { ctrlKey: true }); await wait(50);
-    const flatOff = $('#btnFlatten').disabled;
+    const flatOff = $('#btnFlatten').disabled, flatSaid = $('#toast').textContent;
+    key('e', { ctrlKey: true }); await wait(30);
+    const againSaid = $('#toast').textContent;
     await done();
     let dl1 = last('doneLayers'), op1 = dl1 && dl1.ops[0];
-    check('Flatten on one rendered object: it goes back as an image, its pixels unchanged', flatOn && flatOff && !!op1 && op1.action === 'replace' && op1.bytes && op1.bytes[0] === 0x89 && op1.w === 80 && await numbers(op1.bytes, 5, 30) === '20,90,220',
-      op1 ? `${op1.action}, button on ${flatOn} then ${flatOff}` : sent.map(m => m.type).join());
+    check('Flatten on one rendered object: Flattened, then Already an image; it goes back as an image, its pixels unchanged', flatOn && flatOff && flatSaid === 'Flattened' && againSaid === 'Already an image' && !!op1 && op1.action === 'replace' && op1.bytes && op1.bytes[0] === 0x89 && op1.w === 80 && await numbers(op1.bytes, 5, 30) === '20,90,220',
+      op1 ? `${op1.action}, button on ${flatOn} then ${flatOff}, said ${flatSaid} / ${againSaid}` : sent.map(m => m.type).join());
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 40, h: 30 }, parentId: '0:1', layers: [await layer('2:4', 'Shape', 0, 0)], profile: 'SRGB' });
     selectAll(); key('e', { ctrlKey: true }); await wait(50);
     key('z', { ctrlKey: true }); await wait(50);
@@ -122,7 +124,9 @@ window.pluginTests = async () => {
     // A photo is already pixels: Flatten stays off for it alone
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 120, h: 80 }, parentId: '0:1', layers: [{ nodeId: '3:9', name: 'Photo', kind: 'image', bytes: await png(240, 160, picture(240, 160)), rect: { x: 0, y: 0, w: 120, h: 80 }, index: 0, px: { width: 240, height: 160 }, tagged: false, density: 2, w: 120, h: 80 }], profile: 'SRGB' });
     selectAll(); await wait(20);
-    check('...and stays off for a photo on its own', $('#btnFlatten').disabled);
+    const photoOff = $('#btnFlatten').disabled;
+    key('e', { ctrlKey: true }); await wait(30);
+    check('...and stays off for a photo on its own (Ctrl+E: Already an image)', photoOff && $('#toast').textContent === 'Already an image', $('#toast').textContent);
 
     // A screenshot Figma shows at half its size (240 × 160 pixels at 120 × 80), opened at its own pixels
     // (k = 2, as code.js asks for it). Original size marks it; Done resizes the Figma layer to 100% (one image

@@ -965,7 +965,8 @@
   /** In a host, one layer that is a picture of the host's own object (a text, a shape, a sticky):
    *  Flatten marks it (`l.flattened`, undoable), so the host puts it back as an image even with its
    *  pixels unchanged, as Fireworks' Flatten Selection turns a vector into a bitmap. Without a host
-   *  every layer is already pixels, so Flatten needs two or more there. */
+   *  every layer is already pixels, so Flatten needs two or more there; on one that is already a
+   *  bitmap (a photo, a flattened object, any layer in the app) it says so. */
   const flattenOne = () => {
     if (!Host || state.selected.size !== 1) return null;
     const l = state.layers.find(x => state.selected.has(x.id));
@@ -976,7 +977,8 @@
   function flattenSelected() {
     const picked = state.layers.filter(l => state.selected.has(l.id));
     const one = flattenOne();
-    if (one) { pushHistory(); one.flattened = true; changed(); return; } // (no message, like any Flatten)
+    if (one) { pushHistory(); one.flattened = true; changed(); toast('Flattened'); return; }
+    if (picked.length === 1) { const l = picked[0]; toast(Host && l.hostObject && !l.flattened && !l.visible ? 'The layer is hidden' : 'Already an image'); return; }
     if (picked.length < 2) { toast('Select two or more layers'); return; }
     const shown = picked.filter(l => l.visible);
     if (shown.length < 2) { toast(shown.length ? 'Only one of them is visible' : 'The layers are hidden'); return; }
@@ -990,6 +992,7 @@
     insertAbove(n, top.id);
     for (const l of shown) removeLayer(l.id);
     selectOnly(n.id);
+    toast('Flattened');
     changed();
   }
 

@@ -113,7 +113,7 @@ Every pasted or opened image is a layer. The Layers panel lists them top first.
 - **Rename**: double-click the name, press F2, or right-click → Rename. Enter keeps the name, Esc cancels.
 - **Reorder**: drag rows up or down. Or use Ctrl+] / Ctrl+[ (forward / backward) and Ctrl+Shift+] / Ctrl+Shift+[ (to front / to back).
 - **Delete**: the Delete key, or Delete in the right-click menu.
-- **Flatten**: select two or more layers and press Ctrl+E (as in Figma) or click Flatten in the options bar to merge them into one bitmap layer that looks the same, in the place of the top one. Hidden layers in the selection stay as they are.
+- **Flatten**: select two or more layers and press Ctrl+E (as in Figma) or click Flatten in the options bar to merge them into one bitmap layer that looks the same, in the place of the top one. Hidden layers in the selection stay as they are. A single layer is already an image, so Flatten is off for it.
 - **Drag a row out of Cutout** to save that layer as a PNG file: onto the desktop, into a folder, or into Figma.
 - Hover over a row to see the layer's size and position.
 

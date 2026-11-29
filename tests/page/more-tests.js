@@ -164,13 +164,14 @@ window.moreTests = async () => {
     const [paper, red, blue, green] = S.layers; green.visible = false; C.changed();
     S.selected = new Set([red.id]); S.active = red.id; C.changed();
     key('e', { ctrlKey: true }); await wait(20);
-    check('Flatten needs two or more layers', S.layers.length === 4 && /two or more/.test($('#toast').textContent), $('#toast').textContent);
+    check('Flatten on one layer: it is already an image', S.layers.length === 4 && $('#toast').textContent === 'Already an image', $('#toast').textContent);
     S.selected = new Set([red.id, blue.id, green.id]); S.active = blue.id; C.changed();
     key('e', { ctrlKey: true }); await wait(30);
     const flat = S.layers[1], pxAt = (l, x, y) => [...C.ctx2d(l.canvas).getImageData(x - l.x, y - l.y, 1, 1).data].slice(0, 3).join(',');
     check('Flatten merges the visible selected layers in place', S.layers.length === 3 && S.layers[0] === paper && S.layers[2] === green && flat.x === 10 && flat.y === 10 && flat.canvas.width === 50 && flat.canvas.height === 50, S.layers.map(l => `${l.name} ${l.x},${l.y} ${l.canvas.width}×${l.canvas.height}`).join(' | '));
     check('...looking the same (blue over red), named after the top one, selected', pxAt(flat, 45, 45) === '0,0,255' && pxAt(flat, 15, 15) === '255,0,0' && flat.name === 'Blue' && S.selected.size === 1 && S.active === flat.id, `${pxAt(flat, 45, 45)} / ${pxAt(flat, 15, 15)} / ${flat.name}`);
     check('...and leaves a hidden selected layer as it was', !green.visible && green.x === 100);
+    check('...and says Flattened', $('#toast').textContent === 'Flattened', $('#toast').textContent);
     key('z', { ctrlKey: true }); await wait(20);
     S.selected = new Set([S.layers[1].id, S.layers[2].id]); C.changed(); await wait(10);
     const fbtn = $('#btnFlatten'), shownWithTwo = !fbtn.disabled && $('#alignProps').classList.contains('show');
