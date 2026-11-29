@@ -73,6 +73,11 @@ window.panelTests = async () => {
     // A release outside the window: the next move with no button ends the drag where it was
     x = hx(); ptr('pointerdown', x); ptr('pointermove', x - 40); ptr('pointermove', x - 90, { buttons: 0 }); await frames();
     check('a move with no button down ends the drag (released outside the window)', pw() === 272 && saved() === 272 && !h.classList.contains('dragging'), `${pw()} px, saved ${saved()}`);
+    // Losing the window mid-drag (Alt+Tab) or the pointer capture ends the drag where it is
+    x = hx(); ptr('pointerdown', x); ptr('pointermove', x - 20); window.dispatchEvent(new Event('blur')); await frames();
+    check('the window losing focus mid-drag ends the drag (cursor and text selection back to normal)', pw() === 292 && saved() === 292 && !h.classList.contains('dragging') && !document.body.classList.contains('panel-resizing'), `${pw()} px, saved ${saved()}`);
+    x = hx(); ptr('pointerdown', x); ptr('pointermove', x + 20); h.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 1, bubbles: true })); ptr('pointermove', x + 60); await frames();
+    check('...and so does losing the pointer capture without a release', pw() === 272 && saved() === 272 && !document.body.classList.contains('panel-resizing'), `${pw()} px`);
     // Only the left button drags
     x = hx(); ptr('pointerdown', x, { button: 2, buttons: 2 }); ptr('pointermove', x - 50, { buttons: 2 }); await frames();
     check('a right-button press does not drag', pw() === 272, `${pw()} px`);

@@ -3487,8 +3487,12 @@
     panelResize.setAttribute('aria-valuemin', LAYERS_W.min);
     panelResize.setAttribute('aria-valuemax', layersRoom());
   }
-  function setLayersWidth(w, save = true) {
-    layersWant = clampLayersW(w);
+  // A width the window has room for is taken as is. Asking for the room or more (End, ArrowLeft or
+  // a drag outward in a squeezed panel) never lowers a larger remembered width: the panel is already
+  // as wide as the window allows. `exact` (reset, Esc) always takes the width given.
+  function setLayersWidth(w, save = true, exact = false) {
+    const c = clampLayersW(w), room = layersRoom();
+    layersWant = exact || c < room ? c : Math.max(layersWant, room);
     applyLayersWidth();
     if (save) { state.opts.layersWidth = layersWant; savePrefs(); }
   }
@@ -3501,7 +3505,7 @@
     try { panelResize.releasePointerCapture(d.id); } catch (_) { /* already released */ }
     panelResize.classList.remove('dragging');
     document.body.classList.remove('panel-resizing');
-    if (cancel) setLayersWidth(d.want, false);
+    if (cancel) setLayersWidth(d.want, false, true);
     else { state.opts.layersWidth = layersWant; savePrefs(); }
   }
   panelResize.addEventListener('mousedown', e => e.preventDefault()); // no focus ring, no text selection
@@ -3520,7 +3524,11 @@
   });
   panelResize.addEventListener('pointerup', () => endPanelDrag(false));
   panelResize.addEventListener('pointercancel', () => endPanelDrag(true));
-  panelResize.addEventListener('dblclick', () => setLayersWidth(LAYERS_W.def));
+  // Capture lost without a release (another window took focus mid-drag): end the drag where it is,
+  // or the resize cursor and the text-selection block would stay over the whole app
+  panelResize.addEventListener('lostpointercapture', () => endPanelDrag(false));
+  window.addEventListener('blur', () => endPanelDrag(false));
+  panelResize.addEventListener('dblclick', () => setLayersWidth(LAYERS_W.def, true, true));
   // Esc mid-drag puts the width back (like Esc on other drags); it never reaches the canvas commands
   document.addEventListener('keydown', e => {
     if (panelDrag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endPanelDrag(true); }
@@ -3534,9 +3542,10 @@
     else if (e.key === 'Home') to = LAYERS_W.min;
     else if (e.key === 'End') to = layersRoom();
     else if (e.key === 'Enter') to = LAYERS_W.def;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); return; } // not a nudge for the layer
     if (to === null) return;
     e.preventDefault(); e.stopPropagation();
-    setLayersWidth(to);
+    setLayersWidth(to, true, e.key === 'Enter' || e.key === 'Home');
   });
 
   /* ======================================================================
@@ -4146,6 +4155,9 @@
     dpr = window.devicePixelRatio || 1;
     const r = stage.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    // A window resize calls this twice (the window event and the ResizeObserver): the second finds
+    // the size already set and has nothing to redraw
+    if (booted && vc.width === w && vc.height === h) return;
     if (vc.width !== w) vc.width = w; // setting a canvas's size clears it, even to the same size
     if (vc.height !== h) vc.height = h;
     if (!booted) { booted = true; readColors(); }

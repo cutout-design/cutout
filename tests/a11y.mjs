@@ -167,6 +167,23 @@ export default async function a11yTests({ send, ev, wait }) {
   check('ArrowLeft widens by 8, Shift+ArrowLeft by 40, ArrowRight narrows by 8, and each is saved', steps[1].w === 240 && steps[2].w === 280 && steps[3].w === 272 && steps[3].now === 272 && steps[3].saved === 272, steps.slice(1, 4).map(s => s.w).join(' → '));
   check('Home goes to the minimum (200), End to the maximum', steps[4].w === 200 && steps[5].w === room && room > 220 && room <= 480, `${steps[4].w}, ${steps[5].w} of ${room}`);
   check('...and the arrows did not nudge the selected layer', (await ev(`window.Cutout.state.layers[1].x`)) === redX);
+  const redY = await ev(`window.Cutout.state.layers[1].y`);
+  await key('ArrowUp'); await key('ArrowDown', 8);
+  check('Up and Down on the handle do nothing (no nudge either)', (await ev(`window.Cutout.state.layers[1].y`)) === redY && (await pw()).w === room);
+  // In a squeezed panel, End and ArrowLeft (it can't get wider) keep the larger remembered width
+  await key('Enter'); for (let i = 0; i < 4; i++) await key('ArrowLeft', 8); await key('ArrowLeft'); // 232 + 160 + 8 = 400
+  const vp0 = JSON.parse(await ev(`JSON.stringify({ w: innerWidth, h: innerHeight })`));
+  await send('Emulation.setDeviceMetricsOverride', { width: 640, height: vp0.h, deviceScaleFactor: 0, mobile: false }); await wait(250);
+  const sq = await pw(); await key('End'); await key('ArrowLeft'); const sq2 = await pw();
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  const back = await pw();
+  check('in a squeezed panel, End and ArrowLeft keep the remembered width', sq.w === 228 && sq.saved === 400 && sq2.w === 228 && sq2.saved === 400 && back.w === 400, [sq, sq2, back].map(o => `${o.w}/${o.saved}`).join(' → '));
+  // ...while making it narrower there is a choice the user can see, so it is kept
+  await send('Emulation.setDeviceMetricsOverride', { width: 640, height: vp0.h, deviceScaleFactor: 0, mobile: false }); await wait(250);
+  await key('ArrowRight'); const nar = await pw();
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  check('...and ArrowRight there narrows it from what you see (228 → 220) and keeps that', nar.w === 220 && nar.saved === 220 && (await pw()).w === 220, `${nar.w}/${nar.saved}`);
+  await key('End'); // back to the widest, as the narrow-window check below expects
   // A narrow window shrinks the panel for now (the canvas keeps 360 px); the chosen width comes back
   const vp = JSON.parse(await ev(`JSON.stringify({ w: innerWidth, h: innerHeight })`));
   await send('Emulation.setDeviceMetricsOverride', { width: 52 + 360 + 220, height: vp.h, deviceScaleFactor: 0, mobile: false }); await wait(250);
