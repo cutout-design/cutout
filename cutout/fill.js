@@ -478,21 +478,25 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regi
       if (energy() < before - 1e-6) return true;
       lab.set(old); return false;
     };
+    // How much of the fill shows a seam: hole pixels whose copy visibly differs from the known pixel
+    // next to it, plus visibly different neighbour pairs, per rim pixel. Counted rather than summed: a
+    // selection's edge cutting through a letter (the Wander notification: 6 pixels, 132 a rim pixel by
+    // cost) is fine; a hard-edged block of the wrong color is not. Random selections on made-up UI:
+    // fills better than the others up to 0.045, worse ones 0.14 to 0.37 (one mild case 0.048).
+    const visible = () => { let v = 0; for (let p = 0; p < n; p++) if (unary[p * K + lab[p]] >= 400) v++;
+      for (let t = 0; t < pairs.length; t += 2) if (V(pairs[t], pairs[t + 1], lab[pairs[t]], lab[pairs[t + 1]]) >= 400) v++;
+      return v / rim; };
     // cycles over all shifts until none helps; a shift that failed fails again until another one changes something
     const failedAt = new Int32Array(K).fill(-1); let changes = 0;
     for (let cycle = 0; cycle < 6; cycle++) {
+      if (cycle === 1 && visible() > 0.15) return false; // still far off after a round: it doesn't get there (and those are the slow ones)
       const before = changes;
       for (let k = 0; k < K; k++) {
         if (Date.now() - started > 5000) return false; // a safety stop (normally well under 2 s): leave it to the others
         const a = cycle % 2 ? K - 1 - k : k; if (failedAt[a] === changes) continue; if (expand(a)) changes++; else failedAt[a] = changes; }
       if (changes === before) break;
     }
-    // accept only near-seamless results, measured per rim pixel (seams grow with length, not area):
-    // the notification over the cards costs about 130, a selection cut through a tag and an icon,
-    // a mess, about 340, one cut through the notification itself thousands
-    let seam = 0; for (let p = 0; p < n; p++) seam += unary[p * K + lab[p]];
-    for (let t = 0; t < pairs.length; t += 2) seam += V(pairs[t], pairs[t + 1], lab[pairs[t]], lab[pairs[t + 1]]);
-    if (seam > rim * 250) return false;
+    if (visible() > 0.05) return false; // accept only near-seamless results
     for (let p = 0; p < n; p++) { const i = holes[p], j = src[p * K + lab[p]]; for (let c = 0; c < 4; c++) data[i * 4 + c] = col0[j * 4 + c]; }
     return true;
   };

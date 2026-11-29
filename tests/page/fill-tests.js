@@ -130,7 +130,7 @@ window.fillTests = async () => {
     // stopped short), and the rows' different labels outside the hole stay as they are
     reset();
     const rows = notice => image(700, 420, g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 700, 420);
-      for (let r = 0; r < 8; r++) { const y = 20 + r * 48; g.fillStyle = '#e5e7eb'; g.fillRect(20, y + 47, 660, 1); g.fillStyle = '#334155'; g.font = '15px Segoe UI'; g.fillText(['Inbox', 'Drafts and notes', 'Sent', 'Archive of things', 'Spam', 'Trash', 'Starred items', 'Later'][r], 60, y + 29); g.fillText(String(r * 7 + 3), 640, y + 29); g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.strokeRect(28.5, y + 15.5, 16, 16); }
+      for (let r = 0; r < 8; r++) { const y = 20 + r * 48; g.fillStyle = '#e5e7eb'; g.fillRect(20, y + 47, 660, 1); g.fillStyle = '#334155'; g.font = '13px Segoe UI'; g.fillText(['Inbox', 'Drafts and notes', 'Sent', 'Archive of things', 'Spam', 'Trash', 'Starred items', 'Later'][r], 60, y + 29); g.fillText(String(r * 7 + 3), 640, y + 29); g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.strokeRect(28.5, y + 15.5, 16, 16); }
       if (notice) { g.fillStyle = '#111827'; g.beginPath(); g.roundRect(206, 156, 288, 98, 14); g.fill(); g.fillStyle = '#fff'; g.font = '600 14px Segoe UI'; g.fillText('Trip saved', 246, 210); } });
     C.addImageLayer(rows(true), 'Rows'); await wait(20);
     C.setTool('marquee'); await drag(200, 150, 500, 260);
@@ -140,17 +140,32 @@ window.fillTests = async () => {
       check('divider lines come back whole across a list', ok11 && off <= 10, off + ' pixels off'); }
     key('z', { ctrlKey: true }); await wait(30);
 
-    // A big box on a soft gradient with cards further away: nothing to rebuild, so it stays fast
-    reset();
-    C.addImageLayer(image(900, 700, g => { const gr = g.createLinearGradient(0, 0, 900, 700); gr.addColorStop(0, '#eef2ff'); gr.addColorStop(1, '#c7d2fe'); g.fillStyle = gr; g.fillRect(0, 0, 900, 700);
+    // Copy-based fill straight on a crop (the way app.js crops a selection), no window involved
+    const offsetOn = (img, [sx, sy, sw, sh]) => {
+      const m = Math.min(400, Math.max(48, Math.round(Math.max(sw, sh) * 0.75)));
+      const cx = Math.max(0, sx - m), cy = Math.max(0, sy - m), cw = Math.min(img.width, sx + sw + m) - cx, ch = Math.min(img.height, sy + sh + m) - cy;
+      const mask = new Uint8Array(cw * ch); for (let y = sy; y < sy + sh; y++) for (let x = sx; x < sx + sw; x++) mask[(y - cy) * cw + x - cx] = 1;
+      return cutoutPatchFill(C.ctx2d(img).getImageData(cx, cy, cw, ch).data, cw, ch, mask, 'offset');
+    };
+
+    // A big box on a soft gradient with cards further away: nothing to rebuild, so the copy-based fill
+    // stays out of it (it once spent 10 s there for the same result), and the gradient continues
+    const gradPage = image(900, 700, g => { const gr = g.createLinearGradient(0, 0, 900, 700); gr.addColorStop(0, '#eef2ff'); gr.addColorStop(1, '#c7d2fe'); g.fillStyle = gr; g.fillRect(0, 0, 900, 700);
       for (const [x, y, w, h] of [[60, 60, 260, 160], [620, 420, 220, 200]]) { g.beginPath(); g.roundRect(x + 0.5, y + 0.5, w, h, 16); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#e5e7eb'; g.stroke(); }
-      g.fillStyle = '#111827'; g.fillRect(390, 310, 170, 170); }), 'Gradient page'); await wait(20);
+      g.fillStyle = '#111827'; g.fillRect(390, 310, 170, 170); });
+    check('a box on a soft gradient is left to the smooth fill', offsetOn(gradPage, [380, 300, 190, 190]) === false);
+    reset(); C.addImageLayer(gradPage, 'Gradient page'); await wait(20);
     C.setTool('marquee'); await drag(380, 300, 570, 490);
-    const b12 = layer().canvas, t12 = performance.now(); key('Backspace', { shiftKey: true });
-    const ok12 = await until(() => layer().canvas !== b12), ms12 = Math.round(performance.now() - t12);
+    const b12 = layer().canvas; key('Backspace', { shiftKey: true });
+    const ok12 = await until(() => layer().canvas !== b12);
     { const d = region(layer(), 380, 300, 190, 190); let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark++;
-      check('a box on a soft gradient fills fast', ok12 && dark === 0 && ms12 < 1500, ms12 + ' ms, ' + dark + ' dark pixels'); }
+      check('a box on a soft gradient fills', ok12 && dark === 0, dark + ' dark pixels'); }
     key('z', { ctrlKey: true }); await wait(30);
+
+    // Must refuse: the top right of a lone card selected (corner, border, page). Copies can only make a
+    // hard-edged block of card or page there, seams along a third of the rim; the others blend better.
+    { const lone = image(500, 300, g => { g.fillStyle = '#f6f7fb'; g.fillRect(0, 0, 500, 300); g.beginPath(); g.roundRect(40.5, 40.5, 300, 200, 16); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#e5e7eb'; g.stroke(); g.fillStyle = '#e5e7eb'; g.fillRect(0, 270, 500, 1); });
+      check('a lone card corner is left to the other fills', offsetOn(lone, [259, 32, 170, 185]) === false); }
 
     // A word in a card, next to other words: plain card comes back. (Shifted copies of the card have
     // no seams whether they bring a word along or not, so this checks they don't.)
