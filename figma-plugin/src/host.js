@@ -238,7 +238,7 @@
       }
       order.push(s.opened.nodeId);
       // marked by Original size: its size becomes its 100% in Figma (top left kept)
-      if (l.atFull && s.hostFull) { g.w = s.hostFull.w * k; g.h = s.hostFull.h * k; }
+      if (l.atFull && l.hostFull) { g.w = l.hostFull.w * k; g.h = l.hostFull.h * k; } // (Cutout's, turned with the layer)
       const moved = !near(g.x, s.x) || !near(g.y, s.y), sized = !near(g.w, s.w) || !near(g.h, s.h);
       // dx, dy: how far it moved, in Figma pixels (applied as is, so nothing is nudged by rounding)
       const base = { nodeId: s.opened.nodeId, opened: s.opened, visible: l.visible, x: g.x, y: g.y, w: g.w, h: g.h, dx: (g.x - s.x) / k, dy: (g.y - s.y) / k, place: moved || sized };

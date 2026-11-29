@@ -132,6 +132,16 @@ window.pluginTests = async () => {
     dl2 = last('doneLayers'); op = dl2 && dl2.ops[0];
     check('...Original size and an edit: its pixels, the layer at 100%', !!op && op.action === 'image' && op.density === 1 && op.w / dl2.k === 240 && (await createImageBitmap(new Blob([op.bytes]))).width === 240, op ? `${op.action}, density ${op.density}, ${op.w / dl2.k} wide` : sent.map(m => m.type).join());
 
+    // Turned 90° and Original size: 100% turns with it (160 × 240), its pixels one per Figma pixel
+    await openShot({ name: 'Turned' });
+    selectAll();
+    { const vc = $('#view'), r = vc.getBoundingClientRect(); vc.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); await wait(30);
+      const item = [...document.querySelectorAll('#menu .menu-item')].find(b => b.getAttribute('aria-label') === 'Rotate 90° right'); if (item) item.click(); else key('Escape'); await wait(30); }
+    selectAll(); $('#btnOrig').click(); await wait(20);
+    await done();
+    dl2 = last('doneLayers'); op = dl2 && dl2.ops[0];
+    check('...turned 90° then Original size: the layer at its turned 100%, one pixel per Figma pixel', !!op && op.action === 'image' && op.w / dl2.k === 160 && op.h / dl2.k === 240 && op.density === 1, op ? `${op.action} ${op.w / dl2.k} × ${op.h / dl2.k}, density ${op.density}` : sent.map(m => m.type).join());
+
     // A bitmap the plugin made at 2 pixels per Figma pixel: its 100% is half its pixels
     await openShot({ name: 'Made by Cutout', tagged: true, density: 2, rect: { x: 0, y: 0, w: 60, h: 40 } });
     selectAll(); $('#btnOrig').click(); await wait(20);

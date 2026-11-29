@@ -494,6 +494,7 @@
     h = Math.max(1, Math.round(h));
     if (!l.src) l.src = l.canvas;
     l.canvas = w === l.src.width && h === l.src.height ? l.src : resample(l.src, w, h);
+    l.atFull = false; // (a size of its own: Original size's mark for the host no longer applies)
     l.x = Math.round(x);
     l.y = Math.round(y);
   }
@@ -931,6 +932,7 @@
       const w = l.canvas.width, h = l.canvas.height;
       if (l.src && l.src === l.canvas) { l.canvas = l.src = tf(l.canvas); }
       else { l.canvas = tf(l.canvas); if (l.src) l.src = tf(l.src); } // keep Original size working
+      if (rot && l.hostFull) l.hostFull = { w: l.hostFull.h, h: l.hostFull.w }; // (its 100% in the host turns with it)
       if (rot) { l.x = Math.round(l.x + (w - h) / 2); l.y = Math.round(l.y + (h - w) / 2); }
     }
     changed();
@@ -1875,7 +1877,7 @@
   /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
    *  made, so a host can tell an untouched layer by its canvas. */
   function exportDocument() {
-    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, visible: l.visible })) };
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, atFull: !!l.atFull, hostFull: l.hostFull || null, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {
