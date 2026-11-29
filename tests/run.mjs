@@ -113,7 +113,12 @@ try {
       await wait(300);
     };
     try {
-      await new Promise((ok, no) => spawn(process.execPath, [path.join(here, '..', 'figma-plugin', 'build.mjs')], { stdio: 'ignore' }).on('exit', c => (c ? no(new Error('the plugin build failed')) : ok())));
+      await new Promise((ok, no) => {
+        let err = '';
+        const b = spawn(process.execPath, [path.join(here, '..', 'figma-plugin', 'build.mjs')], { stdio: ['ignore', 'ignore', 'pipe'] });
+        b.stderr.on('data', d => { err += d; });
+        b.on('exit', c => (c ? no(new Error('the plugin build failed: ' + err.trim().slice(-500))) : ok()));
+      });
       const home = await ev('location.href');
       moved = home;
       await at(new URL('../figma-plugin/dist/ui.html', import.meta.url).href, '!!(window.Cutout && window.cutoutHost && document.readyState === "complete")');
