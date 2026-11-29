@@ -19,7 +19,7 @@ const shadow = y => ({ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.1 },
 /** A stand-in FigJam (or Figma, editorType 'figma') with a section holding the given nodes. */
 function stage(editorType = 'figjam') {
   let ids = 100, hashes = 0;
-  const calls = { closed: null, posted: [], undo: 0, created: [], exports: [] };
+  const calls = { closed: null, posted: [], undo: 0, created: [], exports: [], frames: [], clones: [] };
   const images = new Map(); // hash → size
   const section = { id: '1:1', type: 'SECTION', name: 'Section', children: [], absoluteTransform: ID, relativeTransform: ID, parent: null, removed: false,
     insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
@@ -36,6 +36,8 @@ function stage(editorType = 'figjam') {
       get absoluteRenderBounds() { return this.noRender ? null : { x: this._t[0][2], y: this._t[1][2], width: this.width, height: this.height }; },
       get absoluteBoundingBox() { return { x: this._t[0][2], y: this._t[1][2], width: this.width, height: this.height }; },
       get x() { return this._t[0][2]; }, get y() { return this._t[1][2]; },
+      set x(v) { this._t = [[1, 0, v], [0, 1, this._t[1][2]]]; }, set y(v) { this._t = [[1, 0, this._t[0][2]], [0, 1, v]]; },
+      clone() { const c = node(this.type, { width: this.width, height: this.height, _t: this._t, noRender: this.noRender }); calls.clones.push(c); return c; },
       getPluginData(k) { return this.plugin[k] || ''; }, setPluginData(k, v) { this.plugin[k] = v; },
       setRelaunchData(d) { this.relaunch = d; },
       resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, resize(w, h) { this.width = w; this.height = h; },
@@ -60,7 +62,11 @@ function stage(editorType = 'figjam') {
     getImageByHash(h) { const s = images.get(h); return s && { async getBytesAsync() { return new Uint8Array(PNG); }, async getSizeAsync() { return s; } }; },
     createImage() { const hash = 'new' + hashes++; images.set(hash, { width: 1, height: 1 }); return { hash }; },
     createRectangle() { const r = node('RECTANGLE', { name: 'Rectangle', fills: [], strokes: [], strokeWeight: 1, strokeAlign: 'INSIDE', effects: [], cornerRadius: 0 }); calls.created.push(r); return r; },
-    createFrame() { throw new Error('not expected'); },
+    createFrame() {
+      const f = node('FRAME', { children: [], appendChild(n) { n.parent = this; this.children.push(n); n._t = [[1, 0, n._t[0][2] - this._t[0][2]], [0, 1, n._t[1][2] - this._t[1][2]]]; },
+        async exportAsync(o) { calls.exports.push({ id: this.id, frame: true, x: this.x, y: this.y, w: this.width, h: this.height, inside: this.children.map(c => `${c.x},${c.y}`).join(), ...o }); return new Uint8Array(PNG); } });
+      calls.frames.push(f); return f;
+    },
     async getNodeByIdAsync(id) { const all = [section, ...section.children, ...calls.created]; return all.find(n => n.id === id) || null; },
     showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
     closePlugin(m) { calls.closed = m === undefined ? '' : m; },
@@ -107,11 +113,20 @@ export default async function figjamTests({ root }) {
     if (!m || m.type !== 'openLayers' || l.kind !== 'render' || l.rect.x !== 50 || l.rect.w !== 240 || !ex || !!ex.useAbsoluteBounds !== box) wrong.push(`${type}: ${m ? m.type + ' ' + (l && l.kind) + (ex ? ' abs ' + !!ex.useAbsoluteBounds : '') : st.calls.closed}`);
   }
   check('stickies, shapes, code blocks, tables, widgets, washi tape, stamps and highlights open as pictures', !wrong.length, wrong.join('; '));
-  // Sections and connectors: Figma gives no exact place for their picture (title and padding; no height)
-  for (const [type, said] of [['SECTION', 'Sections can’t be opened yet. Select what’s in them'], ['CONNECTOR', 'Connectors can’t be opened yet. Select the objects they join']]) {
-    const st = stage(), n = st.node(type, { noRender: true }); st.section.appendChild(n);
+  // Sections: Figma gives no exact place for their picture (it adds the title and padding)
+  {
+    const st = stage(), n = st.node('SECTION', { noRender: true }); st.section.appendChild(n);
     await run(code, st, [n]);
-    check(`${type === 'SECTION' ? 'a section' : 'a connector'}: refused, nothing opened`, st.calls.closed === said && !st.calls.posted.length, st.calls.closed);
+    check('a section: refused, nothing opened', st.calls.closed === 'Sections can’t be opened yet. Select what’s in them' && !st.calls.posted.length, st.calls.closed);
+  }
+  // A connector: pictured through a temporary frame around its box (a copy inside, in its place), both removed
+  {
+    const st = stage(), c = st.node('CONNECTOR', { noRender: true, width: 140, height: 0, strokeWeight: 2, _t: [[1, 0, 300], [0, 1, 200]] }); st.section.appendChild(c);
+    await run(code, st, [c]);
+    const m = st.calls.posted[0], l = m && m.layers && m.layers[0], ex = st.calls.exports.find(e => e.frame), f = st.calls.frames[0], cp = st.calls.clones[0];
+    check('a connector opens as a picture through a temporary frame, 40 px around its box, a copy in its place', !!l && l.kind === 'render' && l.rect.x === 260 && l.rect.y === 160 && l.rect.w === 220 && l.rect.h === 80 && !!ex && ex.x === 260 && ex.w === 220 && ex.inside === '40,40' && ex.constraint.value === m.k,
+      l ? `${JSON.stringify(l.rect)}; ${ex ? 'frame at ' + ex.x + ', copy at ' + ex.inside : 'no frame'}` : st.calls.closed);
+    check('...the frame and the copy are removed again, the connector untouched', !!f && f.removed && !!cp && cp.removed && !c.removed && c.x === 300, `frame ${f && f.removed}, copy ${cp && cp.removed}`);
   }
   {
     const st = stage(), k = st.node('STICKY', { noRender: true, name: 'Note', width: 200, height: 200, _t: [[1, 0, 300], [0, 1, 100]] }); st.section.appendChild(k);
@@ -125,6 +140,17 @@ export default async function figjamTests({ root }) {
     check('...and a connector joined to it joins the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorEnd.endpointNodeId === 'other', c.connectorStart.endpointNodeId);
   }
   // Connectors are never deleted along with an object (FigJam deletes them when their object goes)
+  {
+    // a shape and its connector opened together; only the shape edited: the connector stays, joined to its image
+    const st = stage(), k = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 100, height: 100, _t: [[1, 0, 0], [0, 1, 0]] }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { noRender: true, width: 140, height: 0, _t: [[1, 0, 100], [0, 1, 50]], connectorStart: { endpointNodeId: k.id, magnet: 'RIGHT' }, connectorEnd: { endpointNodeId: 'other', magnet: 'AUTO' } }); st.section.appendChild(c);
+    await run(code, st, [k, c]);
+    const m = st.calls.posted[0], ok = m.layers.find(l => l.nodeId === k.id), oc = m.layers.find(l => l.nodeId === c.id);
+    await done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 1, added: [], order: [ok.nodeId, oc.nodeId],
+      ops: [{ nodeId: ok.nodeId, opened: ok, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: 100 * m.k, h: 100 * m.k }, { nodeId: oc.nodeId, opened: oc, action: 'keep', visible: true, x: 0, y: 0, w: 1, h: 1 }] });
+    const img = st.calls.created[0];
+    check('a shape and its connector opened, only the shape edited: the connector joins the image of the shape', !c.removed && !!img && c.connectorStart.endpointNodeId === img.id, JSON.stringify(c.connectorStart));
+  }
   const layersDone = (st, m, ops, added = [], order) => done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 0, ops, added, order: order || ops.filter(o => o.action !== 'remove').map(o => o.nodeId) });
   {
     // a group of two shapes, a connector joined to one of them (inside it); the group is edited

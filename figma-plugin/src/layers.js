@@ -29,20 +29,38 @@ function dress(r, look) {
   r.fills = look.under.concat(r.fills);
   for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in look) try { r[k] = look[k]; } catch (_) { /* not on this node */ }
 }
-/** FigJam objects that can't be opened: Figma gives no exact place for their picture (a section's
- *  render adds its title and padding; a straight connector's box has no height). Null for the rest. */
+/** FigJam objects that can't be opened: Figma gives no exact place for a section's picture (its render
+ *  adds the title and padding). Null for the rest. */
 function figjamRefusal(n) {
   if (!FIGJAM) return null;
   if (n.type === 'SECTION') return 'Sections can’t be opened yet. Select what’s in them';
-  if (n.type === 'CONNECTOR') return 'Connectors can’t be opened yet. Select the objects they join';
   return null;
+}
+/** A connector's picture with a known place: FigJam gives a connector no render bounds and a box that
+ *  leaves out its line width and arrowheads (a straight one has no height), so a copy of it goes into a
+ *  temporary see-through frame around its box, plus a margin, and the frame's picture is taken: a frame's
+ *  picture is exactly the frame. The copy keeps the same ends; frame and copy are removed again. Checked
+ *  in FigJam desktop (the picture lands on the connector exactly). */
+const CONNECTOR_MARGIN = n => Math.max(40, (typeof n.strokeWeight === 'number' ? n.strokeWeight : 2) * 8);
+async function framedPicture(n, r, k) {
+  const bb = n.absoluteBoundingBox, f = figma.createFrame();
+  let copy = null;
+  try {
+    f.fills = []; f.clipsContent = true; f.x = r.x; f.y = r.y; f.resizeWithoutConstraints(r.w, r.h);
+    copy = n.clone(); f.appendChild(copy);
+    copy.x = bb.x - r.x; copy.y = bb.y - r.y; // (inside the frame: back where the connector is)
+    return await f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
+  } finally {
+    try { if (copy && !copy.removed) copy.remove(); } catch (_) { /* goes with the frame */ }
+    try { if (!f.removed) f.remove(); } catch (_) { /* already gone */ }
+  }
 }
 /* ---------- FigJam connectors: removing an object deletes the connectors joined to it (or to anything
  * inside it), so before an object is replaced or removed its connectors are moved: to its image when it
  * becomes one, to the image it was flattened into in Cutout (`from` of an added layer), or left loose where
  * they were (as FigJam's own delete leaves them). A connector whose two ends would land on the same image
  * (between two objects flattened together) stays loose instead of looping onto it. Found once per Done. */
-function connectorsOf(nodes) {
+function connectorsOf(nodes, removing = new Set()) {
   if (!FIGJAM) return [];
   const owner = new Map(); // node id → the opened node it is (or is inside)
   for (const n of nodes) {
@@ -54,7 +72,10 @@ function connectorsOf(nodes) {
   const links = [];
   for (const c of cs) for (const end of ['connectorStart', 'connectorEnd']) {
     const e = c[end], n = e && e.endpointNodeId && owner.get(e.endpointNodeId);
-    if (n && !owner.has(c.id)) links.push({ c, end, e, n, direct: e.endpointNodeId === n.id });
+    // (skipped: connectors being removed themselves, and ones inside an opened object, which go with it;
+    // an opened connector that stays is kept joined like any other)
+    const inside = owner.has(c.id) && owner.get(c.id) !== c;
+    if (n && !removing.has(c.id) && !inside) links.push({ c, end, e, n, direct: e.endpointNodeId === n.id });
   }
   return links;
 }
@@ -163,6 +184,11 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
 
   const items = [];
   for (const n of nodes) {
+    if (FIGJAM && n.type === 'CONNECTOR') { // (see framedPicture)
+      const bb = n.absoluteBoundingBox, M = CONNECTOR_MARGIN(n);
+      items.push({ node: n, kind: 'render', framed: true, rect: { x: bb.x - M, y: bb.y - M, w: bb.width + M * 2, h: bb.height + M * 2 } });
+      continue;
+    }
     // (FigJam's own objects, stickies, shapes, sections, connectors…, have no render bounds: their box
     // stands in, and they're rendered at exactly that box, any shadow outside it left out)
     const box = !n.absoluteRenderBounds && FIGJAM && n.absoluteBoundingBox;
@@ -198,7 +224,7 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
     if (it.kind === 'render') {
-      try { it.bytes = await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) }); }
+      try { it.bytes = it.framed ? await framedPicture(it.node, it.rect, k) : await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) }); }
       catch (_) { close(`Couldn’t open “${it.node.name}”`); return; }
     }
   }
@@ -239,18 +265,22 @@ async function putBackLayers(msg) {
     const n = await figma.getNodeByIdAsync(op.nodeId);
     if (sameAsOpened(n, op.opened)) byId.set(op.nodeId, n); else skipped.push(op.opened.name);
   }
-  const links = connectorsOf([...byId.values()]); // (FigJam: see connectorsOf)
+  const links = connectorsOf([...byId.values()], new Set(ops.filter(o => o.action === 'remove').map(o => o.nodeId))); // (FigJam: see connectorsOf)
   const result = new Map(); // nodeId → the node standing for it now (itself or its replacement)
   for (const op of ops) {
     const n = byId.get(op.nodeId);
     if (!n) continue;
+    // (FigJam deletes a connector along with the object it joins: one flattened together with its objects
+    // may be gone already)
+    if (n.removed) { if (op.action === 'remove') counts.removed++; continue; }
     if (op.action === 'remove') { moveEnds(links, n, null); n.remove(); counts.removed++; continue; }
     result.set(op.nodeId, n);
     if (op.action === 'keep') continue;
     const r = toCanvas(op.x, op.y, op.w, op.h), flow = inFlowOf(n);
     if (op.opened.rect && op.dx !== undefined) { r.x = op.opened.rect.x + op.dx; r.y = op.opened.rect.y + op.dy; } // exact, not rounded
     if (op.action === 'move') { // moved or hidden only: stays what it is (a vector stays a vector)
-      if (op.dx || op.dy) { if (flow) counts.notMoved++; else { moveBy(n, op.dx, op.dy); counts.moved++; } }
+      // (a FigJam connector goes where its ends are: it follows the objects it joins, not a move of its own)
+      if ((op.dx || op.dy) && !(FIGJAM && n.type === 'CONNECTOR')) { if (flow) counts.notMoved++; else { moveBy(n, op.dx, op.dy); counts.moved++; } }
       if (n.visible !== op.visible) counts[op.visible ? 'shown' : 'hidden']++;
       n.visible = op.visible;
       continue;

@@ -70,7 +70,7 @@ async function runFigjamTests() {
         refused = null;
         const m = await openLayers(nodes, null, msg => { refused = msg; });
         // sections and connectors are refused (Figma gives no exact place for their picture)
-        const refuse = { 'Section with a sticky': 'Sections can’t be opened yet. Select what’s in them', 'Connector': 'Connectors can’t be opened yet. Select the objects they join' }[kind];
+        const refuse = { 'Section with a sticky': 'Sections can’t be opened yet. Select what’s in them' }[kind];
         if (refuse) { res = refused === refuse && !m ? `refused: ${refused}` : `${m ? 'opened' : refused} (WRONG, expected the refusal)`; lab.characters = `${name}
 → ${res}`; out.push(`${name}: ${res}`); continue; }
         if (!m) throw new Error('refused: ' + refused);
@@ -95,6 +95,9 @@ async function runFigjamTests() {
             saw += joined ? '; connector joins the image' : c && !c.removed ? '; connector not joined' : '; connector gone';
             ok = ok && joined;
           }
+        } else if (act === 'move' && type === 'CONNECTOR') { // (a connector goes where its ends are)
+          ok = !n.removed && n.type === type && Math.abs(n.absoluteTransform[0][2] - before.x) < 0.5;
+          saw = `connector stays with its ends (+${Math.round(n.absoluteTransform[0][2] - before.x)})`;
         } else if (act === 'move') {
           ok = !n.removed && n.type === type && Math.abs(n.absoluteTransform[0][2] - before.x - 40) < 0.5 && /1 moved/.test(said);
           saw = `${n.type} at +${Math.round(n.absoluteTransform[0][2] - before.x)}`;
@@ -130,6 +133,12 @@ async function runFigjamTests() {
       const free = e => !e.endpointNodeId || e.endpointNodeId === page, between = !ab.removed && free(ab.connectorStart) && free(ab.connectorEnd);
       return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokeWeight === 8 && between,
         saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokeWeight === 8 ? 'on' : 'off'}` : '') + (between ? '; the one between stays loose' : ab.removed ? '; the one between is gone' : '; the one between is joined') }; }],
+    ['Flattened with their connector', async () => { const [a, b] = pair(1780, y0); const ab = figma.createConnector(); holder.appendChild(ab); ab.name = 'Their arrow'; ab.connectorStart = { endpointNodeId: a.id, magnet: 'RIGHT' }; ab.connectorEnd = { endpointNodeId: b.id, magnet: 'LEFT' };
+      refused = null; const m = await openLayers([a, b, ab], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: Math.max(...m.opened.map(o => o.index)), ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'remove' })),
+        added: [{ id: 78, name: 'Pair with arrow', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k, from: m.opened.map(o => o.nodeId) }], order: ['new:78'] });
+      const img = holder.children.find(n => n.name === 'Pair with arrow'), stray = holder.children.filter(n => n.type === 'FRAME').length;
+      return { said, ok: a.removed && b.removed && ab.removed && !!img && !stray, saw: (ab.removed ? 'the arrow is in the picture' : 'the arrow is still there') + (stray ? `; ${stray} frames left over` : '') }; }],
     ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200); const bb = a.absoluteBoundingBox, mid = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };
       refused = null; const m = await openLayers([a], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'remove' }], added: [], order: [] });
