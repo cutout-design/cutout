@@ -139,8 +139,9 @@ ${docStyle}
 </style>`)}
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 ${header}
-<main class="wrap guide">
+<main class="wrap guide" id="main">
   <nav class="toc" aria-label="Contents">
     <p>Contents</p>
     <ol>
@@ -212,8 +213,9 @@ ${docStyle}
 </style>`)}
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 ${oneDown(between(site, '<header class="nav">', '</header>'), 'privacy')}
-<main class="wrap policy">
+<main class="wrap policy" id="main">
   <article class="doc">
 ${marked.parse(md)}
   </article>
