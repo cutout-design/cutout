@@ -1781,8 +1781,10 @@
     }
   }
   $('#cbgTransparent').addEventListener('change', e => { $('#cbg').disabled = e.target.checked; });
-  $('#dlgCanvas').addEventListener('close', () => {
-    if ($('#dlgCanvas').returnValue !== 'ok') return;
+  // On Apply's submit (at the click, like the other dialogs), not the close event: Chromium fires that with
+  // the next frame, which a window covered by others never draws.
+  $('#dlgCanvas form').addEventListener('submit', e => {
+    if (!e.submitter || e.submitter.value !== 'ok') return;
     const A = state.artboard;
     const w = clamp(parseInt($('#cw').value, 10) || A.w, 1, 16000);
     const h = clamp(parseInt($('#ch').value, 10) || A.h, 1, 16000);
