@@ -535,20 +535,33 @@
   /** A host opens its image as the document: artboard = the image, no undo step (Undo can't go back
    *  to an empty document), nothing unsaved yet. */
   function openImageDocument(canvas, name) {
+    return openLayersDocument(canvas.width, canvas.height, [{ canvas, name, x: 0, y: 0 }])[0];
+  }
+  /** A host opens several layers as the document (the Figma plugin: each selected Figma layer as a
+   *  bitmap): an artboard of w × h and layers bottom → top, { canvas, name, x, y, w?, h?, visible? }.
+   *  A layer shown at another size (w, h) keeps its original pixels (non-destructive scaling, as
+   *  after resizing it in Cutout: Original size brings them back). No undo step, nothing unsaved. */
+  function openLayersDocument(w, h, items) {
     state.layers = [];
     state.selected.clear();
     state.active = null;
     state.sel = null;
-    state.artboard = { w: canvas.width, h: canvas.height, bg: null };
-    const l = newLayer(canvas, 0, 0, name);
-    state.layers.push(l);
-    selectOnly(l.id);
+    state.artboard = { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), bg: null };
+    const out = [];
+    for (const it of items) {
+      const l = newLayer(it.canvas, Math.round(it.x), Math.round(it.y), it.name);
+      if (it.w && it.h && (Math.round(it.w) !== it.canvas.width || Math.round(it.h) !== it.canvas.height)) resizeLayer(l, it.x, it.y, it.w, it.h);
+      if (it.visible === false) l.visible = false;
+      state.layers.push(l);
+      out.push(l);
+    }
+    if (out.length) selectOnly(out[out.length - 1].id);
     undoStack.length = 0;
     redoStack.length = 0;
     fitView(true);
     changed();
     dirty = false;
-    return l;
+    return out;
   }
   function addImageLayer(canvas, name, at) {
     pushHistory();
@@ -1809,7 +1822,7 @@
   /** The document for a host: artboard and layers (bottom → top). Canvases are never changed once
    *  made, so a host can tell an untouched layer by its canvas. */
   function exportDocument() {
-    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, visible: l.visible })) };
+    return { artboard: { ...state.artboard }, layers: state.layers.map(l => ({ id: l.id, name: l.name, x: l.x, y: l.y, canvas: l.canvas, src: l.src || null, visible: l.visible })) };
   }
   /** Saves an arbitrary piece (a selection or a layer) without changing the document's save target. */
   async function saveCanvasAs(canvas, name) {
@@ -4093,5 +4106,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, toast, autoScrolling: () => !!auto, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
+  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
 })();
