@@ -40,7 +40,7 @@ Download the latest version from [Releases](../../releases).
 - **Select pixels**: marquee (free, fixed aspect ratio, or exact size), add and subtract, invert, grow or shrink one side by 1 px, and Shrink to content: draw a loose marquee around something on a plain background (a scan, a button in a screenshot) and the selection snaps to it. For scans, Straighten levels a crooked card or page and Clear corners removes the paper in a card's rounded corners.
 - **Work with selections**: copy or cut to a new layer, delete, fill with a color, or Smart fill to remove things (the background, a gradient or a texture continues through), save just the selection, trim the artboard to it. With a selection, right-click anywhere for its menu.
 - **Paint and erase**: paint bucket with tolerance, eraser with adjustable size, fill color picked from anywhere on screen.
-- **Layers**: move, duplicate (Alt+drag), rename, reorder, hide, flip, rotate 90°, and drag a layer out as a PNG file into Figma, Explorer or Finder.
+- **Layers**: move, duplicate (Alt+drag), rename, reorder, hide, flip, rotate 90°, flatten into one, and drag a layer out as a PNG file into Figma, Explorer or Finder.
 - **Lossless scaling**: handles and W/H fields; layers keep their original pixels until edited, and "Original size" brings them back.
 - **Align and space** like Figma: align and distribute with Figma's shortcuts, smart guides, equal-spacing snapping, and spacing handles for rows and columns.
 - **Artboard**: canvas size with anchor, image size, trim to content, fit to layers, background color or transparent.
