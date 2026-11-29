@@ -29,6 +29,8 @@ Download the latest version from [Releases](../../releases).
 
 **Windows**: run `Cutout-<version>.exe` on most PCs (Intel or AMD), or `Cutout-<version>-arm64.exe` on Windows on ARM (for example Snapdragon laptops). Not sure? Settings → System → About → System type says "x64-based" or "ARM-based". It installs for your user account only (no administrator rights needed) and adds Cutout to the Start menu, the desktop, and the "Open with" menu for images. Your default image viewer stays the same. From 2.0.0, the installer is code-signed, so Windows shows who published it. A newly signed app can still get a "Windows protected your PC" warning for a while: choose **More info → Run anyway**. Versions up to 1.3.5 aren't signed and show that warning every time.
 
+**Microsoft Store**: Cutout is also in the Microsoft Store as [Cutout Image Editor](https://apps.microsoft.com/detail/9NXSW1KXR5HX), for x64 and ARM64. The Store installs and updates it; it is the same app.
+
 **Mac (Apple Silicon)**: open `Cutout-<version>.dmg` and drag **Cutout** to the Applications folder in its window (from 2.0.2; earlier versions came as a `.zip` to unzip). From 2.0.0, the app is signed and notarized by Apple: the first time, macOS only asks whether to open an app downloaded from the Internet, so click **Open**. Versions up to 1.3.5 aren't signed: macOS says it "could not verify" Cutout, so click **Done**, then go to **System Settings → Privacy & Security**, click **Open Anyway** next to the Cutout message, and confirm (once per version). Cutout appears in Finder's **Open With** menu for images; Preview stays the default.
 
 **Web version**: use it at [app.cutout.design](https://app.cutout.design) (always the latest release), or open `cutout/index.html` from the source in Chrome or Edge. Everything works except reading the clipboard on its own (Ctrl+V still works), Open with, and the native save dialog.
@@ -53,7 +55,7 @@ Everything is explained in the **[user guide](docs/user-guide.md)**, including e
 
 Cutout works entirely on your computer. There's no account, no analytics, and nothing you open, paste or make is uploaded anywhere.
 
-Cutout goes online only twice. When you paste a normal Figma copy that contains images, the copy holds links to those images on Figma's servers, and Cutout downloads them to draw the paste, the same way Figma does. And the desktop app checks GitHub for a new version once a day (and when you choose Check for Updates). Nothing about you is sent with either request.
+Cutout goes online only twice. When you paste a normal Figma copy that contains images, the copy holds links to those images on Figma's servers, and Cutout downloads them to draw the paste, the same way Figma does. And the desktop app checks GitHub for a new version once a day (and when you choose Check for Updates). The Microsoft Store version doesn't check: the Store updates it. Nothing about you is sent with either request.
 
 Your settings (theme, tolerances and so on) stay on your computer. Dragging a layer out writes a temporary PNG file, which Cutout deletes again.
 

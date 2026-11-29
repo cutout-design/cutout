@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it.
+
 ## 2.1.0 (2026-11-28)
 
 - Windows: Flatten: select two or more layers and press Ctrl+E (as in Figma), click Flatten in the options bar, or right-click, to merge them into one layer. Ctrl+E no longer means Save as (Ctrl+Shift+S still does).
