@@ -27,6 +27,21 @@ window.pluginTests = async () => {
     const g = c.getContext('2d', { colorSpace: 'srgb' }); g.drawImage(b, 0, 0);
     return [...g.getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
   };
+  // A PNG tagged Display P3 holding these numbers (a P3 canvas keeps them and embeds its profile):
+  // decoding it with color conversion would change them, so it shows whether the plugin keeps them
+  const p3png = async (w, h) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { colorSpace: 'display-p3' }), d = new ImageData(w, h, { colorSpace: 'display-p3' });
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.data.set(x < w / 4 ? [20, 90, 220, 255] : [200, 30, 40, 255], (y * w + x) * 4);
+    g.putImageData(d, 0, 0);
+    return new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
+  };
+  const converted = async (bytes, x, y) => { // (what a decoder that converts colors would make of it)
+    const b = await createImageBitmap(new Blob([bytes]));
+    const c = document.createElement('canvas'); c.width = b.width; c.height = b.height;
+    const g = c.getContext('2d', { colorSpace: 'srgb' }); g.drawImage(b, 0, 0);
+    return [...g.getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
+  };
   const picture = (w, h) => g => { g.fillStyle = 'rgb(200,30,40)'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(0, 0, w / 4, h); };
 
   try {
@@ -53,6 +68,21 @@ window.pluginTests = async () => {
     await done();
     d = last('done');
     check('...and its numbers go back unchanged', !!d && await numbers(d.base.bytes, 10, 40) === '200,30,40' && await numbers(d.base.bytes, 119, 40) === '20,90,220', d ? await numbers(d.base.bytes, 10, 40) : sent.map(m => m.type).join());
+
+    // A photo that carries a Display P3 profile: Figma uses its numbers as they are, in the file's space,
+    // so in both kinds of file the plugin must read and return them unchanged, not color-converted
+    const tagged = await p3png(120, 80);
+    check('(the test image carries a Display P3 profile: converting changes its numbers)', await converted(tagged, 100, 40) !== '200,30,40' && await numbers(tagged, 100, 40) === '200,30,40', await converted(tagged, 100, 40));
+    for (const profile of ['SRGB', 'DISPLAY_P3']) {
+      await fromFigma({ type: 'open', bytes: tagged, width: 120, height: 80, name: 'Tagged ' + profile, nodeId: '1:5', profile });
+      const space = profile === 'SRGB' ? 'srgb' : 'display-p3';
+      const opened = [...C.ctx2d(S.layers[0].canvas).getImageData(100, 40, 1, 1, { colorSpace: space }).data].slice(0, 3).join(',');
+      selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+      await done();
+      d = last('done');
+      const back = d ? await numbers(d.base.bytes, 10, 40) : 'no done';
+      check(`a Display P3-tagged photo in ${profile === 'SRGB' ? 'an sRGB' : 'a Display P3'} file: numbers read and returned unchanged`, opened === '200,30,40' && back === '200,30,40', `opened ${opened}, back ${back}`);
+    }
 
     // If the original layer was deleted (say, duplicated first), the bottom visible layer goes back
     await fromFigma({ type: 'open', bytes: await png(120, 80, picture(120, 80)), width: 120, height: 80, name: 'Card', nodeId: '1:3', profile: 'SRGB' });

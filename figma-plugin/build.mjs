@@ -20,6 +20,10 @@ const swap = (re, to, what) => { if (!re.test(html)) throw new Error('not found 
 // network at all (a second lock next to the manifest's networkAccess "none")
 swap(/<meta http-equiv="Content-Security-Policy"[^>]*>/, `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:; base-uri 'none'; form-action 'none'">`, 'content security policy');
 swap(/<link rel="icon"[^>]*>\n?/g, '', 'icons');
+// The About box is never shown in the plugin (no Cutout menu there): its icon file and website links
+// would only make Figma try to load an image the policy blocks
+swap(/\s*<img src="icons\/icon-256\.png"[^>]*>/, '', 'the About icon');
+swap(/\s*<p class="note"><a id="aboutGuide"[^\n]*<\/p>/, '', 'the About links');
 swap(/<script src="theme.js"><\/script>/, script('theme.js', app('theme.js')), 'theme.js');
 swap(/<link rel="stylesheet" href="styles.css">/, style('styles.css', app('styles.css')) + '\n' + style('host.css', own('host.css')), 'styles.css');
 for (const f of ['version.js', 'fill.js', 'pixels.js']) swap(new RegExp(`<script src="${f.replace('.', '\\.')}"></script>`), script(f, app(f)), f);

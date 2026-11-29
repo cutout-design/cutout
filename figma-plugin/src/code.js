@@ -157,10 +157,10 @@ async function start() {
   };
 }
 
-/** Applies Cutout's result (see host.js done()). Returns the message to show. */
 /** Figma's right-panel button ("Open in Cutout", manifest relaunchButtons) on a layer Cutout edited. */
 function relaunch(n) { try { n.setRelaunchData({ open: '' }); } catch (_) { /* a node that can't hold it */ } }
 
+/** Applies Cutout's result (see host.js done()). Returns the message to show. */
 async function putBack(msg, hash0, size) {
   const node = await figma.getNodeByIdAsync(msg.nodeId);
   if (!node || node.removed) return 'The layer is gone, so nothing changed';
