@@ -33,7 +33,8 @@
    * ==================================================================== */
   const {
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
-    blobToCanvas, resample, hexToRgb, toHex,
+    blobToCanvas, resample, toHex, paintRgb,
+    canP3, setColorSpace, colorSpace, spaceOf, hasWideColors,
     rectIntersect, rectUnion, imageRect: layerRect, containsPt, expandRect,
     selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     matchMaskData,
@@ -187,7 +188,7 @@
     active: null,        // the layer pixel tools act on
     sel: null,           // pixel selection
     tool: 'pointer',
-    opts: { theme: 'system', eraserSize: 20, selMode: 'replace', mqStyle: 'normal', mqW: 1200, mqH: 630, lockRatio: true, abLockCanvas: false, wandTol: 32, wandContig: true, defringe: 2, fillTol: 32, fillContig: true, fillWith: 'color', bucketFill: 'color', color: '#ff3b30', jpegQ: 90 },
+    opts: { theme: 'system', eraserSize: 20, selMode: 'replace', mqStyle: 'normal', mqW: 1200, mqH: 630, lockRatio: true, abLockCanvas: false, wandTol: 32, wandContig: true, defringe: 2, fillTol: 32, fillContig: true, fillWith: 'color', bucketFill: 'color', color: '#ff3b30', jpegQ: 90, outSpace: 'srgb' },
   };
   try { Object.assign(state.opts, Host ? Host.prefs || {} : JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (_) { /* ignore */ }
   delete state.opts.pasteHalf; // retired setting (an early name for the half-size paste option)
@@ -195,6 +196,7 @@
   // Fill with: 'color' or 'smart' (the selection's Fill, and the Paint bucket's own setting)
   for (const k of ['fillWith', 'bucketFill']) if (state.opts[k] !== 'smart') state.opts[k] = 'color';
   delete state.opts.halfPaste; // retired "Paste images at: Half size": Figma copies now paste at 1× directly
+  if (state.opts.outSpace !== 'display-p3') state.opts.outSpace = 'srgb'; // color profile of what goes out (Copy, Save, drag-out)
   function savePrefs() {
     try { if (Host) Host.savePrefs({ ...state.opts }); else localStorage.setItem(PREFS_KEY, JSON.stringify(state.opts)); } catch (_) { /* ignore */ }
   }
@@ -258,7 +260,7 @@
   /** Full canvas for a record, rebuilding it from its patch chain if needed. */
   function resolveImage(r) {
     if (r.canvas) return r.canvas;
-    const base = resolveImage(r.base), c = makeCanvas(r.w, r.h), g = ctx2d(c);
+    const base = resolveImage(r.base), c = makeCanvas(r.w, r.h, r.space), g = ctx2d(c);
     g.drawImage(base, r.dx, r.dy);
     if (r.patch) {
       g.clearRect(r.px, r.py, r.patch.width, r.patch.height);
@@ -271,8 +273,8 @@
   }
   /** Shrinks a full record (at x, y) to a patch against the canvas that replaced it (at nx, ny). */
   function compactRecord(r, x, y, next, nx, ny) {
-    const old = r.canvas, w = old.width, h = old.height, dx = nx - x, dy = ny - y;
-    const tmp = makeCanvas(w, h);
+    const old = r.canvas, w = old.width, h = old.height, dx = nx - x, dy = ny - y, space = spaceOf(old);
+    const tmp = makeCanvas(w, h, space); // the same space as the old canvas, so equal pixels compare equal
     ctx2d(tmp).drawImage(next, dx, dy);
     const a = new Uint32Array(getData(old).data.buffer), b = new Uint32Array(getData(tmp).data.buffer);
     let minX = w, minY = h, maxX = -1, maxY = -1;
@@ -288,7 +290,7 @@
       }
     }
     r.base = recordOf(next);
-    r.w = w; r.h = h; r.dx = dx; r.dy = dy; r.px = minX; r.py = minY;
+    r.w = w; r.h = h; r.dx = dx; r.dy = dy; r.px = minX; r.py = minY; r.space = space;
     r.patch = maxX < 0 ? null : ctx2d(old).getImageData(minX, minY, maxX - minX + 1, maxY - minY + 1);
     r.canvas = null;
     recOf.delete(old);
@@ -348,6 +350,7 @@
       active: state.active,
       sel: state.sel,
       view: { s: view.s, ox: view.ox, oy: view.oy, fit: viewFit && { ...viewFit } },
+      space: colorSpace(),
     };
   }
   function restore(s) {
@@ -360,6 +363,7 @@
       else { viewFit = null; view.s = s.view.s; view.ox = s.view.ox; view.oy = s.view.oy; }
     }
     state.artboard = { ...s.artboard };
+    if (!Host) useSpace(s.space || 'srgb'); // (a host sets the space itself)
     state.layers = s.layers.map(l => ({ ...l, canvas: resolveImage(l.canvas) }));
     state.selected = new Set(s.selected);
     state.active = s.active;
@@ -448,7 +452,7 @@
       if (!l.visible) continue;
       const lx = x - l.x, ly = y - l.y;
       if (lx < 0 || ly < 0 || lx >= l.canvas.width || ly >= l.canvas.height) continue;
-      const d = ctx2d(l.canvas).getImageData(lx, ly, 1, 1).data;
+      const d = ctx2d(l.canvas).getImageData(lx, ly, 1, 1, { colorSpace: 'srgb' }).data; // hex colors are sRGB
       if (d[3] > 0) return { hex: toHex(d[0], d[1], d[2]), a: d[3] };
     }
     if (state.artboard.bg && containsPt({ x: 0, y: 0, w: state.artboard.w, h: state.artboard.h }, x, y)) return { hex: state.artboard.bg, a: 255 };
@@ -567,11 +571,25 @@
     dirty = false;
     return out;
   }
+  /** Wide color: the first image of a document decides its color space. A photo with colors outside
+   *  sRGB (a phone photo, often) is edited in Display P3, so they aren't clipped and Save keeps them;
+   *  anything else stays sRGB, pixel for pixel. Later images go into the document's space. So an
+   *  image coming in is made into a canvas of the space this returns (from its decoded source). */
+  const startsDocument = () => !state.layers.length && !Host;
+  const incomingSpace = src => (startsDocument() ? (hasWideColors(src) ? 'display-p3' : 'srgb') : colorSpace());
+  /** A copy of a canvas (or image) in the space an incoming image goes into. */
+  function incomingCopy(src) {
+    const c = makeCanvas(src.width, src.height, incomingSpace(src));
+    ctx2d(c).drawImage(src, 0, 0);
+    return c;
+  }
   function addImageLayer(canvas, name, at) {
     pushHistory();
     let x, y;
     // (with a host the document is its image: another image is always a new layer)
-    if (!state.layers.length && !Host) {
+    if (startsDocument()) useSpace(spaceOf(canvas));
+    else if (spaceOf(canvas) !== colorSpace()) canvas = cloneCanvas(canvas); // converted into the document's space
+    if (startsDocument()) {
       // The first image starts a new document: Save asks where again, instead of silently
       // overwriting the file the previous image was saved to. (openFiles names it after its file.)
       docName = 'cutout'; saveTarget = null;
@@ -598,7 +616,9 @@
    *  round-trip through the clipboard can shift semi-transparent colors slightly. */
   function sameImage(a, b) {
     if (a.width !== b.width || a.height !== b.height) return false;
-    const da = getData(a).data, db = getData(b).data;
+    // Both read in sRGB: Copy may have handed out the other color profile (clipped in sRGB)
+    const srgb = c => ctx2d(c).getImageData(0, 0, c.width, c.height, { colorSpace: 'srgb' }).data;
+    const da = srgb(a), db = srgb(b);
     for (let i = 0; i < da.length; i += 4) {
       if (Math.abs(da[i + 3] - db[i + 3]) > 2) return false;
       if (da[i + 3] > 8 && (Math.abs(da[i] - db[i]) > 3 || Math.abs(da[i + 1] - db[i + 1]) > 3 || Math.abs(da[i + 2] - db[i + 2]) > 3)) return false;
@@ -663,7 +683,7 @@
       return;
     }
     // A copy set up like Cutout's own layers, for fast pixel reads (hover, wand, eyedropper)
-    const l = addImageLayer(cloneCanvas(result.canvas), null, null);
+    const l = addImageLayer(incomingCopy(result.canvas), null, null);
     if (result.name) { l.name = result.name; changed(); }
     toast(`Pasted ${result.canvas.width} × ${result.canvas.height}`);
   }
@@ -705,7 +725,7 @@
       const img = new Image();
       img.src = url;
       await img.decode();
-      const c = makeCanvas(w * scale, h * scale);
+      const c = makeCanvas(w * scale, h * scale, incomingSpace(img));
       ctx2d(c).drawImage(img, 0, 0, c.width, c.height);
       return c;
     } finally {
@@ -740,7 +760,7 @@
     try { clip = await Platform.readClipboard(); }
     catch (_) { toast(fmtKeys('Press Ctrl+V to paste')); return; }
     if (clip.image) {
-      try { pasteCanvas(await blobToCanvas(clip.image)); } catch (_) { toast('Couldn’t read the image'); }
+      try { pasteCanvas(await blobToCanvas(clip.image, incomingSpace)); } catch (_) { toast('Couldn’t read the image'); }
       return;
     }
     await pasteText(clip.text, clip.html);
@@ -755,7 +775,7 @@
     if (!images.length) { if (files.length) toast('Not an image'); return; }
     for (const f of images) {
       try {
-        const c = await blobToCanvas(f);
+        const c = await blobToCanvas(f, incomingSpace);
         const name = f.name.replace(/\.[^.]+$/, '');
         const first = !state.layers.length;
         const at = dropAt && !first ? { x: Math.round(dropAt.x - c.width / 2), y: Math.round(dropAt.y - c.height / 2) } : null;
@@ -794,7 +814,7 @@
     let cutStep = null; // the undo step of this cut, to take it back if the copy fails
     internalFresh = true;
     // Without the system clipboard (a host), the copy stays inside Cutout: Ctrl+V pastes it
-    (can('clipboard') ? Platform.copyImage(clip.canvas) : Promise.resolve()).then(
+    (can('clipboard') ? Platform.copyImage(forOutput(clip.canvas)) : Promise.resolve()).then(
       () => toast(`${cuts ? 'Cut' : 'Copied'} ${label}${can('clipboard') ? '' : '. Pastes in Cutout only'}`),
       () => {
         // The clipboard didn't take the image: a cut would have thrown the pixels away, so put
@@ -1006,7 +1026,7 @@
     let l = activeLayer();
     if (hiddenLayer(l)) return;
     pushHistory();
-    const rgb = hexToRgb(state.opts.color);
+    const rgb = paintRgb(state.opts.color);
     if (!l) {
       l = newLayer(makeCanvas(sel.w, sel.h), sel.x, sel.y, 'Fill');
       state.layers.push(l);
@@ -1086,7 +1106,7 @@
     selectOnly(t.id);
     t.canvas = cloneCanvas(t.canvas);
     t.src = null; // pixel edit: bake the current size
-    const g = ctx2d(t.canvas), id = getData(t.canvas), d = id.data, rgb = hexToRgb(opts.color);
+    const g = ctx2d(t.canvas), id = getData(t.canvas), d = id.data, rgb = paintRgb(opts.color);
     paintWhere(d, m, rgb);
     g.putImageData(id, 0, 0);
     changed();
@@ -1685,6 +1705,7 @@
     state.sel = null;
     artboardSel = false;
     state.artboard = { w: 800, h: 600, bg: null };
+    useSpace('srgb'); // the next first image decides again
     docName = 'cutout'; saveTarget = null;
     setTool('pointer');
     changed();
@@ -1821,7 +1842,7 @@
       g.drawImage(canvas, 0, 0);
       canvas = c;
     }
-    return canvasToBlob(canvas, mime, mime === 'image/jpeg' ? state.opts.jpegQ / 100 : undefined);
+    return canvasToBlob(forOutput(canvas), mime, mime === 'image/jpeg' ? state.opts.jpegQ / 100 : undefined);
   }
   function artboardBlob(mime) {
     const A = state.artboard;
@@ -1861,7 +1882,52 @@
   /* ======================================================================
    * View
    * ==================================================================== */
-  const stage = $('#stage'), vc = $('#view'), vg = vc.getContext('2d');
+  const stage = $('#stage'), vc = $('#view');
+  /* The view draws in the document's color space, so a wide-color screen (most Macs) shows a P3
+   * photo's real colors. A canvas's color space is fixed when it's made, so a P3 document draws into
+   * a second canvas under #view; #view stays on top, empty, and keeps the pointer events and focus. */
+  let vg = vc.getContext('2d'), vp3 = null;
+  function setViewSpace(cs) {
+    if (spaceOf(vg.canvas) === cs) return; // (spaceOf: some browsers report no color space; that means sRGB)
+    if (cs === 'display-p3') {
+      if (!vp3) {
+        vp3 = document.createElement('canvas');
+        vp3.className = 'view-p3';
+        vp3.setAttribute('aria-hidden', 'true');
+        vc.before(vp3);
+      }
+      vp3.hidden = false;
+      vp3.width = vc.width; vp3.height = vc.height;
+      vc.getContext('2d').clearRect(0, 0, vc.width, vc.height);
+      vg = vp3.getContext('2d', { colorSpace: 'display-p3' });
+    } else {
+      if (!vp3) return; // already drawing into #view
+      vp3.hidden = true; vp3.width = vp3.height = 1; // let its pixels go
+      vg = vc.getContext('2d');
+    }
+    readColors(); // the checkerboard pattern, made for the other canvas
+    requestRender();
+  }
+  /** Edit the document in a color space: new canvases follow it. */
+  function useSpace(cs) {
+    setColorSpace(cs);
+    showOutputSpace();
+  }
+  /* What goes out (Copy, Save, drag-out) is in the color profile chosen in the Cutout menu: sRGB by
+   * default (Figma files are sRGB unless set otherwise, and Figma uses an image's numbers as they
+   * are, never its profile), or Display P3. The document itself keeps a photo's full colors either
+   * way, so switching loses nothing; the view shows what will go out. */
+  const outSpace = () => (canP3 && !Host ? state.opts.outSpace : colorSpace());
+  function forOutput(c) {
+    const cs = outSpace();
+    if (spaceOf(c) === cs) return c;
+    const o = makeCanvas(c.width, c.height, cs);
+    ctx2d(o).drawImage(c, 0, 0);
+    return o;
+  }
+  function showOutputSpace() {
+    setViewSpace(colorSpace() === 'display-p3' && outSpace() === 'display-p3' ? 'display-p3' : 'srgb');
+  }
   const ZOOMS = [0.03, 0.05, 0.1, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
   let lastMouse = null; // device px, inside canvas
 
@@ -2502,7 +2568,6 @@
       { label: 'Rename', key: 'F2', disabled: !one, run: () => startRename(l.id) },
       { label: 'Delete', key: 'Del', run: deleteSelectedLayers },
       '-',
-      { label: 'Edit pixels', key: 'Double-click', disabled: !one, run: () => setTool('marquee') },
       { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && isScaled(x)), run: originalSize },
       { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2, run: flattenSelected },
       '-',
@@ -2583,6 +2648,9 @@
         { label: 'System', checked: t === 'system', run: () => setTheme('system') },
         { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
+      ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },
+        { label: 'sRGB', checked: state.opts.outSpace === 'srgb', run: () => setOutSpace('srgb') },
+        { label: 'Display P3', checked: state.opts.outSpace === 'display-p3', run: () => setOutSpace('display-p3') }] : []),
       // On the Mac app, About and Check for Updates are in the menu bar (Cutout → About Cutout)
       ...(IS_MAC && Platform.isNative ? [] : [...(can('theme') ? ['-'] : []),
         ...(updatesOn ? [{ label: 'Check for Updates', run: checkUpdates }] : []),
@@ -3243,7 +3311,7 @@
     const c = sampleColor(px.x, px.y);
     $('#cursorChip').style.background = c ? c.hex : 'transparent';
     $('#cursorChip').style.visibility = c ? 'visible' : 'hidden';
-    $('#cursorColor').textContent = c ? `${c.hex.toUpperCase()}${c.a < 255 ? ` · ${Math.round((c.a / 255) * 100)}%` : ''}` : 'transparent';
+    $('#cursorColor').textContent = c ? `${c.hex.toUpperCase()}${c.a < 255 ? ` · ${Math.round((c.a / 255) * 100)}%` : ''}` : 'Transparent';
   }
 
   const CURSORS = { pointer: 'default', marquee: 'crosshair', wand: 'crosshair', bucket: 'crosshair', eraser: 'crosshair', hand: 'grab' };
@@ -3291,7 +3359,7 @@
       return;
     }
     e.preventDefault();
-    try { pasteCanvas(await blobToCanvas(item.getAsFile())); }
+    try { pasteCanvas(await blobToCanvas(item.getAsFile(), incomingSpace)); }
     catch (_) { toast('Couldn’t read the image'); }
   });
 
@@ -3579,6 +3647,17 @@
   $('#fillContig').checked = state.opts.fillContig;
   $('#defringe').value = String(state.opts.defringe);
   $('#defringe').addEventListener('change', e => { state.opts.defringe = +e.target.value; savePrefs(); e.target.blur(); });
+  /* Color profile of what goes out (Copy, Save, drag-out): a setting, set once to match your Figma files.
+   * In the Cutout menu under Theme, on every platform; only where canvases can be Display P3, and not
+   * in a host (it has no Cutout menu). */
+  const showsOutSpace = canP3 && !Host;
+  function setOutSpace(v) {
+    state.opts.outSpace = v === 'display-p3' ? 'display-p3' : 'srgb';
+    savePrefs();
+    if (dragOut && dragOut.url) URL.revokeObjectURL(dragOut.url);
+    dragOut = null; // a layer row prepared for dragging out is made again in the new profile
+    showOutputSpace();
+  }
   $('#eraserSize').value = $('#eraserSizeNum').value = state.opts.eraserSize;
   $('#eraserSize').addEventListener('input', e => setEraserSize(+e.target.value));
   $('#eraserSize').addEventListener('change', e => e.target.blur());
@@ -4084,7 +4163,7 @@
     if (!l || (dragOut && dragOut.canvas === l.canvas)) return;
     if (dragOut && dragOut.url) URL.revokeObjectURL(dragOut.url);
     const prep = dragOut = { canvas: l.canvas, url: null, bytes: null };
-    canvasToBlob(prep.canvas, 'image/png').then(b => {
+    canvasToBlob(forOutput(prep.canvas), 'image/png').then(b => {
       if (dragOut !== prep) return; // another row was pressed meanwhile
       prep.url = URL.createObjectURL(b);
       if (Platform.isNative) b.arrayBuffer().then(buf => { if (dragOut === prep) prep.bytes = new Uint8Array(buf); });
@@ -4110,7 +4189,7 @@
       }
       // A self-contained data URL (made once per drag): for apps like Figma that take images dragged
       // from web pages, and as the file when the prepared PNG isn't ready yet.
-      const dataUrl = l.canvas.toDataURL('image/png'), url = (ready && ready.url) || dataUrl;
+      const dataUrl = forOutput(l.canvas).toDataURL('image/png'), url = (ready && ready.url) || dataUrl;
       // As a file: folders, the Desktop, apps that take dropped files.
       e.dataTransfer.setData('DownloadURL', `image/png:${name}.png:${url}`);
       // As a web image (what a browser attaches when you drag an <img>).
@@ -4160,6 +4239,7 @@
     if (booted && vc.width === w && vc.height === h) return;
     if (vc.width !== w) vc.width = w; // setting a canvas's size clears it, even to the same size
     if (vc.height !== h) vc.height = h;
+    if (vp3 && !vp3.hidden) { if (vp3.width !== w) vp3.width = w; if (vp3.height !== h) vp3.height = h; } // the P3 view (wide color)
     if (!booted) { booted = true; readColors(); }
     if (!state.layers.length) fitView(true); // keep an empty artboard centered as the window settles
     else if (viewFit) fitView(viewFit.capAt100); // an image just opened: keep it fitted while the window settles
@@ -4220,5 +4300,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, exportDocument, applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
 })();

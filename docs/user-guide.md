@@ -68,6 +68,10 @@ How images are placed:
 - The **first image** in an empty document sets the artboard to its size, sits at the top-left, and gives the document its name (used when saving).
 - Later images are placed in the **center of the view** as new layers, above the selected layer.
 
+**Wide color.** If the first image has colors outside sRGB (often a phone photo, in Display P3), Cutout edits that document in Display P3, so its vivid reds and greens are kept while you work. Everything else, screenshots and Figma copies included, stays sRGB and keeps its exact pixels. Images added later take on the document's color space, and New starts over in sRGB. The fill color and the eyedropper always work in sRGB hex: a fill shows the same color in either kind of document.
+
+**Color profile** (in the Cutout menu, under Theme): what Copy, Save and dragging a layer out hand over. **sRGB** (the default) suits Figma files, which are sRGB unless set otherwise, and most apps: a wide-color photo's most vivid colors are clipped on the way out, and the view shows them that way. Pick **Display P3** to keep them, for a Figma file set to Display P3 or anything that reads color profiles; an sRGB document then goes out with the same colors, in Display P3. Figma uses an image's color numbers as they are and ignores its profile, so match this to your Figma file's color profile. The setting is remembered, and switching it loses nothing: the document keeps the full colors. Browsers that can't keep Display P3 colors (Firefox) don't have it; there everything is sRGB.
+
 ## Moving around
 
 - **Pan**: scroll (two-finger scroll on a trackpad), Shift+scroll to pan sideways, hold **Space** and drag, or drag with the middle mouse button.
@@ -113,7 +117,7 @@ Every pasted or opened image is a layer. The Layers panel lists them top first.
 - **Drag a row out of Cutout** to save that layer as a PNG file: onto the desktop, into a folder, or into Figma.
 - Hover over a row to see the layer's size and position.
 
-**Right-click a layer** (on the canvas or in the panel; on the canvas only while there is no pixel selection, since then right-click shows the selection menu) for: Copy, Cut, Duplicate, Rename, Delete, Edit pixels, Original size, Flatten, Flip horizontal, Flip vertical, Rotate 90° right or left, Straighten, Shrink to content, Clear corners, Save layer as…, Fit artboard to layer, the four arrange commands, and Show or Hide.
+**Right-click a layer** (on the canvas or in the panel; on the canvas only while there is no pixel selection, since then right-click shows the selection menu) for: Copy, Cut, Duplicate, Rename, Delete, Original size, Flatten, Flip horizontal, Flip vertical, Rotate 90° right or left, Straighten, Shrink to content, Clear corners, Save layer as…, Fit artboard to layer, the four arrange commands, and Show or Hide.
 
 Layers that become completely empty (all pixels erased or cut away) are removed automatically. Layers trim themselves to their visible pixels after edits, so a layer's box always fits its content.
 
@@ -284,6 +288,7 @@ Pasting something you copied in Cutout puts it back in its original position.
   - **JPEG** has a quality slider (10 to 100). Transparent areas become the artboard background color, or white.
 - **Save as** (Ctrl+Shift+S): asks again, for a new file or format.
 - What's saved is the **artboard**: everything inside it, at its size.
+- Saved files use the **color profile** chosen in the Cutout menu: sRGB (the default) or Display P3 (see [Getting images in](#getting-images-in)). Ctrl+S uses the current setting, so switching it between two saves changes the file's profile.
 - If you close Cutout with unsaved changes, it asks first. Nothing else ever asks, by design.
 
 There are no Cutout project files: layers aren't kept after closing. Save the result as PNG or JPEG, or copy it back to Figma.

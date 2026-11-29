@@ -104,6 +104,27 @@ export default async function figmaTests({ ev, wait }) {
   // Still works after the refusals, and nothing broke the security policy
   r = await paste(figmaCopy(card), [[20, 15]]);
   check('pasting works again after a refusal', r.layers === 1 && near(r.px[0], [0, 0, 255, 255]), show(r.px[0]));
+  // Into a wide-color (Display P3) document: the copy is drawn in sRGB, then converted, so its colors
+  // look the same as in an sRGB document
+  const p3 = await ev(`(async () => {
+    const C = window.Cutout, S = C.state, P = window.CutoutPixels, wait = ms => new Promise(r => setTimeout(r, ms));
+    S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.changed();
+    const o = Object.assign(document.createElement('canvas'), { width: 200, height: 100 }), g = o.getContext('2d', { colorSpace: 'display-p3' });
+    g.fillStyle = 'color(display-p3 0 1 0)'; g.fillRect(0, 0, 200, 100);
+    const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => o.toBlob(r, 'image/png'))], 'photo.png', { type: 'image/png' }));
+    document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+    for (let i = 0; i < 100 && !S.layers.length; i++) await wait(20);
+    const space = P.colorSpace();
+    const h = new DataTransfer(); h.setData('text/html', ${JSON.stringify(figmaCopy(card))});
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: h, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 100 && S.layers.length < 2; i++) await wait(50);
+    const l = S.layers[S.layers.length - 1], px = (x, y) => Array.from(C.ctx2d(l.canvas).getImageData(x, y, 1, 1, { colorSpace: 'srgb' }).data);
+    return { canP3: P.canP3, space, layers: S.layers.length, layerSpace: P.spaceOf(l.canvas), red: px(5, 5), blue: px(20, 15) };
+  })()`);
+  const want = p3.canP3 ? 'display-p3' : 'srgb'; // (no P3 canvases: everything stays sRGB)
+  check('in a P3 document, a Figma paste becomes a P3 layer', p3.space === want && p3.layers === 2 && p3.layerSpace === want, `${p3.space}, ${p3.layers} layers, ${p3.layerSpace}`);
+  check('...with the same colors as in sRGB', near(p3.red, [255, 0, 0, 255], 1) && near(p3.blue, [0, 0, 255, 255], 1), `${show(p3.red)} / ${show(p3.blue)}`);
+  await ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, cancelable: true })); return true; })()`);
   const csp = await ev('window.__cspViolations');
   check('Figma paste runs within the content security policy', csp === 0, `${csp} violations`);
   await ev(`(() => { const S = window.Cutout.state; S.layers.length = 0; S.selected.clear(); S.active = null; window.Cutout.changed(); return true; })()`);
