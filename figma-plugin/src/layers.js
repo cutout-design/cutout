@@ -16,6 +16,31 @@ function refuseReason(n) {
   for (let p = n.parent; p && p.type !== 'PAGE'; p = p.parent) if (p.type === 'INSTANCE') return 'Layers inside a component instance can’t be replaced';
   return null;
 }
+/* ---------- FigJam: images only for now. Everything else on a board is refused with a short message
+ * (rendering those as pictures can come later). */
+const FIGJAM_KINDS = { STICKY: 'Stickies', SHAPE_WITH_TEXT: 'Shapes', CONNECTOR: 'Connectors', SECTION: 'Sections', STAMP: 'Stamps',
+  CODE_BLOCK: 'Code blocks', TABLE: 'Tables', WIDGET: 'Widgets', WASHI_TAPE: 'Washi tape', HIGHLIGHT: 'Highlights', VECTOR: 'Drawings',
+  LINE: 'Lines', TEXT: 'Text boxes', GROUP: 'Groups', FRAME: 'Frames', INSTANCE: 'Components', EMBED: 'Embeds', LINK_UNFURL: 'Link previews', MEDIA: 'Videos and GIFs' };
+/** Why a node on a FigJam board can't be opened, or null for an image. */
+function figjamRefusal(n) {
+  if (n.type === 'RECTANGLE' && imageFillOf(n)) return null; // (a stamp has an image fill too, but isn't a rectangle)
+  const what = FIGJAM_KINDS[n.type];
+  return what ? `${what} can’t be opened yet. Select an image` : 'Only images can be opened in FigJam for now';
+}
+/** FigJam's look for an image (the white card under it, border, shadow, corners), to give new image
+ *  layers made from it; null outside FigJam. */
+function lookOf(n) {
+  if (!FIGJAM || !n || n.removed || !('fills' in n) || n.fills === figma.mixed) return null;
+  const top = n.fills.map(f => f.type).lastIndexOf('IMAGE');
+  const look = { under: n.fills.slice(0, Math.max(0, top)).filter(f => f.type === 'SOLID') };
+  for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in n && n[k] !== figma.mixed) look[k] = n[k];
+  return look;
+}
+function dress(r, look) {
+  if (!look) return;
+  r.fills = look.under.concat(r.fills);
+  for (const k of ['strokes', 'strokeWeight', 'strokeAlign', 'effects', 'cornerRadius']) if (k in look) try { r[k] = look[k]; } catch (_) { /* not on this node */ }
+}
 const hasBackgroundBlur = n => 'effects' in n && n.effects.some(e => e.visible !== false && e.type === 'BACKGROUND_BLUR');
 const inFlowOf = n => n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE';
 
@@ -23,15 +48,19 @@ const inFlowOf = n => n.parent && 'layoutMode' in n.parent && n.parent.layoutMod
  *  nothing drawn over or around it. It opens at full resolution; anything else is rendered. */
 function plainImage(n) {
   if (!('fills' in n) || n.fills === figma.mixed || ('children' in n && n.children.length)) return null;
-  const fills = n.fills.filter(f => f.visible !== false);
+  let fills = n.fills.filter(f => f.visible !== false);
+  // FigJam: solid fills under the image are FigJam's white card behind it, and its border, shadow and
+  // corners are its look; they stay as they are, so the image fill alone is the layer's pixels
+  const jam = FIGJAM && n.type === 'RECTANGLE';
+  if (jam) fills = fills.filter((f, i) => !(f.type === 'SOLID' && i < fills.length - 1));
   // (image adjustments: Figma keeps a record of them with every image fill; only non-zero ones change the look)
   const adjusted = fills[0] && fills[0].filters && Object.values(fills[0].filters).some(v => v);
   const T0 = fills[0] && fills[0].imageTransform;
   const stretched = fills[0] && fills[0].scaleMode === 'CROP' && T0 && Math.abs(T0[0][0] - 1) < 1e-6 && Math.abs(T0[1][1] - 1) < 1e-6 && Math.abs(T0[0][1]) < 1e-6 && Math.abs(T0[1][0]) < 1e-6 && Math.abs(T0[0][2]) < 1e-6 && Math.abs(T0[1][2]) < 1e-6;
   if (fills.length !== 1 || fills[0].type !== 'IMAGE' || (fills[0].scaleMode !== 'FILL' && !stretched) || fills[0].rotation || adjusted) return null;
-  if ('strokes' in n && n.strokes.some(s => s.visible !== false)) return null;
-  if ('effects' in n && n.effects.some(e => e.visible !== false)) return null;
-  if ('cornerRadius' in n && n.cornerRadius !== 0) return null;
+  if (!jam && 'strokes' in n && n.strokes.some(s => s.visible !== false)) return null;
+  if (!jam && 'effects' in n && n.effects.some(e => e.visible !== false)) return null;
+  if (!jam && 'cornerRadius' in n && n.cornerRadius !== 0) return null;
   if (n.opacity !== 1 || (fills[0].opacity !== undefined && fills[0].opacity !== 1) || !KEEP_BLEND.includes(n.blendMode)) return null;
   const T = n.absoluteTransform;
   if (Math.abs(T[0][1]) > 1e-6 || Math.abs(T[1][0]) > 1e-6 || T[0][0] < 0 || T[1][1] < 0) return null; // rotated or flipped
@@ -57,11 +86,12 @@ function moveBy(n, dx, dy) {
 }
 const tag = (n, hash, density) => { n.setPluginData('cutoutHash', hash); n.setPluginData('cutoutScale', String(density)); };
 /** An image layer (rectangle, image stretched to it) at canvas rectangle r. */
-function imageRect(bytes, r, name) {
+function imageRect(bytes, r, name, look = null) {
   const rect = figma.createRectangle(), hash = figma.createImage(new Uint8Array(bytes)).hash;
   rect.name = name || 'Layer';
   rect.resizeWithoutConstraints(Math.max(0.01, r.w), Math.max(0.01, r.h));
   rect.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: STRETCH, imageHash: hash }];
+  dress(rect, look);
   return { rect, hash };
 }
 /** In auto layout, a frame of the old layer's own size keeps its slot; the image floats in it at r. */
@@ -85,7 +115,7 @@ async function openLayers(sel, at = null) {
   const nodes = sel.filter(n => n.visible !== false);
   if (!nodes.length) { figma.closePlugin('The selected layers are hidden'); return; }
   const parent = nodes[0].parent;
-  if (nodes.some(n => n.parent !== parent)) { figma.closePlugin('Select layers in the same frame'); return; }
+  if (nodes.some(n => n.parent !== parent)) { figma.closePlugin(FIGJAM ? 'Select images in the same section' : 'Select layers in the same frame'); return; }
   for (const n of nodes) { const why = refuseReason(n); if (why) { figma.closePlugin(why); return; } }
   if (nodes.some(hasBackgroundBlur)) { figma.closePlugin('A background blur can’t be kept as an image yet'); return; }
   nodes.sort((a, b) => parent.children.indexOf(a) - parent.children.indexOf(b)); // bottom → top
@@ -109,6 +139,8 @@ async function openLayers(sel, at = null) {
     items.push({ node: n, kind: 'render', rect: { x: rb.x, y: rb.y, w: rb.width, h: rb.height } });
   }
   if (!items.length) { figma.closePlugin('Nothing visible to open'); return; }
+  // (FigJam: a rendered image would bring FigJam's border and shadow into its pixels)
+  if (FIGJAM && items.some(it => it.kind === 'render')) { figma.closePlugin('Open cropped or turned images one at a time'); return; }
   const x0 = Math.min(...items.map(it => it.rect.x)), y0 = Math.min(...items.map(it => it.rect.y));
   const x1 = Math.max(...items.map(it => it.rect.x + it.rect.w)), y1 = Math.max(...items.map(it => it.rect.y + it.rect.h));
   const union = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -162,6 +194,7 @@ async function putBackLayers(msg) {
     const n = await figma.getNodeByIdAsync(op.nodeId);
     if (sameAsOpened(n, op.opened)) byId.set(op.nodeId, n); else skipped.push(op.opened.name);
   }
+  const look = lookOf([...byId.values()][0]); // (FigJam: new image layers look like FigJam's own images)
   const result = new Map(); // nodeId → the node standing for it now (itself or its replacement)
   for (const op of ops) {
     const n = byId.get(op.nodeId);
@@ -198,7 +231,7 @@ async function putBackLayers(msg) {
       continue;
     }
     // 'replace': a rendered layer whose pixels changed becomes an image layer in its place
-    const { rect, hash } = imageRect(op.bytes, r, n.name);
+    const { rect, hash } = imageRect(op.bytes, r, n.name, look);
     tag(rect, hash, op.density);
     let stand = rect;
     if (flow) {
@@ -218,7 +251,7 @@ async function putBackLayers(msg) {
   for (const s of result.values()) if (s.parent === parent) top = Math.max(top, parent.children.indexOf(s));
   if (top < 0) top = hi < 0 ? Math.min(msg.topIndex, parent.children.length - 1) : (anchor && !anchor.removed && anchor.parent === parent ? parent.children.indexOf(anchor) : parent.children.length) - 1;
   for (const a of added) {
-    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name);
+    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name, look);
     tag(rect, hash, a.density);
     parent.insertChild(Math.min(++top, parent.children.length), rect);
     if ('layoutMode' in parent && parent.layoutMode !== 'NONE') rect.layoutPositioning = 'ABSOLUTE';

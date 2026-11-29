@@ -129,6 +129,18 @@ try {
       if (moved) await at(moved, '!!(window.Cutout && document.readyState === "complete" && !window.cutoutHost)').catch(e => report('pluginTests', [`FAIL  back to Cutout's page: ${e.message}`]));
     }
   }
+  if (wanted('figjam')) { // the plugin's sandbox code on a FigJam board, FigJam played by a stand-in (Node only)
+    try {
+      await new Promise((ok, no) => {
+        let err = '';
+        const b = spawn(process.execPath, [path.join(here, '..', 'figma-plugin', 'build.mjs')], { stdio: ['ignore', 'ignore', 'pipe'] });
+        b.stderr.on('data', d => { err += d; });
+        b.on('exit', c => (c ? no(new Error('the plugin build failed: ' + err.trim().slice(-500))) : ok()));
+      });
+      const figjam = (await import('./figjam.mjs')).default;
+      report('figjam (the plugin on a FigJam board, FigJam played by a stand-in)', await figjam({ root: path.join(here, '..') }));
+    } catch (e) { report('figjam', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;

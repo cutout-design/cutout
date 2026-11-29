@@ -7,6 +7,11 @@
 const W = 1120, H = 740;         // first-run window size
 const MIN_W = 640, MIN_H = 420;  // smallest the resize grip allows
 const MAX = 4096;                // Figma's largest image side
+// FigJam boards: images only for now (figjamRefusal in layers.js). A pasted image there is a rectangle
+// with a white fill under a stretched image fill, a border, a shadow and round corners: Cutout edits
+// the image fill, and the rest is FigJam's look, kept (new image layers get it too).
+const FIGJAM = figma.editorType === 'figjam';
+const profileOf = () => { try { return figma.root.documentColorProfile || 'SRGB'; } catch (_) { return 'SRGB'; } };
 
 function imageFillOf(node) {
   if (!node || !('fills' in node) || node.fills === figma.mixed) return null;
@@ -82,7 +87,8 @@ async function atFullSize(node, paint) {
 
 async function start() {
   const sel = figma.currentPage.selection.slice();
-  if (!sel.length) { figma.closePlugin('Select the layers to open in Cutout'); return; }
+  if (!sel.length) { figma.closePlugin(FIGJAM ? 'Select an image to open in Cutout' : 'Select the layers to open in Cutout'); return; }
+  if (FIGJAM) for (const n of sel) { const why = figjamRefusal(n); if (why) { figma.closePlugin(why); return; } }
   // One layer with an image: that image is the document (full resolution, edits go back into its
   // fill, Trim resizes it). Anything else: each selected layer becomes a bitmap layer (layers.js).
   const node = sel[0];
@@ -120,8 +126,8 @@ async function start() {
   const prefsJson = JSON.stringify(prefs || {}).replace(/</g, '\\u003c');
   const html = __html__.replace('"__CUTOUT_PREFS__"', () => prefsJson); // (a function: no $ patterns)
   figma.showUI(html, { width: win.w, height: win.h, themeColors: true, title: 'Cutout' });
-  if (single) figma.ui.postMessage({ type: 'open', bytes: single.bytes, width: single.size.width, height: single.size.height, name: node.name, nodeId: node.id, profile: figma.root.documentColorProfile });
-  else figma.ui.postMessage({ type: 'openLayers', k: multi.k, union: multi.union, shrunk: multi.shrunk, parentId: node.parent.id, layers: multi.layers, profile: figma.root.documentColorProfile });
+  if (single) figma.ui.postMessage({ type: 'open', bytes: single.bytes, width: single.size.width, height: single.size.height, name: node.name, nodeId: node.id, profile: profileOf() });
+  else figma.ui.postMessage({ type: 'openLayers', k: multi.k, union: multi.union, shrunk: multi.shrunk, parentId: node.parent.id, layers: multi.layers, profile: profileOf() });
 
   let resizeFrom = null; // window position and zoom when an edge drag began
   let maximized = null;  // size and position to go back to after a double-click maximize
@@ -201,6 +207,7 @@ async function putBack(msg, hash0, size) {
     return { x: a.x, y: a.y, w: Math.max(0.01, b.x - a.x), h: Math.max(0.01, b.y - a.y) };
   };
   const pieces = msg.layers.slice();
+  const look = lookOf(node); // (FigJam: new image layers look like FigJam's own images)
   let note = '';
 
   // 1) The original image back into the same layer
@@ -261,6 +268,7 @@ async function putBack(msg, hash0, size) {
       r.name = l.name || 'Layer';
       r.resizeWithoutConstraints(q.w, q.h);
       r.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: STRETCH, imageHash: figma.createImage(new Uint8Array(l.bytes)).hash }];
+      dress(r, look);
       place.parent.insertChild(Math.min(index++, place.parent.children.length), r);
       if ('layoutMode' in place.parent && place.parent.layoutMode !== 'NONE') r.layoutPositioning = 'ABSOLUTE';
       r.relativeTransform = six(mul(inv(placeAbs), mul(nodeAbs, translate(q.x, q.y))));

@@ -1,0 +1,174 @@
+// The Figma plugin on a FigJam board, without Figma: runs the plugin's sandbox code (figma-plugin/dist/
+// code.js, built from src/code.js + src/layers.js) in a Node context with a stand-in `figma` object
+// that plays FigJam. Node types and the look of a pasted image match what FigJam desktop reported
+// (probed 2026-11-29): a RECTANGLE named "image 1", fills [white SOLID, IMAGE stretched (CROP, identity
+// transform)], one stroke, three shadows, corner radius 4, inside a SECTION; a stamp is a STAMP with an
+// image fill. Checks what the plugin refuses, what it opens, and what Done writes back.
+// The window side is the same app in FigJam and Figma (tests/page/plugin-tests.js covers it).
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+
+const ID = [[1, 0, 0], [0, 1, 0]];
+const PNG = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0];
+const WHITE = { type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 1, visible: true, blendMode: 'NORMAL' };
+const shadow = y => ({ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.1 }, offset: { x: 0, y }, radius: y * 2, spread: 0, visible: true, blendMode: 'NORMAL' });
+
+/** A stand-in FigJam (or Figma, editorType 'figma') with a section holding the given nodes. */
+function stage(editorType = 'figjam') {
+  let ids = 100, hashes = 0;
+  const calls = { closed: null, posted: [], undo: 0, created: [] };
+  const images = new Map(); // hash → size
+  const section = { id: '1:1', type: 'SECTION', name: 'Section', children: [], absoluteTransform: ID, relativeTransform: ID, parent: null, removed: false,
+    insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
+    appendChild(n) { this.insertChild(this.children.length, n); } };
+  const page = { id: '0:1', type: 'PAGE', children: [section], selection: [] };
+  section.parent = page;
+  const node = (type, props = {}) => {
+    const n = { id: `2:${ids++}`, type, name: type, visible: true, removed: false, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', width: 100, height: 100,
+      _t: ID, plugin: {}, relaunch: null,
+      get relativeTransform() { return this._t; },
+      set relativeTransform(t) { this._t = t; },
+      get absoluteTransform() { return this._t; }, // (the section sits at 0, 0)
+      get absoluteRenderBounds() { return { x: this._t[0][2], y: this._t[1][2], width: this.width, height: this.height }; },
+      get x() { return this._t[0][2]; }, get y() { return this._t[1][2]; },
+      getPluginData(k) { return this.plugin[k] || ''; }, setPluginData(k, v) { this.plugin[k] = v; },
+      setRelaunchData(d) { this.relaunch = d; },
+      resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, resize(w, h) { this.width = w; this.height = h; },
+      remove() { this.removed = true; const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); this.parent = null; },
+      async exportAsync() { return new Uint8Array(PNG); },
+      ...props };
+    return n;
+  };
+  const image = (x, y, w, h, extra = {}) => {
+    const hash = 'img' + hashes++;
+    images.set(hash, { width: w, height: h });
+    const n = node('RECTANGLE', { name: 'image ' + hashes, width: w, height: h, _t: [[1, 0, x], [0, 1, y]], fills: [WHITE, { type: 'IMAGE', scaleMode: 'CROP', imageTransform: ID, imageHash: hash, visible: true, opacity: 1, blendMode: 'NORMAL', filters: { exposure: 0 } }],
+      strokes: [{ type: 'SOLID', color: { r: 0.9, g: 0.9, b: 0.9 }, visible: true }], strokeWeight: 1, strokeAlign: 'OUTSIDE', effects: [shadow(1), shadow(2), shadow(4)], cornerRadius: 4, ...extra });
+    section.appendChild(n);
+    return n;
+  };
+  const figma = {
+    editorType, mixed: Symbol('mixed'), command: '',
+    currentPage: page, root: { documentColorProfile: 'SRGB', children: [page] },
+    viewport: { zoom: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 } },
+    clientStorage: { async getAsync() { return undefined; }, async setAsync() {} },
+    getImageByHash(h) { const s = images.get(h); return s && { async getBytesAsync() { return new Uint8Array(PNG); }, async getSizeAsync() { return s; } }; },
+    createImage() { const hash = 'new' + hashes++; images.set(hash, { width: 1, height: 1 }); return { hash }; },
+    createRectangle() { const r = node('RECTANGLE', { name: 'Rectangle', fills: [], strokes: [], strokeWeight: 1, strokeAlign: 'INSIDE', effects: [], cornerRadius: 0 }); calls.created.push(r); return r; },
+    createFrame() { throw new Error('not expected'); },
+    async getNodeByIdAsync(id) { const all = [section, ...section.children, ...calls.created]; return all.find(n => n.id === id) || null; },
+    showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
+    closePlugin(m) { calls.closed = m === undefined ? '' : m; },
+    commitUndo() { calls.undo++; },
+  };
+  return { figma, calls, section, node, image };
+}
+
+/** Runs the built plugin code against a stage; resolves once it closed or opened its window. */
+async function run(code, st, selection) {
+  st.figma.currentPage.selection = selection;
+  const ctx = vm.createContext({ figma: st.figma, __html__: '<html>"__CUTOUT_PREFS__"</html>', console, Uint8Array, Promise, Object, Math, JSON, Number, String, Set, Map, Symbol, Array, Error });
+  vm.runInContext(code, ctx);
+  for (let i = 0; i < 200 && st.calls.closed === null && !st.calls.posted.length; i++) await new Promise(r => setTimeout(r, 5));
+  return ctx;
+}
+async function done(st, msg) {
+  st.calls.closed = null;
+  await st.figma.ui.onmessage(msg);
+  for (let i = 0; i < 200 && st.calls.closed === null; i++) await new Promise(r => setTimeout(r, 5));
+  return st.calls.closed;
+}
+const tr = n => `${n.relativeTransform[0][2]}, ${n.relativeTransform[1][2]}`;
+const looksLikeFigJam = n => n.fills.length === 2 && n.fills[0].type === 'SOLID' && n.fills[1].type === 'IMAGE' && n.strokes.length === 1 && n.effects.length === 3 && n.cornerRadius === 4;
+
+export default async function figjamTests({ root }) {
+  const results = [];
+  const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+  const code = fs.readFileSync(path.join(root, 'figma-plugin', 'dist', 'code.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'figma-plugin', 'manifest.json'), 'utf8'));
+  check('the manifest lists FigJam next to Figma', manifest.editorType.includes('figjam') && manifest.editorType.includes('figma'), manifest.editorType.join());
+
+  // Everything on a board that isn't an image: refused with a short message, nothing opened
+  const kinds = { STICKY: 'Stickies', SHAPE_WITH_TEXT: 'Shapes', CONNECTOR: 'Connectors', SECTION: 'Sections', STAMP: 'Stamps', CODE_BLOCK: 'Code blocks',
+    TABLE: 'Tables', WIDGET: 'Widgets', WASHI_TAPE: 'Washi tape', HIGHLIGHT: 'Highlights', VECTOR: 'Drawings', TEXT: 'Text boxes' };
+  const wrong = [];
+  for (const [type, what] of Object.entries(kinds)) {
+    const st = stage(), n = st.node(type);
+    if (type === 'STAMP') n.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: ID, imageHash: 'stamp', visible: true }]; // (a stamp's picture is an image fill)
+    st.section.appendChild(n);
+    await run(code, st, [n]);
+    if (st.calls.closed !== `${what} can’t be opened yet. Select an image` || st.calls.posted.length) wrong.push(`${type}: ${st.calls.closed}`);
+  }
+  check('stickies, shapes, connectors, sections, stamps, code blocks, tables, widgets and drawings are refused', !wrong.length, wrong.join('; '));
+  {
+    const st = stage(), img = st.image(0, 0, 480, 300), n = st.node('ELLIPSE'); st.section.appendChild(n);
+    await run(code, st, [img, n]);
+    check('an image selected with something else: refused, nothing opened', st.calls.closed === 'Only images can be opened in FigJam for now' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
+    const st = stage();
+    await run(code, st, []);
+    check('nothing selected says to select an image', st.calls.closed === 'Select an image to open in Cutout', st.calls.closed);
+  }
+
+  // One pasted image: opened at its own pixels; Done edits the image fill and keeps FigJam's look
+  {
+    const st = stage(), img = st.image(912, 720, 480, 300);
+    await run(code, st, [img]);
+    const open = st.calls.posted[0];
+    check('a pasted image opens as the document', !!open && open.type === 'open' && open.width === 480 && open.height === 300 && open.nodeId === img.id && open.profile === 'SRGB', open ? open.type : st.calls.closed);
+    const said = await done(st, { type: 'done', nodeId: img.id, artboard: { w: 480, h: 300 }, origin: { x: 0, y: 0, sx: 1, sy: 1 }, resized: false,
+      base: { bytes: [1, 2, 3], fullBytes: [1, 2, 3] }, layers: [{ name: 'Circle', x: 350, y: 130, w: 80, h: 80, bytes: [4, 5] }] });
+    const piece = st.calls.created[0];
+    check('Done: new pixels in the image fill, the white card, border, shadow and corners kept', said === 'Image updated, 1 new layer' && looksLikeFigJam(img) && img.fills[1].imageHash.startsWith('new'), said);
+    check('...the new layer looks like a FigJam image and sits where it was cut', !!piece && looksLikeFigJam(piece) && piece.parent === st.section && tr(piece) === '1262, 850' && piece.width === 80, piece ? `${piece.fills.map(f => f.type).join('+')} at ${tr(piece)}` : 'none');
+    check('...as one undo step, with the Open in Cutout button on both', st.calls.undo === 1 && !!img.relaunch && !!piece.relaunch, `undo steps: ${st.calls.undo}`);
+  }
+  // Trimmed: the image layer shrinks to the result, content stays put, its look kept
+  {
+    const st = stage(), img = st.image(100, 50, 480, 300);
+    await run(code, st, [img]);
+    const said = await done(st, { type: 'done', nodeId: img.id, artboard: { w: 200, h: 120 }, origin: { x: -40, y: -30, sx: 1, sy: 1 }, resized: true,
+      base: { bytes: [1], fullBytes: [1] }, layers: [] });
+    check('Trim: the image shrinks in place and keeps its FigJam look', said === 'Image updated' && img.width === 200 && img.height === 120 && tr(img) === '140, 80' && looksLikeFigJam(img), `${said}; ${img.width} × ${img.height} at ${tr(img)}`);
+  }
+  // Several images: each a layer at its own pixels (not a render with FigJam's border in it)
+  {
+    const st = stage(), a = st.image(0, 0, 480, 300), b = st.image(600, 0, 200, 200);
+    await run(code, st, [a, b]);
+    const open = st.calls.posted[0];
+    check('two images open as two image layers, at their own pixels', !!open && open.type === 'openLayers' && open.layers.length === 2 && open.layers.every(l => l.kind === 'image'), open ? open.layers.map(l => l.kind).join() : st.calls.closed);
+    if (open) {
+      const [la, lb] = open.layers, k = open.k;
+      const said = await done(st, { type: 'doneLayers', k, union: open.union, parentId: open.parentId, topIndex: 1,
+        ops: [{ nodeId: la.nodeId, opened: la, action: 'image', visible: true, bytes: [9], density: 1, place: false, x: 0, y: 0, w: 480 * k, h: 300 * k, dx: 0, dy: 0 },
+              { nodeId: lb.nodeId, opened: lb, action: 'move', visible: true, x: 600 * k, y: 20 * k, w: 200 * k, h: 200 * k, dx: 0, dy: 20 }],
+        added: [{ id: 7, name: 'Piece', x: 10 * k, y: 10 * k, w: 50 * k, h: 50 * k, visible: true, bytes: [8], density: k }],
+        order: [la.nodeId, lb.nodeId, 'new:7'] });
+      const added = st.calls.created[0];
+      check('...Done: edited, moved and new layers, all with FigJam\'s look', said === 'Done: 1 updated, 1 moved, 1 new' && looksLikeFigJam(a) && a.fills[1].imageHash.startsWith('new') && tr(b) === '600, 20' && looksLikeFigJam(b) && !!added && looksLikeFigJam(added) && tr(added) === '10, 10' && st.calls.undo === 1, said);
+    }
+  }
+  {
+    const st = stage(), a = st.image(0, 0, 480, 300), b = st.image(600, 0, 200, 200);
+    b.fills = [WHITE, Object.assign({}, b.fills[1], { imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.25]] })]; // cropped with FigJam's crop tool
+    await run(code, st, [a, b]);
+    check('a cropped image among several: asked to open it on its own', st.calls.closed === 'Open cropped or turned images one at a time' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
+    const st = stage(), a = st.image(0, 0, 480, 300), b = st.image(600, 0, 200, 200);
+    st.section.children.splice(st.section.children.indexOf(b), 1); b.parent = st.figma.currentPage; // (b on the board, outside the section)
+    await run(code, st, [a, b]);
+    check('images in different sections: refused', st.calls.closed === 'Select images in the same section', st.calls.closed);
+  }
+  // In Figma design files nothing changes: a framed image opens, and new layers are plain images
+  {
+    const st = stage('figma'), img = st.image(0, 0, 480, 300);
+    await run(code, st, [img]);
+    await done(st, { type: 'done', nodeId: img.id, artboard: { w: 480, h: 300 }, origin: { x: 0, y: 0, sx: 1, sy: 1 }, resized: false, base: null, layers: [{ name: 'P', x: 0, y: 0, w: 10, h: 10, bytes: [1] }] });
+    const piece = st.calls.created[0];
+    check('in a Figma design file, new layers stay plain image layers', !!piece && piece.fills.length === 1 && piece.fills[0].type === 'IMAGE' && piece.effects.length === 0, piece ? piece.fills.map(f => f.type).join('+') : st.calls.closed);
+  }
+  return results;
+}
