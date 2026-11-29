@@ -72,12 +72,23 @@ else ver = (await write(`create version ${version}, release after approval`, 'PO
 
 // 3. Attach the build
 if (build) await write(`attach build ${build.id}`, 'PATCH', `/appStoreVersions/${ver.id}/relationships/build`, { data: { type: 'builds', id: build.id } });
+// Export compliance: Info.plist says ITSAppUsesNonExemptEncryption = false (HTTPS only), but App Store Connect
+// sometimes still shows the build as Missing Compliance (2.1.0 did), which blocks the submission. Give the same answer.
+if (build && build.attributes.usesNonExemptEncryption == null) await write('answer export compliance: no non-exempt encryption (as Info.plist says)', 'PATCH', `/builds/${build.id}`, { data: { type: 'builds', id: build.id, attributes: { usesNonExemptEncryption: false } } });
 
 // 4. What's New (every localization; the listing is English only)
 const notes = storeNotes(fs.readFileSync('CHANGELOG.md', 'utf8') /* the release tag's, from the working folder */, version, 'mac', 4000);
 console.log(`What's New:\n${notes}\n`);
 const locs = ver.id === '(dry run)' ? [] : (await api('GET', `/appStoreVersions/${ver.id}/appStoreVersionLocalizations`)).data;
-for (const l of locs) await write(`set What's New (${l.attributes.locale})`, 'PATCH', `/appStoreVersionLocalizations/${l.id}`, { data: { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: notes } } });
+for (const l of locs) {
+  try {
+    await write(`set What's New (${l.attributes.locale})`, 'PATCH', `/appStoreVersionLocalizations/${l.id}`, { data: { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: notes } } });
+  } catch (e) {
+    // An app's first version has no What's New: Apple answers 409 "Attribute 'whatsNew' cannot be edited" (2.1.0)
+    if (!/\b409\b[\s\S]*whatsNew/.test(e.message)) throw e;
+    console.log(`What's New left out (${l.attributes.locale}): Apple takes none on an app's first version.`);
+  }
+}
 
 // 5. Submit for review (reusing a review submission that was started but not sent)
 const open = (await api('GET', `/reviewSubmissions?filter[app]=${APP_ID}&filter[platform]=MAC_OS&filter[state]=READY_FOR_REVIEW`)).data[0];

@@ -45,6 +45,18 @@ export function storeNotes(changelog, version, store /* 'mac' | 'windows' */, ma
   return out;
 }
 
+// The section as Markdown for one platform's download (winget, Homebrew): the other platform's lines left out,
+// the own "Windows:" / "Mac:" prefix removed, <!-- download --> lines kept (that download has the update check etc.).
+export function platformNotes(body, platform /* 'mac' | 'windows' */) {
+  const other = platform === 'mac' ? 'Windows' : 'Mac', own = platform === 'mac' ? 'Mac' : 'Windows';
+  return stripComments(body).split('\n').flatMap(line => {
+    const m = line.match(/^(\s*- )(.*)$/), text = m ? m[2] : line;
+    if (text.startsWith(other + ':')) return [];
+    if (!text.startsWith(own + ':')) return [line];
+    return [(m ? m[1] : '') + text.slice(own.length + 1).trim().replace(/^./, c => c.toUpperCase())];
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // node scripts/channels/notes.mjs 2.0.2 mac|windows  → prints the notes (to check them before a release)
 if (process.argv[1]?.endsWith('notes.mjs')) {
   const [version, store] = process.argv.slice(2);

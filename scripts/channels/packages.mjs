@@ -7,7 +7,7 @@
 // .github/workflows/channels.yml does that. Set GITHUB_TOKEN to avoid the API's rate limit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { sectionWithHeading, stripComments } from './notes.mjs';
+import { sectionWithHeading, platformNotes } from './notes.mjs';
 
 const [version, out] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(version || '') || !out) { console.error('usage: node scripts/channels/packages.mjs <x.y.z> <out folder>'); process.exit(1); }
@@ -42,7 +42,7 @@ const files = { x64: `Cutout-${version}.exe`, arm64: `Cutout-${version}-arm64.ex
 const log = await get(`https://raw.githubusercontent.com/${REPO}/v${version}/CHANGELOG.md`, false);
 const { heading, body } = sectionWithHeading(log, version);
 const date = (heading.match(/^## \S+ \((\d{4}-\d\d-\d\d)\)/) || [])[1] || rel.published_at.slice(0, 10);
-const notes = stripComments(body).trim().split('\n').map(l => '  ' + l.trimEnd()).join('\n'); // no store markers (scripts/channels/notes.mjs)
+const notes = platformNotes(body, 'windows').split('\n').map(l => '  ' + l.trimEnd()).join('\n'); // winget is Windows only: no "Mac:" lines
 
 const base = `https://github.com/${REPO}/releases/download/v${version}`;
 const save = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text.trim() + '\n'); };
