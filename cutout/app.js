@@ -716,7 +716,7 @@
    *  both at 1× (the size they have in Figma). Returns true if it pasted something. */
   async function pasteText(text, html) {
     if (isFigmaCopy(html)) {
-      if (!can('figmaPaste')) { toast('Figma layers can’t be pasted here. Use Copy as PNG'); return true; }
+      if (!can('figmaPaste')) { toast('To edit Figma layers, select them in Figma, then open Cutout'); return true; }
       await pasteFigma(html);
       return true;
     }
@@ -795,7 +795,7 @@
     internalFresh = true;
     // Without the system clipboard (a host), the copy stays inside Cutout: Ctrl+V pastes it
     (can('clipboard') ? Platform.copyImage(clip.canvas) : Promise.resolve()).then(
-      () => toast(`${cuts ? 'Cut' : 'Copied'} ${label}`),
+      () => toast(`${cuts ? 'Cut' : 'Copied'} ${label}${can('clipboard') ? '' : '. Pastes in Cutout only'}`),
       () => {
         // The clipboard didn't take the image: a cut would have thrown the pixels away, so put
         // them back (unless something else was done since; then Undo still has them).
@@ -3359,6 +3359,8 @@
       if (!spaceDown) { spaceDown = true; updateCursor(); }
       return;
     }
+    // A shortcut the host also acts on (Figma: Ctrl+Alt+C copies properties) is the host's alone
+    if (TAKEN_KEYS.size && TAKEN_KEYS.has([ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', key.length === 1 ? key.toUpperCase() : e.key].filter(Boolean).join('+'))) return;
     if (ctrl && alt) {
       if (key === 'c') openCanvasDialog();
       else if (key === 'i') openImageDialog();
