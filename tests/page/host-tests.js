@@ -38,6 +38,22 @@ window.hostTests = async () => {
   const tol = $('#wandTol'); tol.value = '40'; tol.dispatchEvent(new Event('input', { bubbles: true })); tol.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
   check('settings are saved through the host, not localStorage', H.prefs && H.prefs.wandTol === 40 && localStorage.getItem('cutout.prefs.v1') === lsBefore, H.prefs ? String(H.prefs.wandTol) : 'none');
 
+  // Several layers as the document (the plugin opening a selection): placed, shown at their size,
+  // a scaled one keeping its original pixels, hidden ones hidden, nothing to undo
+  const big = image(400, 200), small = image(60, 40);
+  const opened = C.openLayersDocument(500, 300, [
+    { canvas: big, name: 'Photo', x: 10, y: 20, w: 200, h: 100 },
+    { canvas: small, name: 'Shape', x: 300, y: 50 },
+    { canvas: image(30, 30), name: 'Hidden', x: 0, y: 0, visible: false },
+  ]);
+  await wait(20);
+  const [lp, ls, lh] = opened;
+  check('several layers open as the document', S.layers.length === 3 && S.artboard.w === 500 && S.artboard.h === 300 && lp.x === 10 && ls.x === 300, `${S.layers.length} layers`);
+  check('a layer shown smaller keeps its original pixels', lp.canvas.width === 200 && lp.src === big && ls.canvas === small && !ls.src);
+  check('hidden layers stay hidden, nothing to undo', !lh.visible && $('#btnUndo').disabled && !C.isDirty());
+  const ex = C.exportDocument();
+  check('exportDocument hands over the original pixels too', ex.layers[0].src === big && ex.layers[1].src === null);
+
   // Opening the host's image: the document, no undo step, nothing unsaved; an earlier history is cleared
   C.addImageLayer(image(30, 30), 'Before'); await wait(10); // leaves an undo step behind
   const base = C.openImageDocument(image(200, 100), 'Card');
