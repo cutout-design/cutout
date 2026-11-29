@@ -125,6 +125,33 @@ window.fillTests = async () => {
       key('z', { ctrlKey: true }); await wait(30);
     }
 
+    // List rows with dividers, a notification across three rows: the dividers come back whole (shifts
+    // were once picked by the plain side of each line, so the row height was missing and two lines
+    // stopped short), and the rows' different labels outside the hole stay as they are
+    reset();
+    const rows = notice => image(700, 420, g => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 700, 420);
+      for (let r = 0; r < 8; r++) { const y = 20 + r * 48; g.fillStyle = '#e5e7eb'; g.fillRect(20, y + 47, 660, 1); g.fillStyle = '#334155'; g.font = '15px Segoe UI'; g.fillText(['Inbox', 'Drafts and notes', 'Sent', 'Archive of things', 'Spam', 'Trash', 'Starred items', 'Later'][r], 60, y + 29); g.fillText(String(r * 7 + 3), 640, y + 29); g.strokeStyle = '#64748b'; g.lineWidth = 1.5; g.strokeRect(28.5, y + 15.5, 16, 16); }
+      if (notice) { g.fillStyle = '#111827'; g.beginPath(); g.roundRect(206, 156, 288, 98, 14); g.fill(); g.fillStyle = '#fff'; g.font = '600 14px Segoe UI'; g.fillText('Trip saved', 246, 210); } });
+    C.addImageLayer(rows(true), 'Rows'); await wait(20);
+    C.setTool('marquee'); await drag(200, 150, 500, 260);
+    const b11 = layer().canvas; key('Backspace', { shiftKey: true });
+    const ok11 = await until(() => layer().canvas !== b11);
+    { const got = region(layer(), 200, 150, 300, 110), want = C.ctx2d(rows(false)).getImageData(200, 150, 300, 110).data; let off = 0; for (let i = 0; i < got.length; i += 4) if (Math.max(...[0, 1, 2].map(c => Math.abs(got[i + c] - want[i + c]))) > 4) off++;
+      check('divider lines come back whole across a list', ok11 && off <= 10, off + ' pixels off'); }
+    key('z', { ctrlKey: true }); await wait(30);
+
+    // A big box on a soft gradient with cards further away: nothing to rebuild, so it stays fast
+    reset();
+    C.addImageLayer(image(900, 700, g => { const gr = g.createLinearGradient(0, 0, 900, 700); gr.addColorStop(0, '#eef2ff'); gr.addColorStop(1, '#c7d2fe'); g.fillStyle = gr; g.fillRect(0, 0, 900, 700);
+      for (const [x, y, w, h] of [[60, 60, 260, 160], [620, 420, 220, 200]]) { g.beginPath(); g.roundRect(x + 0.5, y + 0.5, w, h, 16); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#e5e7eb'; g.stroke(); }
+      g.fillStyle = '#111827'; g.fillRect(390, 310, 170, 170); }), 'Gradient page'); await wait(20);
+    C.setTool('marquee'); await drag(380, 300, 570, 490);
+    const b12 = layer().canvas, t12 = performance.now(); key('Backspace', { shiftKey: true });
+    const ok12 = await until(() => layer().canvas !== b12), ms12 = Math.round(performance.now() - t12);
+    { const d = region(layer(), 380, 300, 190, 190); let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark++;
+      check('a box on a soft gradient fills fast', ok12 && dark === 0 && ms12 < 1500, ms12 + ' ms, ' + dark + ' dark pixels'); }
+    key('z', { ctrlKey: true }); await wait(30);
+
     // A word in a card, next to other words: plain card comes back. (Shifted copies of the card have
     // no seams whether they bring a word along or not, so this checks they don't.)
     reset();

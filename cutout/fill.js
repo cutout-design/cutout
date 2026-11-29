@@ -309,7 +309,7 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regi
   // the surroundings aren't flat, a pixel has nowhere to copy from, or the seams would show.
   const offsetFill = () => {
     const bw = maxX - minX + 1, bh = maxY - minY + 1, holeN = mask0.reduce((a, v) => a + v, 0);
-    if (holeN > 40000) return false; // (about 1 s at this size, and it grows fast)
+    if (holeN > 40000) return false; // (about 1 s at this size on flat UI, and it grows fast)
     const known = i => !mask0[i];
     const cd = (a, b) => Math.max(Math.abs(col0[a * 4] - col0[b * 4]), Math.abs(col0[a * 4 + 1] - col0[b * 4 + 1]), Math.abs(col0[a * 4 + 2] - col0[b * 4 + 2]), Math.abs(col0[a * 4 + 3] - col0[b * 4 + 3]));
     // flat: in a band around the hole, nearly all pixels equal their right and lower neighbours
@@ -322,20 +322,37 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regi
       band++; if (d <= 2) flat++; else if (d >= 6) edges.push(i);
     }
     if (!band || flat < band * 0.85 || !edges.length) return false;
+    // something to rebuild: an edge has to reach the hole (a gradient or a plain page with cards further
+    // away is the smooth fill's job, and the cuts are slow on it). Also counts the rim, for the seam limit.
+    let rim = 0, rimEdges = 0;
+    for (let y = Math.max(0, minY - 1); y <= Math.min(H0 - 1, maxY + 1); y++) for (let x = Math.max(0, minX - 1); x <= Math.min(W0 - 1, maxX + 1); x++) {
+      const i = y * W0 + x; if (mask0[i]) continue;
+      const nb = [x > 0 ? i - 1 : -1, x < W0 - 1 ? i + 1 : -1, i >= W0 ? i - W0 : -1, i < N0 - W0 ? i + W0 : -1];
+      if (!nb.some(j => j >= 0 && mask0[j])) continue;
+      rim++; if (nb.some(j => j >= 0 && !mask0[j] && cd(i, j) >= 6)) rimEdges++;
+    }
+    if (rimEdges < 2) return false;
+    const started = Date.now();
     // candidate shifts: those that carry the most edge pixels onto the same color
     // (Small shifts are left out: any shift along a straight edge matches it, so they'd crowd out the
     // ones that line up a repeated card. Each pick also brings its opposite, the same repeat.)
     const pick = (horiz) => {
       const span = horiz ? W0 : H0, score = new Float64Array(2 * span), ext = horiz ? bw : bh;
       // only edge pixels that change along the shift (a horizontal line matches every sideways shift)
-      const step = horiz ? 1 : W0, along = edges.filter(i => { const a = horiz ? i % W0 : (i / W0) | 0;
-        return (a > 0 && known(i - step) && cd(i, i - step) > 2) || (known(i + step) && cd(i, i + step) > 2); });
+      // and a match counts only when the edge itself comes along: the pixel and its neighbour across the
+      // edge both land on the same colors (the plain side of an edge alone matches any shift)
+      const step = horiz ? 1 : W0, along = [], across = [];
+      for (const i of edges) { const a = horiz ? i % W0 : (i / W0) | 0;
+        if (a > 0 && known(i - step) && cd(i, i - step) > 2) { along.push(i); across.push(-step); }
+        else if (known(i + step) && cd(i, i + step) > 2) { along.push(i); across.push(step); } }
       for (let d = Math.max(8, Math.round(ext / 10)); d < span; d++) for (const s of [d, -d]) {
         let n = 0;
-        for (const i of along) {
-          const x = i % W0, y = (i / W0) | 0, xx = horiz ? x + s : x, yy = horiz ? y : y + s;
+        for (let e = 0; e < along.length; e++) {
+          const i = along[e], x = i % W0, y = (i / W0) | 0, xx = horiz ? x + s : x, yy = horiz ? y : y + s, o = across[e];
           if (xx < 0 || yy < 0 || xx >= W0 || yy >= H0) continue;
-          const j = yy * W0 + xx; if (known(j) && cd(i, j) <= 1) n++;
+          const j = yy * W0 + xx, j2 = j + o, a2 = horiz ? xx + o : yy + o / W0;
+          if (a2 < 0 || a2 >= span) continue;
+          if (known(j) && known(j2) && cd(i, j) <= 1 && cd(i + o, j2) <= 1) n++;
         }
         score[s + span] = n;
       }
@@ -359,8 +376,9 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regi
     // costs: how much what two shifts put at the same place differs. Any visible difference costs a
     // fixed step on top, so breaking a faint edge (white card on a near-white page) costs as much as a
     // strong one; with squared differences alone, a lump of page color in a card was cheaper than
-    // the right seam.
-    const BIG = 1e7, d2 = (a, b) => { if (a < 0 || b < 0) return BIG; const e = cd(a, b); return e <= 2 ? e * e : 400 + e * e; };
+    // the right seam. Differences of up to 2 levels cost nothing: on a gradient or a soft shadow every
+    // pair cost a little, which made each cut slow (seconds) for no better result.
+    const BIG = 1e7, d2 = (a, b) => { if (a < 0 || b < 0) return BIG; const e = cd(a, b); return e <= 2 ? 0 : 400 + e * e; };
     // unary: a hole pixel next to a known pixel k: the copy must agree with the original at k. And
     // copying a busy pixel (one that differs from a neighbour) costs a little: a word copied into the
     // middle of the hole has no seams either, but plain background is what belongs there. Edges the
@@ -464,14 +482,17 @@ function cutoutPatchFill(data, W0, H0, mask0, force) { // force: 'offset', 'regi
     const failedAt = new Int32Array(K).fill(-1); let changes = 0;
     for (let cycle = 0; cycle < 6; cycle++) {
       const before = changes;
-      for (let k = 0; k < K; k++) { const a = cycle % 2 ? K - 1 - k : k; if (failedAt[a] === changes) continue; if (expand(a)) changes++; else failedAt[a] = changes; }
+      for (let k = 0; k < K; k++) {
+        if (Date.now() - started > 5000) return false; // a safety stop (normally well under 2 s): leave it to the others
+        const a = cycle % 2 ? K - 1 - k : k; if (failedAt[a] === changes) continue; if (expand(a)) changes++; else failedAt[a] = changes; }
       if (changes === before) break;
     }
-    // accept only near-seamless results (exact copies cost about 0.1 a pixel, the notification over
-    // the cards about 5; a selection cutting through a tag and an icon, a mess, about 23)
+    // accept only near-seamless results, measured per rim pixel (seams grow with length, not area):
+    // the notification over the cards costs about 130, a selection cut through a tag and an icon,
+    // a mess, about 340, one cut through the notification itself thousands
     let seam = 0; for (let p = 0; p < n; p++) seam += unary[p * K + lab[p]];
     for (let t = 0; t < pairs.length; t += 2) seam += V(pairs[t], pairs[t + 1], lab[pairs[t]], lab[pairs[t + 1]]);
-    if (seam > n * 10) return false;
+    if (seam > rim * 250) return false;
     for (let p = 0; p < n; p++) { const i = holes[p], j = src[p * K + lab[p]]; for (let c = 0; c < 4; c++) data[i * 4 + c] = col0[j * 4 + c]; }
     return true;
   };
