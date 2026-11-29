@@ -4,7 +4,7 @@ Effective date: November 29, 2026
 
 **Cutout collects nothing about you.** There's no account, no analytics, no ads, and no tracking. Nothing you open, paste, or make is sent to us or to anyone else.
 
-This page covers the Cutout app for Windows and Mac, the browser version at app.cutout.design, the Cutout plugin for Figma, and the website at cutout.design.
+This page covers the Cutout app for Windows and Mac, the browser version at app.cutout.design, the Cutout plugin for Figma and FigJam, and the website at cutout.design.
 
 ## Your images
 
@@ -30,7 +30,7 @@ Dragging a layer out of Cutout writes a temporary PNG file for the drag. Cutout 
 
 ## Figma plugin
 
-Cutout is also a plugin for Figma, called Cutout Image Editor. It never goes online: Figma lets it reach no websites, and it downloads nothing, not even images. It reads them through Figma.
+Cutout is also a plugin for Figma and FigJam, called Cutout Image Editor. It never goes online: Figma lets it reach no websites, and it downloads nothing, not even images. It reads them through Figma.
 
 - It reads only the layers you select when you open it, and the file's color profile.
 - It changes your file only when you press Done, as one undo step. Cancel changes nothing.
