@@ -4014,6 +4014,7 @@
       selectOnly(id);
     }
     changed();
+    if (e.detail === 2 && !e.shiftKey && !e.ctrlKey && !e.metaKey) startRename(id); // double-click
   });
   layersEl.addEventListener('contextmenu', e => {
     const li = e.target.closest('.layer');
@@ -4024,14 +4025,9 @@
     changed();
     showMenu(layerMenu(), e.clientX, e.clientY);
   });
-  // Rename: double-click the row, F2, or right-click → Rename.
-  // (A click redraws the list, so the double-click's target can be a row that no longer exists —
-  //  find the row under the pointer instead.)
-  layersEl.addEventListener('dblclick', e => {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    const li = el && el.closest('#layers .layer');
-    if (li && !el.closest('.eye')) startRename(+li.dataset.id);
-  });
+  // Rename: double-click the row, F2, or right-click → Rename. (The double-click is the click
+  // handler's second click, e.detail 2: the first click rebuilds the list, and with the row replaced
+  // between the clicks Chromium sends no dblclick at all.)
   function startRename(id) {
     const l = getLayer(id);
     const li = l && layersEl.querySelector(`.layer[data-id="${id}"]`);
@@ -4149,12 +4145,15 @@
   function resize() {
     dpr = window.devicePixelRatio || 1;
     const r = stage.getBoundingClientRect();
-    vc.width = Math.max(1, Math.round(r.width * dpr));
-    vc.height = Math.max(1, Math.round(r.height * dpr));
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (vc.width !== w) vc.width = w; // setting a canvas's size clears it, even to the same size
+    if (vc.height !== h) vc.height = h;
     if (!booted) { booted = true; readColors(); }
     if (!state.layers.length) fitView(true); // keep an empty artboard centered as the window settles
     else if (viewFit) fitView(viewFit.capAt100); // an image just opened: keep it fitted while the window settles
-    requestRender();
+    // Draw now, not at the next frame: the cleared canvas would show in between, and while the window
+    // is being resized the artboard blinked out (ResizeObserver runs before paint, so this frame has it)
+    render();
   }
   new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize', resize);

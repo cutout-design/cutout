@@ -31,15 +31,26 @@ window.panelTests = async () => {
     S.selected = new Set([S.layers[0].id]); S.active = S.layers[0].id; C.changed();
     const ox0 = V.ox, oy0 = V.oy, s0 = V.s, sw0 = stage.getBoundingClientRect().width;
     const x0 = hx();
-    ptr('pointerdown', x0); ptr('pointermove', x0 - 60); ptr('pointermove', x0 - 100); await frames(); await wait(150); // (the line fades in over 0.1 s)
+    ptr('pointerdown', x0); ptr('pointermove', x0 - 60); ptr('pointermove', x0 - 100); await frames();
     const sw1 = stage.getBoundingClientRect().width;
     check('dragging the handle 100 px left widens the panel by 100', pw() === 332, `${pw()} px`);
-    check('...while dragging, the handle shows its line and the cursor stays', h.classList.contains('dragging') && document.body.classList.contains('panel-resizing') && getComputedStyle(h, '::after').opacity === '1');
+    check('...while dragging, the resize cursor stays and no line shows (as in Figma)', h.classList.contains('dragging') && document.body.classList.contains('panel-resizing') && getComputedStyle(document.body).cursor === 'ew-resize' && getComputedStyle(h, '::after').opacity === '0');
     check('...the canvas re-sizes with it', Math.abs(sw1 - (sw0 - 100)) <= 1 && Math.abs(vc.width - Math.round(sw1 * dpr)) <= 1, `stage ${sw0} → ${sw1}, canvas ${vc.width}`);
     check('...and the image stays where it was (no jump, no re-fit)', V.ox === ox0 && V.oy === oy0 && V.s === s0, `${ox0},${oy0} → ${V.ox},${V.oy}`);
     check('...nothing is saved until the drag ends', saved() === 232, `saved ${saved()}`);
     ptr('pointerup', x0 - 100); await frames();
     check('letting go keeps the width and remembers it', pw() === 332 && saved() === 332 && !h.classList.contains('dragging') && !document.body.classList.contains('panel-resizing'), `${pw()} px, saved ${saved()}`);
+    // The canvas is drawn in the same frame it changes size (a resize clears it; drawing only at the next
+    // frame made the artboard blink out while the window was being resized)
+    const drawnOnResize = await new Promise(done => {
+      const ro = new ResizeObserver(() => { ro.disconnect(); // runs right after Cutout's own (observers run in order)
+        const g = vc.getContext('2d'), L = S.layers[0], px = g.getImageData(Math.round(V.ox + (L.x + 200) * V.s), Math.round(V.oy + (L.y + 150) * V.s), 1, 1).data;
+        done(Array.from(px)); });
+      ro.observe(stage);
+      requestAnimationFrame(() => { const x = hx(); ptr('pointerdown', x); ptr('pointermove', x - 30); ptr('pointerup', x - 30); });
+    });
+    check('the canvas is drawn as soon as it changes size, before the next frame (no blank flash)', drawnOnResize[3] === 255 && drawnOnResize[2] > 200 && drawnOnResize[0] < 80, drawnOnResize.join(','));
+    await frames();
 
     // Limits
     let x = hx(); ptr('pointerdown', x); ptr('pointermove', x - 2000); await frames();

@@ -7,6 +7,8 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Flatten: select two or more layers and press Ctrl+E (as in Figma), click Flatten in the options bar, or right-click, to merge them into one layer. Ctrl+E no longer means Save as (Ctrl+Shift+S still does).
 - Canvas size (Ctrl+Alt+C), Trim to content (Ctrl+Alt+T) and Image size (Ctrl+Alt+I) work from the keyboard on layouts where Ctrl+Alt types characters, such as US-International. Before, those shortcuts did nothing there.
 - The Layers panel can be resized: drag its left edge, or double-click the edge for the default width. Cutout remembers the width. With the keyboard, Tab to the edge and use the arrow keys.
+- Double-clicking a layer in the Layers panel renames it again. It had stopped working.
+- The artboard no longer disappears for a moment while the window is being resized.
 
 ## 2.0.2 (2026-11-28)
 

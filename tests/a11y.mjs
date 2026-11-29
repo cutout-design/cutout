@@ -178,6 +178,14 @@ export default async function a11yTests({ send, ev, wait }) {
   check('...and gets its chosen width back when the window widens', wide.w === room, JSON.stringify(wide));
   await key('Enter'); await key('Escape');
   check('Esc leaves the handle', (await focused()) === 'body', await focused());
+  // 9c. A real double-click on a layer row's name opens the name field (the first click redraws the list)
+  const nr = JSON.parse(await ev(`(() => { const S = window.Cutout.state; S.selected.clear(); S.active = null; window.Cutout.changed(); return JSON.stringify(document.querySelector('#layers .layer .name').getBoundingClientRect()); })()`));
+  const nx = nr.left + 20, ny = nr.top + nr.height / 2;
+  for (const [type, clickCount] of [['mousePressed', 1], ['mouseReleased', 1], ['mousePressed', 2], ['mouseReleased', 2]]) await send('Input.dispatchMouseEvent', { type, x: nx, y: ny, button: 'left', clickCount });
+  await wait(120);
+  st = await ev(`JSON.stringify({ input: !!document.querySelector('#layers .layer .name input'), focused: document.activeElement.tagName, value: document.activeElement.value })`);
+  check('double-clicking a layer name starts renaming it', JSON.parse(st).input && JSON.parse(st).focused === 'INPUT', st);
+  await key('Escape'); await wait(60);
   // 10. Reduced motion
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await wait(100);
   const td = await ev(`getComputedStyle(document.querySelector('#toast')).transitionDuration`);
