@@ -169,6 +169,11 @@
   .menu small { font-size: 13px; font-weight: 400; color: var(--muted); }
   .menu .group { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
   .menu .group:not(:has(> :not([hidden]))) { display: none; }
+  /* Hero: on Windows and Mac the same Download menu as that platform's card below; elsewhere a link to the cards */
+  .hero .get { position: relative; display: inline-flex; }
+  .hero .get > [hidden] { display: none; }
+  .hero .menu { text-align: left; }
+  .hero .cmd-box { max-width: 420px; margin: 16px auto 0; text-align: left; }
   .cmd-box { margin-top: 14px; }
   .cmd { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 3px 3px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
   .cmd code span { white-space: nowrap; } /* breaks only between words */
@@ -223,12 +228,14 @@
       <h1>Quick image fixes that fit the way you work</h1>
       <p class="lede">Cut out backgrounds, clean up screenshots, and line&nbsp;up layers, then copy the result back into your design.</p>
       <div class="cta">
-        <a class="btn primary" href="#download" id="heroDl">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg>
-          <span>Download Cutout</span>
-        </a>
+        <div class="get">
+          <a class="btn primary" href="#download" id="heroDl"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg><span>Download Cutout</span></a>
+          <button class="btn primary" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuHero" id="heroGet" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg><span>Download</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+          <div class="menu" role="menu" id="menuHero" aria-labelledby="heroGet" hidden></div>
+        </div>
         <a class="btn ghost desktop-only" href="https://app.cutout.design/">Use It in Your Browser</a>
       </div>
+      <div class="cmd-box" id="cmdHero" hidden><div class="cmd"><code></code><button class="copy" type="button" aria-label="Copy the command" title="Copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2A1.8 1.8 0 0 0 8.8 2H4a2 2 0 0 0-2 2v4.8a1.8 1.8 0 0 0 1.2 1.7"/></svg></button></div><p class="cmd-note">Copied. Paste it into Terminal.</p></div>
       <p class="fine">Free for Windows and Mac</p>
       <div class="shot">
         <div class="anim" role="button" tabindex="0" aria-label="Pause animation" aria-describedby="heroDesc">
@@ -430,7 +437,7 @@
     }
   })();
 
-  // Download menus on the Windows and Mac cards (menu button pattern: arrow keys, Home, End, Esc, Tab).
+  // Download menus on the Windows and Mac cards and the hero (menu button pattern: arrow keys, Home, End, Esc, Tab).
   // winget and Homebrew copy their command and show it under the menu, with a Copy button to copy again.
   (() => {
     const announce = document.querySelector('#dlAnnounce');
@@ -439,13 +446,13 @@
       try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Paste it into Terminal.'; say('Command copied'); }
       catch { note.textContent = 'Copy the command and paste it into Terminal.'; }
     };
-    for (const btn of document.querySelectorAll('.dl .get > button')) {
+    for (const btn of document.querySelectorAll('.get > button[aria-haspopup]')) {
       const menu = document.getElementById(btn.getAttribute('aria-controls'));
-      const box = btn.closest('.card').querySelector('.cmd-box');
+      const box = btn.closest('.card, .hero').querySelector('.cmd-box');
       const items = () => [...menu.querySelectorAll('[role="menuitem"]')].filter(i => !i.hidden);
       const close = (focus) => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); };
       const open = (first) => {
-        for (const m of document.querySelectorAll('.dl .menu:not([hidden])')) if (m !== menu) m.hidden = true, document.querySelector('[aria-controls="' + m.id + '"]').setAttribute('aria-expanded', 'false');
+        for (const m of document.querySelectorAll('.get .menu:not([hidden])')) if (m !== menu) m.hidden = true, document.querySelector('[aria-controls="' + m.id + '"]').setAttribute('aria-expanded', 'false');
         menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
         if (first !== undefined) { const it = items(); it[first < 0 ? it.length - 1 : 0]?.focus(); }
       };
@@ -474,22 +481,17 @@
     }
   })();
 
-  // Point the main button at the visitor's platform
-  const DL = 'https://github.com/cutout-design/cutout/releases/download/v__VERSION__', WIN_URL = DL + '/Cutout-__VERSION__.exe', WIN_ARM_URL = DL + '/Cutout-__VERSION__-arm64.exe', MAC_URL = DL + '/Cutout-__VERSION__.dmg'; // the version placeholders are filled in at deploy (.github/workflows/website.yml)
+  // The hero: on Windows or a Mac, that platform's Download menu (the same items as its card below,
+  // so a store or winget unhidden there shows here too); elsewhere the button links to the cards
   (() => {
     // An iPad asks for the desktop site and says "Macintosh"; it has touch points, a Mac doesn't
     const ua = navigator.userAgent, mac = /Macintosh|Mac OS X/.test(ua) && navigator.maxTouchPoints < 2, win = /Windows/.test(ua);
-    const os = mac ? 'mac' : win ? 'win' : null;
-    if (!os) return;
-    // One click: the hero button downloads the right file (links filled in once releases are public)
-    const dl = document.querySelector('#heroDl');
-    dl.href = mac ? MAC_URL : WIN_URL;
-    dl.querySelector('span').textContent = mac ? 'Download for Mac' : 'Download for Windows';
-    // Windows on ARM: every browser's user agent says x64 there, but Edge and Chrome can tell the real
-    // processor. Elsewhere x64 stays, which Windows on ARM also runs (emulated).
-    if (win && navigator.userAgentData?.getHighEntropyValues) {
-      navigator.userAgentData.getHighEntropyValues(['architecture']).then(v => { if (v.architecture === 'arm') dl.href = WIN_ARM_URL; }).catch(() => {});
-    }
+    if (!mac && !win) return;
+    const menu = document.querySelector('#menuHero'), btn = document.querySelector('#heroGet');
+    for (const n of document.querySelector(mac ? '#menuMac' : '#menuWin').children) menu.append(n.cloneNode(true));
+    btn.querySelector('span').textContent = mac ? 'Download for Mac' : 'Download for Windows';
+    btn.hidden = false;
+    document.querySelector('#heroDl').hidden = true;
   })();
 </script>
 </body>
