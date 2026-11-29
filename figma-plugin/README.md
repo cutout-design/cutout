@@ -28,8 +28,8 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   (a white fill and border, a shadow, round corners; on by default, the user can turn it off): Cutout
   edits only the image and keeps the frame setting, and new images from Cutout come back with the frame
   on, as a paste would. FigJam's own objects (stickies, shapes, code blocks, tables, stamps…) open as
-  pictures of their box: left alone they stay what they are, edited they become images in their own look
-  (no frame; their shadow, outside the box, isn't in the picture). Connectors are never deleted with an
+  pictures, outlines and shadows included: left alone they stay what they are, edited they become images
+  in their own look (no frame). Connectors are never deleted with an
   object: they join its image, the image it was flattened into, or stay loose when it was deleted.
   Connectors open too (select shapes with their arrows and flatten them into one picture); a connector
   goes where its ends are, so moving it alone in Cutout leaves it in place. Sections are refused:

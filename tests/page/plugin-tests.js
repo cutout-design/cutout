@@ -121,6 +121,17 @@ window.pluginTests = async () => {
     key('z', { ctrlKey: true }); await wait(50);
     await done();
     check('...undone, it stays what it is (Done changes nothing)', !!last('cancel') && !last('doneLayers') && !$('#btnFlatten').disabled, sent.map(m => m.type).join());
+    // A FigJam object pictured with an empty margin around it (layers.js framedPicture): the margin is
+    // trimmed off, and its place in Figma follows (what goes back on Done)
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 40, h: 30 }, parentId: '0:1', profile: 'SRGB',
+      layers: [{ nodeId: '2:5', name: 'Circle', kind: 'render', framed: true, bytes: await png(80, 60, g => { g.fillStyle = 'rgb(200,30,40)'; g.fillRect(20, 15, 30, 20); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(20, 15, 8, 20); }), rect: { x: 0, y: 0, w: 40, h: 30 }, index: 0, px: null, tagged: false, w: 40, h: 30 }] });
+    const fl = S.layers[0], trimmedOk = fl.canvas.width === 30 && fl.canvas.height === 20 && fl.x === 0 && fl.y === 0 && S.artboard.w === 30 && S.artboard.h === 20;
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    const dlf = last('doneLayers'), opf = dlf && dlf.ops[0];
+    check('a FigJam object opened with a margin: the margin is trimmed, layer and artboard, and its Figma place follows', trimmedOk && !!opf && opf.opened.rect.x === 10 && opf.opened.rect.y === 7.5 && opf.opened.rect.w === 15 && opf.opened.rect.h === 10 && opf.action === 'replace' && opf.w === 30 && dlf.union.x === 10 && dlf.union.w === 15,
+      `layer ${fl.canvas.width} × ${fl.canvas.height} at ${fl.x}, ${fl.y}, artboard ${S.artboard.w} × ${S.artboard.h}; ${opf ? JSON.stringify(opf.opened.rect) + ' ' + opf.action + ', union ' + JSON.stringify(dlf.union) : sent.map(m => m.type).join()}`);
+
     // A photo is already pixels: Flatten stays off for it alone
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 120, h: 80 }, parentId: '0:1', layers: [{ nodeId: '3:9', name: 'Photo', kind: 'image', bytes: await png(240, 160, picture(240, 160)), rect: { x: 0, y: 0, w: 120, h: 80 }, index: 0, px: { width: 240, height: 160 }, tagged: false, density: 2, w: 120, h: 80 }], profile: 'SRGB' });
     selectAll(); await wait(20);

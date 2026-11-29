@@ -109,8 +109,11 @@ export default async function figjamTests({ root }) {
     st.section.appendChild(n);
     await run(code, st, [n]);
     const m = st.calls.posted[0], l = m && m.layers && m.layers[0], ex = st.calls.exports[0];
-    const box = type !== 'HIGHLIGHT'; // (a highlight is a vector: it has render bounds)
-    if (!m || m.type !== 'openLayers' || l.kind !== 'render' || l.rect.x !== 50 || l.rect.w !== 240 || !ex || !!ex.useAbsoluteBounds !== box) wrong.push(`${type}: ${m ? m.type + ' ' + (l && l.kind) + (ex ? ' abs ' + !!ex.useAbsoluteBounds : '') : st.calls.closed}`);
+    // pictured through a frame 40 px around the box (an outline or shadow outside the box is kept), a
+    // highlight (a vector, with render bounds) as it is
+    const framed = type !== 'HIGHLIGHT';
+    const right = framed ? l && l.framed && l.rect.x === 10 && l.rect.w === 320 && ex && ex.frame && ex.inside === '40,40' : l && !l.framed && l.rect.x === 50 && l.rect.w === 240 && ex && !ex.frame;
+    if (!m || m.type !== 'openLayers' || l.kind !== 'render' || !right) wrong.push(`${type}: ${m ? m.type + ' ' + (l && l.kind) + ' ' + JSON.stringify(l && l.rect) + (ex ? ' frame ' + !!ex.frame : '') : st.calls.closed}`);
   }
   check('stickies, shapes, code blocks, tables, widgets, washi tape, stamps and highlights open as pictures', !wrong.length, wrong.join('; '));
   // Sections: Figma gives no exact place for their picture (it adds the title and padding)
@@ -134,9 +137,10 @@ export default async function figjamTests({ root }) {
     await run(code, st, [k]);
     const m = st.calls.posted[0], o = m.layers[0];
     const said = await done(st, { type: 'doneLayers', k: m.k, union: m.union, parentId: m.parentId, topIndex: 0,
-      ops: [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: 200 * m.k, h: 200 * m.k }], added: [], order: [o.nodeId] });
+      ops: [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: o.rect.w * m.k, h: o.rect.h * m.k }], added: [], order: [o.nodeId] });
     const img = st.calls.created[0];
-    check('an edited sticky becomes an image in its place, as a plain picture (its look is in its pixels)', said === 'Done: 1 updated' && k.removed && !!img && img.name === 'Note' && tr(img) === '300, 100' && img.width === 200 && img.fills.length === 1 && img.effects.length === 0, `${said}; ${img ? img.fills.length + ' fills at ' + tr(img) : 'no image'}`);
+    // (pictured 40 px around its box; the plugin window trims the empty margin, not played here)
+    check('an edited sticky becomes an image in its place, as a plain picture (its look is in its pixels)', said === 'Done: 1 updated' && k.removed && !!img && img.name === 'Note' && tr(img) === '260, 60' && img.width === 280 && img.fills.length === 1 && img.effects.length === 0, `${said}; ${img ? img.fills.length + ' fills at ' + tr(img) : 'no image'}`);
     check('...and a connector joined to it joins the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorEnd.endpointNodeId === 'other', c.connectorStart.endpointNodeId);
   }
   // Connectors are never deleted along with an object (FigJam deletes them when their object goes)
@@ -207,9 +211,9 @@ export default async function figjamTests({ root }) {
     const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: k.id, position: { x: 30, y: 170 } }, connectorEnd: { endpointNodeId: 'other', magnet: 'AUTO' } }); st.section.appendChild(c);
     await run(code, st, [k]);
     const m = st.calls.posted[0], o = m.layers[0];
-    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: 200 * m.k, h: 200 * m.k }]);
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: o.rect.w * m.k, h: o.rect.h * m.k }]);
     const img = st.calls.created[0];
-    check('a connector end pinned to a spot keeps its spot on the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorStart.position && c.connectorStart.position.x === 30 && c.connectorStart.position.y === 170, JSON.stringify(c.connectorStart));
+    check('a connector end pinned to a spot keeps its spot on the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorStart.position && img.x + c.connectorStart.position.x === 30 && img.y + c.connectorStart.position.y === 170, JSON.stringify(c.connectorStart)); // (the same canvas point: the image starts 40 px before the box)
   }
   {
     const st = stage(), img = st.image(0, 0, 480, 300), n = st.node('STICKY', { noRender: true }); st.section.appendChild(n);

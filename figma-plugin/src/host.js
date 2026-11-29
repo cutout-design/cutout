@@ -156,7 +156,8 @@
   window.addEventListener('message', async e => {
     const msg = e.data && e.data.pluginMessage;
     if (!msg || msg.type !== 'openLayers') return;
-    const k = msg.k, U = msg.union, decoded = [];
+    const k = msg.k, decoded = [];
+    let U = msg.union;
     from = null;
     try { for (const l of msg.layers) decoded.push(await decodeRaw(l.bytes)); }
     catch (_) { send({ type: 'close', message: 'Couldn’t read a layer' }); return; }
@@ -165,9 +166,22 @@
       send({ type: 'close', message: 'A photo’s rotation isn’t supported yet' }); return;
     }
     useFileProfile(msg.profile);
-    const items = msg.layers.map((l, i) => {
-      const b = decoded[i], c = rawCanvas(b);
+    const canvases = msg.layers.map((l, i) => {
+      const b = decoded[i];
+      let c = rawCanvas(b);
       if (b.close) b.close();
+      // a FigJam object pictured with a margin around it (layers.js framedPicture): the empty margin is
+      // trimmed off, so the layer is just what's drawn; its place in Figma follows (opened.rect)
+      if (l.framed) { const t = trimEmpty(c); if (t) { c = t.canvas; l.rect = { x: l.rect.x + t.x / k, y: l.rect.y + t.y / k, w: c.width / k, h: c.height / k }; } }
+      return c;
+    });
+    // ...and the artboard is what the layers cover, without those margins (Done maps back through it)
+    if (msg.layers.some(l => l.framed)) {
+      const rs = msg.layers.map(l => l.rect), x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y));
+      U = { x: x0, y: y0, w: Math.max(...rs.map(r => r.x + r.w)) - x0, h: Math.max(...rs.map(r => r.y + r.h)) - y0 };
+    }
+    const items = msg.layers.map((l, i) => {
+      const c = canvases[i];
       const x = Math.round((l.rect.x - U.x) * k), y = Math.round((l.rect.y - U.y) * k);
       // a photo keeps its pixels and is shown at its Figma size; a rendered layer is already at k×
       const w = l.kind === 'image' ? Math.round(l.rect.w * k) : c.width, h = l.kind === 'image' ? Math.round(l.rect.h * k) : c.height;
@@ -189,6 +203,17 @@
     if (msg.shrunk) C.toast(msg.shrunk);
   });
 
+  /** The canvas without its fully transparent edges, and where that starts: { canvas, x, y }; null
+   *  when nothing is to trim (or nothing is drawn at all). */
+  function trimEmpty(c) {
+    const { width: w, height: h } = c, d = P.getData(c).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0 || (x0 === 0 && y0 === 0 && x1 === w - 1 && y1 === h - 1)) return null;
+    const t = P.makeCanvas(x1 - x0 + 1, y1 - y0 + 1); // (the same color space as c: the numbers stay)
+    P.ctx2d(t).drawImage(c, -x0, -y0);
+    return { canvas: t, x: x0, y: y0 };
+  }
   /** True if two canvases hold the same pixels (an undo can rebuild an equal canvas). */
   function samePixels(a, b) {
     if (a === b) return true;

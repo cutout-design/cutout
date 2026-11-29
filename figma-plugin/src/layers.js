@@ -36,19 +36,20 @@ function figjamRefusal(n) {
   if (n.type === 'SECTION') return 'Sections can’t be opened yet. Select what’s in them';
   return null;
 }
-/** A connector's picture with a known place: FigJam gives a connector no render bounds and a box that
- *  leaves out its line width and arrowheads (a straight one has no height), so a copy of it goes into a
- *  temporary see-through frame around its box, plus a margin, and the frame's picture is taken: a frame's
- *  picture is exactly the frame. The copy keeps the same ends; frame and copy are removed again. Checked
- *  in FigJam desktop (the picture lands on the connector exactly). */
-const CONNECTOR_MARGIN = n => Math.max(40, (typeof n.strokeWeight === 'number' ? n.strokeWeight : 2) * 8);
+/** A picture with a known place for FigJam's own objects (stickies, shapes, code blocks, tables,
+ *  connectors): FigJam gives them no render bounds, and their box leaves out what's drawn outside it (a
+ *  shape's outline, half outside; a sticky's shadow; a connector's line width and arrowheads, a straight
+ *  one's box has no height). So a copy goes into a temporary see-through frame around the box plus a
+ *  margin, and the frame's picture is taken: a frame's picture is exactly the frame. Frame and copy are
+ *  removed again; the plugin window trims the empty margin off (host.js). Checked in FigJam desktop. */
+const MARGIN = n => Math.max(40, (typeof n.strokeWeight === 'number' ? n.strokeWeight : 2) * 8);
 async function framedPicture(n, r, k) {
   const bb = n.absoluteBoundingBox, f = figma.createFrame();
   let copy = null;
   try {
     f.fills = []; f.clipsContent = true; f.x = r.x; f.y = r.y; f.resizeWithoutConstraints(r.w, r.h);
     copy = n.clone(); f.appendChild(copy);
-    copy.x = bb.x - r.x; copy.y = bb.y - r.y; // (inside the frame: back where the connector is)
+    copy.x = bb.x - r.x; copy.y = bb.y - r.y; // (inside the frame: back where the object is)
     return await f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
   } finally {
     try { if (copy && !copy.removed) copy.remove(); } catch (_) { /* goes with the frame */ }
@@ -184,15 +185,13 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
 
   const items = [];
   for (const n of nodes) {
-    if (FIGJAM && n.type === 'CONNECTOR') { // (see framedPicture)
-      const bb = n.absoluteBoundingBox, M = CONNECTOR_MARGIN(n);
+    // FigJam's own objects have no render bounds: pictured through a frame around their box (framedPicture)
+    if (FIGJAM && !n.absoluteRenderBounds && n.absoluteBoundingBox) {
+      const bb = n.absoluteBoundingBox, M = MARGIN(n);
       items.push({ node: n, kind: 'render', framed: true, rect: { x: bb.x - M, y: bb.y - M, w: bb.width + M * 2, h: bb.height + M * 2 } });
       continue;
     }
-    // (FigJam's own objects, stickies, shapes, sections, connectors…, have no render bounds: their box
-    // stands in, and they're rendered at exactly that box, any shadow outside it left out)
-    const box = !n.absoluteRenderBounds && FIGJAM && n.absoluteBoundingBox;
-    const rb = n.absoluteRenderBounds || box;
+    const rb = n.absoluteRenderBounds;
     if (!rb || rb.width <= 0 || rb.height <= 0) continue; // nothing visible
     const img = plainImage(n), image = img && figma.getImageByHash(img.imageHash);
     if (image) {
@@ -206,7 +205,7 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
         continue;
       }
     }
-    items.push({ node: n, kind: 'render', box: !!box, rect: { x: rb.x, y: rb.y, w: rb.width, h: rb.height } });
+    items.push({ node: n, kind: 'render', rect: { x: rb.x, y: rb.y, w: rb.width, h: rb.height } });
   }
   if (!items.length) { close('Nothing visible to open'); return; }
   const x0 = Math.min(...items.map(it => it.rect.x)), y0 = Math.min(...items.map(it => it.rect.y));
@@ -224,13 +223,13 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
     if (it.kind === 'render') {
-      try { it.bytes = it.framed ? await framedPicture(it.node, it.rect, k) : await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, ...(it.box ? { useAbsoluteBounds: true } : {}) }); }
+      try { it.bytes = it.framed ? await framedPicture(it.node, it.rect, k) : await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } }); }
       catch (_) { close(`Couldn’t open “${it.node.name}”`); return; }
     }
   }
   const opened = items.map(it => ({
     // density: image pixels per Figma pixel at the image's 100% (1, or what this plugin tagged on its own bitmaps)
-    nodeId: it.node.id, name: it.node.name, kind: it.kind, hash: it.hash || null, px: it.px || null, tagged: !!it.tagged,
+    nodeId: it.node.id, name: it.node.name, kind: it.kind, framed: !!it.framed, hash: it.hash || null, px: it.px || null, tagged: !!it.tagged,
     density: it.tagged ? Number(it.node.getPluginData('cutoutScale')) || 1 : 1, parentId: parent.id,
     index: parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
     rect: it.rect,
