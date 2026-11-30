@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: November 29, 2026
+Effective date: November 30, 2026
 
 **Cutout collects nothing about you.** There's no account, no analytics, no ads, and no tracking. Nothing you open, paste, or make is sent to us or to anyone else.
 
@@ -30,12 +30,12 @@ Dragging a layer out of Cutout writes a temporary PNG file for the drag. Cutout 
 
 ## Figma plugin
 
-Cutout is also a plugin for Figma and FigJam, called Cutout Image Editor. It never goes online: Figma lets it reach no websites, and it downloads nothing, not even images. It reads them through Figma.
+Cutout runs inside Figma and FigJam as a plugin, called Cutout Image Editor. It never goes online: Figma lets it reach no websites, and it gets images through Figma.
 
-- It reads only the layers you select when you open it, and the file's color profile.
-- It changes your file only when you press Done, as one undo step. Cancel changes nothing.
-- On layers it makes, it stores two small notes for Original size (which image it is and its scale), plus the Open in Cutout button.
-- Your settings and window size stay on your computer, in Figma's storage for plugins.
+- It works only with what you select, plus the file's color profile. In FigJam, it also keeps arrows joined to what you change.
+- Nothing is kept in your file unless you press Done. Cancel leaves it as it was.
+- On layers it changes, it adds two small notes for Original size, and the Open in Cutout button.
+- Your settings stay on your computer.
 
 Figma itself is covered by [Figma's privacy policy](https://www.figma.com/legal/privacy/).
 
