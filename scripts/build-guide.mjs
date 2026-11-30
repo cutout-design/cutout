@@ -1,5 +1,5 @@
-// Builds the user guide page of the website (cutout.design/guide/) from docs/user-guide.md, and the
-// privacy page (cutout.design/privacy/) from docs/privacy.md. The pages reuse site/index.html's
+// Builds the user guide page of the website (cutout.design/guide/) from docs/user-guide.md, the
+// privacy page (cutout.design/privacy/) from docs/privacy.md, and the page-not-found page (/404.html). The pages reuse site/index.html's
 // styles, header, footer and theme switch, so they always match the site. Run by .github/workflows/website.yml:
 //   MARKED=<folder of the marked package> GUIDE_DOCS=<docs folder> node scripts/build-guide.mjs <site output folder>
 // GUIDE_DOCS is the latest release's docs/ folder, so the guide's text matches the downloads (default: this
@@ -230,4 +230,49 @@ ${theme}
   fs.mkdirSync(path.join(out, 'privacy'), { recursive: true });
   fs.writeFileSync(path.join(out, 'privacy/index.html'), page);
   console.log(`privacy: ${ids.size} headings -> ${path.join(out, 'privacy/index.html')}`);
+}
+
+// The page-not-found page (/404.html): GitHub Pages serves it for any missing address, at any depth,
+// so every link and image is root-absolute. A real page, never a redirect home (that counts as a soft 404).
+{
+  const fromRoot = html => html
+    .replace(/href="#"/g, 'href="/"')
+    .replace(/href="#([^"]+)"/g, 'href="/#$1"')
+    .replace(/src="images\//g, 'src="/images/')
+    .replace(/href="(guide|privacy)\/"/g, 'href="/$1/"');
+  const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · Cutout</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/icon-32.png">
+${preTheme}
+${style.replace('</style>', `
+  /* Page not found (scripts/build-guide.mjs) */
+  .missing { padding-top: 96px; padding-bottom: 128px; }
+${docStyle}
+  @media (max-width: 900px) { .missing { padding-top: 56px; padding-bottom: 96px; } }
+</style>`)}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+${fromRoot(between(site, '<header class="nav">', '</header>'))}
+<main class="wrap missing" id="main">
+  <article class="doc">
+    <h1>Page not found</h1>
+    <p>There's no page at this address. It may have moved or the link may have a typo.</p>
+    <p><a href="/">Go to the home page</a></p>
+  </article>
+</main>
+${fromRoot(between(site, '<footer>', '</footer>'))}
+<script>
+${theme}
+</script>
+</body>
+</html>
+`;
+  fs.writeFileSync(path.join(out, '404.html'), page);
+  console.log(`404: -> ${path.join(out, '404.html')}`);
 }
