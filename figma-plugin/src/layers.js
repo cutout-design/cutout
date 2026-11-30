@@ -245,7 +245,7 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   const k = Math.max(0.01, Math.min(at || densest, 4096 / biggest, MAX_DOC / Math.max(union.w, union.h)));
   const docCap = MAX_DOC / Math.max(union.w, union.h), limit = docCap < 4096 / biggest ? 'the document stays a workable size' : 'every layer fits Figma’s 4096 px';
   let shrunk = '';
-  if (at) shrunk = 'Figma shows this image at another size. Original size puts it back to 100%';
+  if (at) shrunk = `${FIGJAM ? 'FigJam' : 'Figma'} shows this image at another size. Original size puts it back to 100%`;
   else if (k < 2) shrunk = `Opened at ${Math.round(k * 100)}% so ${limit}`;
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
@@ -279,7 +279,7 @@ async function putBackLayers(msg) {
   const toCanvas = (x, y, w, h) => ({ x: union.x + x / k, y: union.y + y / k, w: w / k, h: h / k });
   const skipped = [], counts = { updated: 0, moved: 0, removed: 0, added: 0, notMoved: 0, hidden: 0, shown: 0 };
   const parent = await figma.getNodeByIdAsync(msg.parentId);
-  if (!parent) return 'The frame is gone, so nothing changed';
+  if (!parent) return FIGJAM ? 'The section is gone, so nothing changed' : 'The frame is gone, so nothing changed';
   // Where new layers go if none of the opened ones is left (all removed, e.g. flattened into one):
   // just below the first other layer above them, found now, before anything is removed
   const openedIds = new Set(ops.map(o => o.nodeId));

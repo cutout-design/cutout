@@ -108,7 +108,7 @@ async function start() {
   }
   let single = null, multi = null;
   if (found) {
-    if ('locked' in node && node.locked) { figma.closePlugin('The layer is locked'); return; }
+    if ('locked' in node && node.locked) { figma.closePlugin(FIGJAM ? 'The image is locked' : 'The layer is locked'); return; }
     const image = figma.getImageByHash(found.paint.imageHash);
     if (!image) { figma.closePlugin('Could not read the image'); return; }
     const bytes = await image.getBytesAsync();
