@@ -168,6 +168,11 @@ export default async function figjamTests({ root }) {
     check('...a locked object in a selected section is left out, the rest opens', !!m && m.layers.length === 1 && m.layers[0].nodeId === a.id, m ? m.layers.map(l => l.nodeId).join() : st.calls.closed);
   }
   {
+    const st = stage(), sec = st.container(), a = st.node('STICKY', { noRender: true, locked: true }); st.section.appendChild(sec); sec.appendChild(a);
+    await run(code, st, [sec]);
+    check('...a section whose objects are all locked: unlock them first', st.calls.closed === 'Unlock the objects first' && !st.calls.posted.length, st.calls.closed);
+  }
+  {
     // a section that isn't at the bottom of the board, its contents flattened: the new image goes into it
     const st = stage(), first = st.node('STICKY', { noRender: true }); st.section.appendChild(first);
     const sec = st.container(); st.section.appendChild(sec);

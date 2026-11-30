@@ -134,8 +134,8 @@ async function runFigjamTests() {
         added: [{ id: 77, name: 'Flat pair', x: 0, y: 0, w: m.union.w * m.k, h: m.union.h * m.k, visible: true, bytes: MARKER, density: m.k, from: m.opened.map(o => o.nodeId) }], order: ['new:77'] });
       const img = holder.children.find(n => n.name === 'Flat pair'), page = figma.currentPage.id;
       const free = e => !e.endpointNodeId || e.endpointNodeId === page, between = !ab.removed && free(ab.connectorStart) && free(ab.connectorEnd);
-      return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokeWeight === 8 && between,
-        saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokeWeight === 8 ? 'on' : 'off'}` : '') + (between ? '; the one between stays loose' : ab.removed ? '; the one between is gone' : '; the one between is joined') }; }],
+      return { said, ok: !c.removed && !!img && c.connectorStart.endpointNodeId === img.id && img.strokes.length === 0 && between, // (no white frame, as Copy as PNG)
+        saw: (c.removed ? 'connector gone' : c.connectorStart.endpointNodeId === (img && img.id) ? 'connector joins the image' : 'connector not joined') + (img ? `; frame ${img.strokes.length ? 'on' : 'off'}` : '') + (between ? '; the one between stays loose' : ab.removed ? '; the one between is gone' : '; the one between is joined') }; }],
     ['Flattened with their connector', async () => { const [a, b] = pair(1780, y0); const ab = figma.createConnector(); holder.appendChild(ab); ab.name = 'Their arrow'; ab.connectorStart = { endpointNodeId: a.id, magnet: 'RIGHT' }; ab.connectorEnd = { endpointNodeId: b.id, magnet: 'LEFT' };
       refused = null; const m = await openLayers([a, b, ab], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: Math.max(...m.opened.map(o => o.index)), ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'remove' })),
@@ -151,6 +151,17 @@ async function runFigjamTests() {
       const ok = /2 moved/.test(said) && Math.abs(a.absoluteTransform[0][2] - ax - 40) < 0.5 && Math.abs(b.absoluteTransform[0][2] - bx - 40) < 0.5;
       b.remove(); // (tidy: the board keeps only the section)
       return { said, ok, saw: ok ? 'both moved' : 'not both moved' }; }],
+    ['Turned', async () => { // (two shapes turned 15° and -15°: pictured whole, their images cover them)
+      const k = at(figma.createShapeWithText(), 2940, y0); k.resize(140, 140); k.rotation = 15; k.name = 'Turned A'; // (stickies can't be turned in FigJam)
+      const sh = at(figma.createShapeWithText(), 3240, y0); sh.resize(160, 100); sh.rotation = -15; sh.name = 'Turned B';
+      const boxes = [k, sh].map(n => n.absoluteBoundingBox);
+      refused = null; const m = await openLayers([k, sh], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
+      const said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: Math.max(...m.opened.map(o => o.index)), added: [], order: m.opened.map(o => o.nodeId),
+        ops: m.opened.map(o => ({ nodeId: o.nodeId, opened: o, action: 'replace', bytes: MARKER, density: m.k, visible: true, ...docRect(o, m) })) });
+      const imgs = m.opened.map(o => holder.findOne(c => c.type === 'RECTANGLE' && c.name === o.name && c.fills.some(f => f.type === 'IMAGE')));
+      const ib = imgs.map(img => img && img.absoluteBoundingBox), r0 = b => b ? [b.x, b.y, b.width, b.height].map(Math.round).join(',') : 'none';
+      const covers = ib.every((q, i) => q && q.x <= boxes[i].x + 0.5 && q.y <= boxes[i].y + 0.5 && q.x + q.width >= boxes[i].x + boxes[i].width - 0.5 && q.y + q.height >= boxes[i].y + boxes[i].height - 0.5);
+      return { said, ok: /2 updated/.test(said) && covers, saw: (covers ? 'both images cover their turned objects' : 'an image misses its object') + `; objects ${boxes.map(r0).join(' / ')}; images ${ib.map(r0).join(' / ')}` }; }],
     ['Deleted', async () => { const [a] = pair(1200, y0); const c = join(a, 1200, y0 + 200); const bb = a.absoluteBoundingBox, mid = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };
       refused = null; const m = await openLayers([a], null, msg => { refused = msg; }); if (!m) throw new Error('refused: ' + refused);
       const o = m.opened[0], said = await putBackLayers({ k: m.k, union: m.union, parentId: holder.id, topIndex: o.index, ops: [{ nodeId: o.nodeId, opened: o, action: 'remove' }], added: [], order: [] });

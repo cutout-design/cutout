@@ -29,7 +29,7 @@ function refuseReason(n) {
  *  was why nothing is left. */
 function expandSections(sel) {
   const out = [], seen = new Set();
-  let locked = false;
+  let locked = false, lockedObjects = false;
   const walk = (n, viaSection) => {
     if (n.type === 'SECTION') {
       if (n.locked) { locked = true; return; }
@@ -37,11 +37,11 @@ function expandSections(sel) {
       for (const c of n.children) walk(c, true);
       return;
     }
-    if (viaSection && 'locked' in n && n.locked) return;
+    if (viaSection && 'locked' in n && n.locked) { lockedObjects = true; return; }
     if (!seen.has(n.id)) { seen.add(n.id); out.push(n); }
   };
   for (const n of sel) walk(n, false);
-  return { nodes: out, locked };
+  return { nodes: out, locked, lockedObjects };
 }
 /** A picture with a known place for FigJam's own objects (stickies, shapes, code blocks, tables,
  *  connectors): FigJam gives them no render bounds, and their box leaves out what's drawn outside it (a
@@ -191,8 +191,8 @@ function slotFrame(n, child, r) {
  *  the document uses it, so the image opens at its own pixels (edits keep them all).
  *  close: what to do with a refusal's message (the placement tests keep it and go on). */
 async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
-  const ex = FIGJAM ? expandSections(sel) : { nodes: sel, locked: false }, picked = ex.nodes;
-  if (!picked.length) { close(ex.locked ? 'Unlock the section first' : 'Nothing visible to open'); return; } // (only empty, hidden or locked sections)
+  const ex = FIGJAM ? expandSections(sel) : { nodes: sel }, picked = ex.nodes;
+  if (!picked.length) { close(ex.locked ? 'Unlock the section first' : ex.lockedObjects ? 'Unlock the objects first' : 'Nothing visible to open'); return; } // (only empty, hidden or locked sections)
   const nodes = picked.filter(n => n.visible !== false);
   if (!nodes.length) { close(FIGJAM ? 'The selected objects are hidden' : 'The selected layers are hidden'); return; }
   // In Figma files, layers from one frame (one document maps back to one parent). On a FigJam board,
