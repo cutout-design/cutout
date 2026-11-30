@@ -6,7 +6,8 @@ What's new in each version of Cutout. The section for a version becomes its rele
 
 - Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it.
 - Smart fill rebuilds rounded corners, thin borders and divider lines in screenshots by copying matching parts of the screenshot. Removing a notification that covered the bottom of two cards left a notch in one card's corner and a lump in the other; now the corners, borders and the gap between the cards come back.
-- Flatten says Flattened when it merges layers. With a single layer selected, Ctrl+E says Already an image instead of asking for two or more layers.
+- Windows: Flatten says Flattened when it merges layers. With a single layer selected, Ctrl+E says Already an image instead of asking for two or more layers.
+- Mac: Flatten says Flattened when it merges layers. With a single layer selected, ⌘E says Already an image instead of asking for two or more layers.
 
 ## 2.1.0 (2026-11-28)
 
