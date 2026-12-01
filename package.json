@@ -30,6 +30,13 @@
       "preload.js",
       "cutout/**/*"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true
+    },
     "directories": {
       "output": "dist",
       "buildResources": "installer"

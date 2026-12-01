@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { storeNotes } from './notes.mjs';
+import { fetchRetry, safeToRepeat } from './retry.mjs';
 
 const STORE_ID = '9NXSW1KXR5HX'; // Cutout Image Editor in Partner Center
 const API = `https://manage.devcenter.microsoft.com/v1.0/my/applications/${STORE_ID}`;
@@ -19,13 +20,15 @@ if (!/^\d+\.\d+\.\d+$/.test(version || '') || !zip) { console.error('usage: node
 const { MSSTORE_TENANT_ID: TENANT, MSSTORE_CLIENT_ID: CLIENT, MSSTORE_CLIENT_SECRET: SECRET } = process.env;
 if (!TENANT || !CLIENT || !SECRET) throw new Error('MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID and MSSTORE_CLIENT_SECRET are needed');
 
-const tok = await (await fetch(`https://login.microsoftonline.com/${TENANT}/oauth2/token`, {
+const tok = await (await fetchRetry(`https://login.microsoftonline.com/${TENANT}/oauth2/token`, {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams({ grant_type: 'client_credentials', client_id: CLIENT, client_secret: SECRET, resource: 'https://manage.devcenter.microsoft.com' }),
-})).json();
+}, { label: 'Sign-in' /* a token request creates nothing: safe to repeat */ })).json();
 if (!tok.access_token) throw new Error(`Sign-in to the Store API failed: ${tok.error_description || tok.error}`);
+// Reads and PUTs are retried on server errors (retry.mjs); POSTs (new submission, commit) are not.
 async function api(method, url, body) {
-  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${tok.access_token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const r = await fetchRetry(url, { method, headers: { Authorization: `Bearer ${tok.access_token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) },
+    { retry: safeToRepeat(method), label: `${method} ${url.replace(API, '') || '/'}` });
   const text = await r.text();
   if (!r.ok) throw new Error(`${method} ${url.replace(API, '')}: ${r.status} ${text}`);
   return text ? JSON.parse(text) : {};
@@ -56,7 +59,7 @@ const { fileUploadUrl } = sub;
 await api('PUT', `${API}/submissions/${sub.id}`, sub);
 
 const bytes = fs.readFileSync(zip);
-const up = await fetch(fileUploadUrl.replace(/\+/g, '%2B'), { method: 'PUT', headers: { 'x-ms-blob-type': 'BlockBlob' }, body: bytes });
+const up = await fetchRetry(fileUploadUrl.replace(/\+/g, '%2B'), { method: 'PUT', headers: { 'x-ms-blob-type': 'BlockBlob' }, body: bytes }, { label: 'Upload' }); // replaces the blob: safe to repeat
 if (!up.ok) throw new Error(`Uploading ${path.basename(zip)} failed: ${up.status} ${await up.text()}`);
 console.log(`Uploaded ${path.basename(zip)} (${(bytes.length / 1e6).toFixed(1)} MB)`);
 

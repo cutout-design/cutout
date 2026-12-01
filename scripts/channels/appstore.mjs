@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { storeNotes } from './notes.mjs';
+import { fetchRetry, safeToRepeat } from './retry.mjs';
 
 const APP_ID = '6840217110'; // Cutout Image Editor in App Store Connect
 const API = 'https://api.appstoreconnect.apple.com/v1';
@@ -25,10 +26,12 @@ function token() {
   const sig = crypto.sign('sha256', Buffer.from(data), { key: P8, dsaEncoding: 'ieee-p1363' });
   return data + '.' + sig.toString('base64url');
 }
+// GETs and PATCHes (which set a value) are retried on server errors (retry.mjs); POSTs, which create a
+// version, a review submission or an item in it, are not.
 async function api(method, path, body) {
-  const r = await fetch(path.startsWith('http') ? path : API + path, {
+  const r = await fetchRetry(path.startsWith('http') ? path : API + path, {
     method, headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
-  });
+  }, { retry: safeToRepeat(method), label: `${method} ${path.split('?')[0]}` });
   const text = await r.text();
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text}`);
   return text ? JSON.parse(text) : {};
