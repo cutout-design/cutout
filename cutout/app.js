@@ -1646,6 +1646,7 @@
   }
   const ZOOMS = [0.03, 0.05, 0.1, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
   let lastMouse = null; // device px, inside canvas
+  let picking = false; // Cutout's eyedropper is on (I): a click on the canvas picks the color there
 
   /* While the view is still the automatic fit (an image just opened, Ctrl+0), it re-fits when the
    * window changes size, e.g. a window that opens with a file and then settles. Zooming or panning
@@ -1693,7 +1694,7 @@
   function readColors() {
     const cs = getComputedStyle(document.documentElement);
     const v = n => cs.getPropertyValue(n).trim();
-    colors = { stage: v('--stage'), dim: v('--stage-dim'), edge: v('--artboard-edge'), accent: v('--accent-line'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), muted: v('--muted') };
+    colors = { stage: v('--stage'), dim: v('--stage-dim'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), muted: v('--muted') };
     const sz = Math.round(8 * dpr), p = makeCanvas(sz * 2, sz * 2), g = p.getContext('2d');
     g.fillStyle = colors.ca; g.fillRect(0, 0, sz * 2, sz * 2);
     g.fillStyle = colors.cb; g.fillRect(sz, 0, sz, sz); g.fillRect(0, sz, sz, sz);
@@ -1793,6 +1794,8 @@
     drawBrush();
     drawWandReadout();
     drawAnts();
+    drawDragBadge();
+    drawPickLabel();
     showZoom();
 
     // The stage, the artboard's background (color or checkerboard) and every visible layer.
@@ -1935,7 +1938,7 @@
         }
       }
     }
-    // Scale handles on a single selected layer, plus a size readout while scaling.
+    // Scale handles on a single selected layer (its size while scaling: drawDragBadge).
     function drawScaleHandles() {
       const sl = scalableLayer();
       if (sl && (!drag || drag.kind === 'scale')) {
@@ -1947,20 +1950,72 @@
           g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
           g.strokeRect(Math.round(hx - hs / 2) + 0.5, Math.round(hy - hs / 2) + 0.5, hs - 1, hs - 1);
         }
-        if (drag && drag.kind === 'scale' && drag.moved) {
+      }
+    }
+    // While dragging, one badge centered under what's dragged (above it near the bottom edge): a marquee's
+    // size and position, moved layers' position, a scaled layer's size. Shown only during the drag.
+    function drawDragBadge() {
+      if (!drag || drag.kind === 'pan') return;
+      let r = null, text = '';
+      if (drag.kind === 'marquee') {
+        const m = marqueeRect(drag);
+        if (m.w > 0 && m.h > 0) { text = `${m.w} × ${m.h}  ·  ${m.x}, ${m.y}`; r = m; }
+      } else if (drag.kind === 'move' && drag.moved) {
+        const ls = drag.orig.map(o => getLayer(o.id)).filter(Boolean);
+        if (ls.length) {
+          const b = ls.map(dispRect).reduce((u, d) => {
+            const x = Math.min(u.x, d.x), y = Math.min(u.y, d.y);
+            return { x, y, w: Math.max(u.x + u.w, d.x + d.w) - x, h: Math.max(u.y + u.h, d.y + d.h) - y };
+          });
+          text = `${b.x}, ${b.y}`; r = b;
+        }
+      } else if (drag.kind === 'scale' && drag.moved) {
+        const sl = scalableLayer();
+        if (sl) {
           const d = dispRect(sl), base = sl.src || sl.canvas;
           const pct = Math.round((d.w / base.width) * 100), pctH = Math.round((d.h / base.height) * 100);
-          const text = `${d.w} × ${d.h}  ·  ${pct === pctH ? pct + '%' : pct + '% × ' + pctH + '%'}`;
-          g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
-          g.textBaseline = 'middle';
-          const tw = g.measureText(text).width, bw = tw + 14 * dpr, bh = 20 * dpr;
-          const bx = Math.round(r.x + r.w / 2 - bw / 2), by = Math.round(r.y + r.h + 10 * dpr);
-          g.fillStyle = colors.accent;
-          g.fillRect(bx, by, bw, bh);
-          g.fillStyle = '#fff';
-          g.fillText(text, bx + 7 * dpr, by + bh / 2);
+          text = `${d.w} × ${d.h}  ·  ${pct === pctH ? pct + '%' : pct + '% × ' + pctH + '%'}`; r = d;
         }
       }
+      if (!r) return;
+      const x0 = X(r.x), y0 = Y(r.y), x1 = X(r.x + r.w), y1 = Y(r.y + r.h);
+      g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+      g.textBaseline = 'middle';
+      const bw = Math.round(g.measureText(text).width + 14 * dpr), bh = Math.round(20 * dpr), gap = 10 * dpr, edge = 4 * dpr;
+      const bx = Math.round(Math.max(edge, Math.min(W - bw - edge, (x0 + x1) / 2 - bw / 2)));
+      let by = Math.round(y1 + gap);
+      if (by + bh > H - edge) by = Math.round(y0 - gap - bh); // no room below: above it
+      by = Math.max(edge, Math.min(H - bh - edge, by));
+      g.fillStyle = colors.fill; // (--accent: white text passes on it in both themes)
+      g.fillRect(bx, by, bw, bh);
+      g.fillStyle = '#fff';
+      g.fillText(text, bx + 7 * dpr, by + bh / 2);
+    }
+    // The eyedropper (I): the color under the pointer, next to it, as a swatch and its hex value.
+    function drawPickLabel() {
+      if (!picking || !lastMouse || drag) return;
+      const pt = pixel(toDoc(lastMouse)), c = sampleColor(pt.x, pt.y);
+      const text = c ? `${c.hex.toUpperCase()}${c.a < 255 ? `  ${Math.round((c.a / 255) * 100)}%` : ''}` : 'Transparent';
+      g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+      g.textBaseline = 'middle';
+      const sw = Math.round(12 * dpr), pad = Math.round(4 * dpr), off = 14 * dpr, edge = 4 * dpr;
+      const bw = Math.round(pad + sw + 6 * dpr + g.measureText(text).width + 7 * dpr), bh = Math.round(20 * dpr);
+      let bx = Math.round(lastMouse.x + off), by = Math.round(lastMouse.y + off);
+      if (bx + bw > W - edge) bx = Math.round(lastMouse.x - off - bw); // keep it on the canvas
+      if (by + bh > H - edge) by = Math.round(lastMouse.y - off - bh);
+      g.fillStyle = colors.fill;
+      g.fillRect(bx, by, bw, bh);
+      const sx = bx + pad, sy = by + Math.round((bh - sw) / 2);
+      if (c) { g.fillStyle = c.hex; g.fillRect(sx, sy, sw, sw); } else { // transparent: a small checkerboard
+        const q = sw / 2;
+        g.fillStyle = '#fff'; g.fillRect(sx, sy, sw, sw);
+        g.fillStyle = '#c8c8c8'; g.fillRect(sx, sy, q, q); g.fillRect(sx + q, sy + q, q, q);
+      }
+      g.strokeStyle = '#fff';
+      g.lineWidth = Math.max(1, Math.round(dpr));
+      g.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sw - 1);
+      g.fillStyle = '#fff';
+      g.fillText(text, sx + sw + 6 * dpr, by + bh / 2);
     }
     // Artboard label (click it to select the artboard) + selection handles.
     function drawArtboardLabel() {
@@ -2031,7 +2086,7 @@
         g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
         g.textBaseline = 'middle';
         const tw = g.measureText(text).width, bx = drag.sp.x + 12 * dpr, by = drag.sp.y - 22 * dpr;
-        g.fillStyle = colors.accent;
+        g.fillStyle = colors.fill;
         g.fillRect(bx, by - 9 * dpr, tw + 12 * dpr, 18 * dpr);
         g.fillStyle = '#fff';
         g.fillText(text, bx + 6 * dpr, by);
@@ -2449,6 +2504,11 @@
       return;
     }
     if (e.button !== 0) return;
+    if (picking) { // the eyedropper: a click picks the color here (nothing to pick over a transparent spot)
+      const c = sampleColor(px.x, px.y);
+      if (c) { stopPicking(); applyPicked(c.hex); }
+      return;
+    }
 
     switch (state.tool) {
       case 'pointer': {
@@ -2602,9 +2662,9 @@
   function onPointerMove(e) {
     const p = screenPt(e), d = toDoc(p), px = pixel(d);
     lastMouse = p;
-    updateStatus(px);
     // The button was released where the window couldn't see it (e.g. after switching apps mid-drag)
     if (drag && e.pointerType === 'mouse' && e.buttons === 0) endDrag();
+    if (!drag && picking) { updateCursor(); requestRender(); return; } // the eyedropper label follows the pointer
     if (!drag) {
       if (state.tool === 'pointer') {
         const sl = scalableLayer(), gh = gapHandleAt(p);
@@ -2942,10 +3002,7 @@
     if (!drag) {
       lastMouse = null;
       if (hoverId != null) hoverId = null;
-      requestRender(); // also hides the eraser outline
-      $('#cursorPos').textContent = '';
-      $('#cursorColor').textContent = '';
-      $('#cursorChip').style.visibility = 'hidden';
+      requestRender(); // also hides the eraser outline and the eyedropper label
     }
   });
 
@@ -2966,39 +3023,51 @@
     }
   }, { passive: false });
 
-  /** I key: the system eyedropper (with magnifier) — picks from anywhere on screen. The color goes to
-   *  the color control the options bar shows: the fill color (Paint bucket, a pixel selection), or
-   *  else the artboard's background (artboard options; turns Transparent off, one undo step). */
-  function pickFromScreen() {
+  /** Where a picked color goes: the color control the options bar shows, the fill color (Paint bucket,
+   *  a pixel selection) or else the artboard's background (artboard options; turns Transparent off,
+   *  one undo step). */
+  function pickTarget() {
     const fill = $$('.fill-color').find(x => x.offsetParent);
-    const toBackground = !fill && !!$('#abBgSwatch').offsetParent;
-    if (!window.EyeDropper) { const i = fill || (toBackground && $('#abBg')); if (i) i.click(); return; }
-    new window.EyeDropper().open().then(r => {
-      const hex = r.sRGBHex.toLowerCase();
-      if (toBackground) {
-        if (state.artboard.bg !== hex) { pushHistory(); state.artboard.bg = hex; changed(); }
-        toast(`Background ${hex.toUpperCase()}`);
-        return;
-      }
-      setFillColor(hex);
-      savePrefs();
-      toast(`Fill color ${hex.toUpperCase()}`);
-    }, () => { /* cancelled */ });
+    return !fill && $('#abBgSwatch').offsetParent ? 'background' : 'fill';
   }
-
-  function updateStatus(px) {
-    $('#cursorPos').textContent = `${px.x}, ${px.y}`;
-    const c = sampleColor(px.x, px.y);
-    $('#cursorChip').style.background = c ? c.hex : 'transparent';
-    $('#cursorChip').style.visibility = c ? 'visible' : 'hidden';
-    $('#cursorColor').textContent = c ? `${c.hex.toUpperCase()}${c.a < 255 ? ` · ${Math.round((c.a / 255) * 100)}%` : ''}` : 'Transparent';
+  function applyPicked(hex) {
+    if (pickTarget() === 'background') {
+      if (state.artboard.bg !== hex) { pushHistory(); state.artboard.bg = hex; changed(); }
+      toast(`Background ${hex.toUpperCase()}`);
+      return;
+    }
+    setFillColor(hex);
+    savePrefs();
+    toast(`Fill color ${hex.toUpperCase()}`);
+  }
+  /** I key: Cutout's own eyedropper on the canvas. The color under the pointer shows next to it (the
+   *  system eyedropper owns the pointer, so Cutout can show nothing while it's open). Click picks, Esc
+   *  or another tool cancels, I again opens the system eyedropper to pick from anywhere on screen. */
+  function pickColor() {
+    if (picking) { stopPicking(); pickFromScreen(); return; }
+    picking = true;
+    hoverId = null;
+    updateCursor();
+    requestRender();
+  }
+  function stopPicking() {
+    if (!picking) return false;
+    picking = false;
+    updateCursor();
+    requestRender();
+    return true;
+  }
+  /** The system eyedropper (with magnifier): picks from anywhere on screen. */
+  function pickFromScreen() {
+    if (!window.EyeDropper) { const i = pickTarget() === 'background' ? $('#abBg') : $$('.fill-color').find(x => x.offsetParent); if (i) i.click(); return; }
+    new window.EyeDropper().open().then(r => applyPicked(r.sRGBHex.toLowerCase()), () => { /* canceled */ });
   }
 
   const CURSORS = { pointer: 'default', marquee: 'crosshair', wand: 'crosshair', bucket: 'crosshair', eraser: 'crosshair' };
   function updateCursor() {
     if (drag && drag.kind === 'pan') vc.style.cursor = 'grabbing';
     else if (spaceDown) vc.style.cursor = 'grab';
-    else vc.style.cursor = CURSORS[state.tool];
+    else vc.style.cursor = picking ? 'crosshair' : CURSORS[state.tool];
   }
 
   /* ---------- drag & drop files */
@@ -3130,6 +3199,7 @@
     if (ctrl) return;
     if (e.key === 'Escape') {
       if (closeMenu()) return;
+      if (stopPicking()) return;
       if (fillBusy && cancelPatchFill()) return; // a running Smart fill stops first
       if (state.tool !== 'pointer') { state.sel = null; setTool('pointer'); changed(); return; } // leave pixel editing
       if (state.sel) { state.sel = null; changed(); return; }
@@ -3250,6 +3320,7 @@
    * Chrome: tools, options, layers panel
    * ==================================================================== */
   function setTool(t) {
+    picking = false; // another tool ends the eyedropper
     state.tool = t;
     hoverId = null;
     updateCursor();
@@ -3408,7 +3479,7 @@
     'tool-wand': { label: 'Magic wand', key: 'W', anyShift: true, run: () => setTool('wand') },
     'tool-bucket': { label: 'Paint bucket', key: 'G', more: ['K'], anyShift: true, run: () => setTool('bucket') },
     'tool-eraser': { label: 'Eraser', key: 'E', anyShift: true, run: () => setTool('eraser') },
-    pickColor: { label: 'Pick fill color from the screen', key: 'I', anyShift: true, run: pickFromScreen },
+    pickColor: { label: 'Pick a color', key: 'I', anyShift: true, run: pickColor },
   };
   /** Keys read from their position on the keyboard (KeyboardEvent.code), not the character they type. */
   const KEY_CODES = { '=': ['Equal', 'NumpadAdd'], '-': ['Minus', 'NumpadSubtract'], '0': ['Digit0', 'Numpad0'], '1': ['Digit1', 'Numpad1'], '[': ['BracketLeft'], ']': ['BracketRight'] };

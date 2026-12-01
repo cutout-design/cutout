@@ -41,7 +41,9 @@ It works the way Fireworks and Sketch do: you select things directly and move th
 - **Toolbar** (left): Pointer, Marquee, Magic wand, Paint bucket, Eraser.
 - **Canvas** (center): the artboard and its layers on a neutral background. A checkerboard shows transparency.
 - **Layers panel** (right): every layer, top layer first. Drag its left edge to make it wider or narrower (200 to 480 px); double-click the edge to go back to the default width. Cutout remembers the width. In a narrow window the panel gets smaller for a while, so the canvas keeps room, and widens again with the window.
-- **Status bar** (bottom): zoom controls, the pixel position under the cursor, and the color under the cursor (hex value, plus opacity if it isn't fully opaque, or "transparent").
+- **Status bar** (bottom): zoom controls.
+
+Cutout shows sizes, positions and colors only while you need them: a label under what you drag (a marquee, a layer you move or scale), and the color next to the pointer while you pick one with the eyedropper.
 
 Right-click anywhere on the canvas for a menu that fits what's under the cursor: a pixel selection, a layer, the artboard, or empty space.
 
@@ -129,7 +131,7 @@ The Pointer selects and moves layers.
 - **Shift+click** adds or removes layers from the selection.
 - **Drag on an empty area** to select every layer the box touches (Shift+drag adds to the selection).
 - **Click empty space** to deselect. A click on an empty part of the artboard selects the artboard.
-- **Drag** a layer to move it. With several layers selected, they move together.
+- **Drag** a layer to move it. With several layers selected, they move together. A label under them shows their position (top left) while you drag.
   - **Shift** while dragging: move only horizontally or vertically.
   - **Alt+drag**: drag a copy and leave the original in place.
   - **Smart guides** snap the edges and centers of what you move to other layers and to the artboard, and show the alignment as a line. Pink markers show when the spacing matches a gap that already exists between other layers.
@@ -155,7 +157,7 @@ Selections stay inside the artboard, as in Fireworks: drag past an edge to selec
 
 ## Marquee tool (M)
 
-Drag to select a rectangle. The size shows in the options bar while you drag. To select more than fits in the window, drag to the edge of the canvas: the view scrolls and the selection keeps growing.
+Drag to select a rectangle. A label under it shows its size and position (top left) while you drag, and the options bar shows the size. To select more than fits in the window, drag to the edge of the canvas: the view scrolls and the selection keeps growing.
 
 Selection shape (options bar):
 
@@ -236,7 +238,9 @@ Drag to erase pixels from the layer under the cursor (or the active layer). A ci
 
 The fill color is shared by the Paint bucket and the selection Fill. Click the color swatch in the options bar to choose one.
 
-Press **I** to pick a color from **anywhere on screen**, even outside Cutout (a magnifier appears). It becomes the fill color. With nothing selected, it sets the artboard's background color instead and turns Transparent off.
+Press **I** for the eyedropper. Over the canvas, a label next to the pointer shows the color under it (hex value, plus opacity if it isn't fully opaque, or Transparent). Click to pick it: it becomes the fill color. With nothing selected, it sets the artboard's background color instead and turns Transparent off. **Esc** or another tool puts the eyedropper away.
+
+To pick from **anywhere on screen**, even outside Cutout, press **I** again while the eyedropper is on: the system's picker opens, with a magnifier.
 
 ## Aligning and spacing
 
@@ -331,7 +335,7 @@ Cutout comes as a desktop app for Windows (x64 and ARM64, each with its own inst
 
 Cutout needs a mouse (or trackpad) and a keyboard, so it doesn't work on phones and tablets; there the web version says so when it opens.
 
-The web version has also been lightly tested in Firefox and in WebKit, the engine behind Safari (not in Safari itself). In both, Save always downloads the file, the eyedropper (I) opens the color picker instead of picking from anywhere on screen, and dragging a layer out of the window doesn't work. In WebKit, copying pixels to the clipboard didn't work, and Figma layers with a blur aren't pasted.
+The web version has also been lightly tested in Firefox and in WebKit, the engine behind Safari (not in Safari itself). In both, Save always downloads the file, pressing I a second time opens the color picker instead of picking from anywhere on screen, and dragging a layer out of the window doesn't work. In WebKit, copying pixels to the clipboard didn't work, and Figma layers with a blur aren't pasted.
 
 On a Mac, Cutout updates itself only from the Applications folder. If you open it from somewhere else (such as Downloads), it asks whether to move itself there. If you choose Do Not Move, that copy doesn't ask again (a fresh download does). Download Update offers the move too, since the update needs it. Move to Applications can leave the copy you opened behind (macOS sometimes doesn't let Cutout remove it); Cutout then says so once, and you can delete that copy.
 
@@ -350,10 +354,10 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 | W | Magic wand |
 | G (or K) | Paint bucket |
 | E | Eraser |
-| I | Pick fill color from the screen |
+| I | Eyedropper: pick a color on the canvas. I again: pick from anywhere on screen |
 | Space (hold) | Pan by dragging |
 | [ and ] | Eraser size |
-| Esc | Clear selection, leave pixel editing, close menus. While dragging: cancel the drag. While a Smart fill runs: stop it |
+| Esc | Clear selection, leave pixel editing, close menus, put the eyedropper away. While dragging: cancel the drag. While a Smart fill runs: stop it |
 | Control+Return | The canvas's right-click menu for what is selected (Control, also on a Mac) |
 | Menu key or Shift+F10 | Windows: the same, with the canvas focused (Tab to it) |
 

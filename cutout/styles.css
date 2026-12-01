@@ -361,8 +361,6 @@ body.panel-resizing, body.panel-resizing * { cursor: ew-resize !important; user-
 }
 .zoom { display: flex; align-items: center; gap: 2px; }
 .zoom-label { height: 22px; min-width: 52px; padding: 0 4px; }
-.status-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.chip { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); display: inline-block; }
 
 /* ---------- dialogs */
 dialog {
@@ -443,9 +441,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
   max-width: 70vw;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-
-/* hidden until the pointer is over a pixel (app.js shows and hides it) */
-#cursorChip { visibility: hidden; }
 
 /* ---------- accessibility */
 /* Keyboard focus is always visible (mouse clicks don't show it; buttons don't take focus on click) */

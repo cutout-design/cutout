@@ -278,13 +278,13 @@ window.hardeningTests = async () => {
         await setup();
         S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed(); await wait(20);
         const n = steps(), bg0 = S.artboard.bg;
-        clearToast(); pressI(); await wait(30);
-        check('with the artboard options showing, I sets the background', S.artboard.bg === '#123456' && steps() === n + 1 && toastText() === 'Background #123456', `${bg0} → ${S.artboard.bg}, ${toastText()}`);
+        clearToast(); pressI(); pressI(); await wait(30); // I again: the system eyedropper
+        check('with the artboard options showing, I I (system eyedropper) sets the background', S.artboard.bg === '#123456' && steps() === n + 1 && toastText() === 'Background #123456', `${bg0} → ${S.artboard.bg}, ${toastText()}`);
         C.undo(); await wait(20);
         check('...in one undo step', S.artboard.bg === bg0, String(S.artboard.bg));
         C.setTool('bucket'); C.changed(); await wait(20);
-        clearToast(); pressI(); await wait(30);
-        check('with the Paint bucket, I sets the fill color, not the background', S.artboard.bg === bg0 && toastText() === 'Fill color #123456', `${S.artboard.bg}, ${toastText()}`);
+        clearToast(); pressI(); pressI(); await wait(30); // I again: the system eyedropper
+        check('with the Paint bucket, I I (system eyedropper) sets the fill color, not the background', S.artboard.bg === bg0 && toastText() === 'Fill color #123456', `${S.artboard.bg}, ${toastText()}`);
         C.setTool('pointer');
       } finally { window.EyeDropper = real; }
     }
