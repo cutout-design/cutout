@@ -28,6 +28,12 @@
   })();
   function setColorSpace(cs) { workingSpace = cs === 'display-p3' && canP3 ? 'display-p3' : 'srgb'; }
   const colorSpace = () => workingSpace;
+  /** True when a w × h canvas is past what browsers can draw on: Chromium's limits are 32,767 px a
+   *  side and 268,435,456 px in all (16,384²). Past them a canvas is still made, but stays blank. */
+  const MAX_SIDE = 32767, MAX_AREA = 268435456;
+  const tooLarge = (w, h) => Math.round(w) > MAX_SIDE || Math.round(h) > MAX_SIDE || Math.round(w) * Math.round(h) > MAX_AREA;
+  /** The error thrown for an image too large to open (`e.tooLarge` is true). */
+  const tooLargeError = () => Object.assign(new Error('Image too large'), { tooLarge: true });
   function makeCanvas(w, h, cs = workingSpace) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w));
@@ -117,19 +123,24 @@
     return { canvas: n, dx: b.x, dy: b.y };
   }
   /** Decodes an image file into a canvas in the working space, or in `space`: a color space, or a
-   *  function that gets the decoded image and returns one (the app picks P3 for a wide-color photo). */
+   *  function that gets the decoded image and returns one (the app picks P3 for a wide-color photo).
+   *  An image too large for a canvas (tooLarge) throws an error with `tooLarge: true`. */
   async function blobToCanvas(blob, space) {
     const pick = src => (typeof space === 'function' ? space(src) : space || workingSpace);
     try {
       const bmp = await createImageBitmap(blob);
+      if (tooLarge(bmp.width, bmp.height)) { if (bmp.close) bmp.close(); throw tooLargeError(); }
       const c = makeCanvas(bmp.width, bmp.height, pick(bmp));
       ctx2d(c).drawImage(bmp, 0, 0);
       if (bmp.close) bmp.close();
       return c;
-    } catch (_) {
+    } catch (e) {
+      if (e && e.tooLarge) throw e;
+      // SVG and the like: through an <img>
       const url = URL.createObjectURL(blob);
       try {
         const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+        if (tooLarge(img.naturalWidth || 300, img.naturalHeight || 150)) throw tooLargeError();
         const c = makeCanvas(img.naturalWidth || 300, img.naturalHeight || 150, pick(img));
         ctx2d(c).drawImage(img, 0, 0, c.width, c.height);
         return c;
@@ -576,7 +587,7 @@
   window.CutoutPixels = Object.freeze({
     canP3, setColorSpace, colorSpace, spaceOf, imageData, hasWideColors, hasTransparency, paintRgb,
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
-    blobToCanvas, resample, hexToRgb, toHex,
+    blobToCanvas, tooLarge, resample, hexToRgb, toHex,
     rectIntersect, rectUnion, imageRect, containsPt, expandRect,
     selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     defringe, matchMaskData,

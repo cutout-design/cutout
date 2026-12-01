@@ -8,6 +8,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Smart fill rebuilds rounded corners, thin borders and divider lines in screenshots by copying matching parts of the screenshot. Removing a notification that covered the bottom of two cards left a notch in one card's corner and a lump in the other; now the corners, borders and the gap between the cards come back.
 - Windows: Flatten says Flattened when it merges layers. With a single layer selected, Ctrl+E says Already an image instead of asking for two or more layers.
 - Mac: Flatten says Flattened when it merges layers. With a single layer selected, ⌘E says Already an image instead of asking for two or more layers.
+- An image too large to edit (over about 268 million pixels, or wider or taller than 32,767 pixels) is refused with a message, and so is scaling a layer past that size. Before, it became a blank layer.
 
 ## 2.1.0 (2026-11-28)
 

@@ -33,7 +33,7 @@
    * ==================================================================== */
   const {
     makeCanvas, ctx2d, cloneCanvas, getData, pixelsOf, releasePixels, canvasToBlob, opaqueBounds, trimmed,
-    blobToCanvas, resample, toHex, paintRgb,
+    blobToCanvas, tooLarge, resample, toHex, paintRgb,
     canP3, setColorSpace, colorSpace, spaceOf, hasWideColors,
     rectIntersect, rectUnion, imageRect: layerRect, containsPt, expandRect,
     selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
@@ -532,6 +532,8 @@
   /* ======================================================================
    * Commands
    * ==================================================================== */
+  // An image past the browser's canvas limit (pixels.js tooLarge): refused, the document unchanged
+  const TOO_LARGE = 'Too large to open';
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg;
@@ -729,6 +731,7 @@
     if (!/\sxmlns\s*=/i.test(tag)) tag = tag.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
     tag = tag.replace(/^<svg\b/i, `<svg width="${w}" height="${h}"`);
     const markup = svg.slice(0, m.index) + tag + svg.slice(m.index + m[0].length);
+    if (tooLarge(w * scale, h * scale)) throw Object.assign(new Error('Image too large'), { tooLarge: true });
     const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
     try {
       const img = new Image();
@@ -753,8 +756,8 @@
     if (svg) {
       try {
         pasteCanvas(await svgToCanvas(svg, 1), 'Pasted SVG');
-      } catch (_) {
-        toast('Couldn’t read the SVG');
+      } catch (e) {
+        toast(e && e.tooLarge ? TOO_LARGE : 'Couldn’t read the SVG');
       }
       return true;
     }
@@ -769,7 +772,7 @@
     try { clip = await Platform.readClipboard(); }
     catch (_) { toast(fmtKeys('Press Ctrl+V to paste')); return; }
     if (clip.image) {
-      try { pasteCanvas(await blobToCanvas(clip.image, incomingSpace)); } catch (_) { toast('Couldn’t read the image'); }
+      try { pasteCanvas(await blobToCanvas(clip.image, incomingSpace)); } catch (e) { toast(e && e.tooLarge ? TOO_LARGE : 'Couldn’t read the image'); }
       return;
     }
     await pasteText(clip.text, clip.html);
@@ -790,8 +793,8 @@
         const at = dropAt && !first ? { x: Math.round(dropAt.x - c.width / 2), y: Math.round(dropAt.y - c.height / 2) } : null;
         addImageLayer(c, name, at);
         if (first) docName = name; // first image names the document
-      } catch (_) {
-        toast(`Couldn't open ${f.name}`);
+      } catch (e) {
+        toast(e && e.tooLarge ? TOO_LARGE : `Couldn't open ${f.name}`);
       }
     }
   }
@@ -3269,6 +3272,11 @@
 
   function endDrag() {
     if (!drag) return;
+    // Scaled past the browser's canvas limit: the layer goes back to how it was (like Esc)
+    if (drag.kind === 'scale') {
+      const l = getLayer(drag.id);
+      if (l && l.dw && tooLarge(l.dw, l.dh)) { cancelDrag(); toast('Too large to scale'); return; }
+    }
     const d = drag;
     drag = null;
     dragStep = null;
@@ -3408,7 +3416,7 @@
     }
     e.preventDefault();
     try { pasteCanvas(await blobToCanvas(item.getAsFile(), incomingSpace)); }
-    catch (_) { toast('Couldn’t read the image'); }
+    catch (e) { toast(e && e.tooLarge ? TOO_LARGE : 'Couldn’t read the image'); }
   });
 
   /* ======================================================================
@@ -4034,6 +4042,7 @@
         else w = Math.max(1, Math.round((h * base.width) / base.height));
       }
       if (w === w0 && h === h0) { updateLayerFields(); return; }
+      if (tooLarge(w, h)) { toast('Too large to scale'); updateLayerFields(); return; }
       pushHistory();
       resizeLayer(l, l.x, l.y, w, h);
     }
@@ -4348,5 +4357,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length };
 })();

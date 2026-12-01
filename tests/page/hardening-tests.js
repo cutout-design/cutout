@@ -1,0 +1,87 @@
+// Checks for the small hardening fixes from the 2026-11-30 code audit: images too large for a canvas,
+// and the others added with their fixes. Made-up images only. Run: await hardeningTests()
+window.hardeningTests = async () => {
+  const C = window.Cutout, S = C.state, vc = document.querySelector('#view');
+  const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+  window.dispatchEvent(new Event('resize')); await wait(50);
+  const client = (x, y) => { const r = vc.getBoundingClientRect(), d = devicePixelRatio || 1; return { clientX: r.left + (Math.round(C.view.ox) + x * C.view.s) / d, clientY: r.top + (Math.round(C.view.oy) + y * C.view.s) / d }; };
+  const ptr = (type, x, y, o = {}) => vc.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, ...client(x, y), ...o }));
+  const image = (w, h, color) => { const c = C.makeCanvas(w, h), g = C.ctx2d(c); g.fillStyle = color; g.fillRect(0, 0, w, h); return c; };
+  const toastText = () => document.querySelector('#toast').textContent;
+  const clearToast = () => { document.querySelector('#toast').textContent = ''; };
+  const until = async (fn, ms = 3000) => { for (let t = 0; t < ms && !fn(); t += 20) await wait(20); return fn(); };
+  const setup = async () => {
+    S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
+    C.addImageLayer(image(400, 300, '#ffffff'), 'Paper'); await wait(20);
+    C.addImageLayer(image(60, 60, '#ff0000'), 'Red', { x: 20, y: 20 }); await wait(20);
+    return () => S.layers.find(l => l.name === 'Red');
+  };
+  const svg = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00f"/></svg>`;
+  const svgFile = (w, h, name = 'huge.svg') => new File([svg(w, h)], name, { type: 'image/svg+xml' });
+
+  try {
+    /* ---------- 2. Images too large for a canvas are refused with a message */
+    let red = await setup();
+    const steps = () => C.undoDepth();
+    let before = { layers: S.layers.length, steps: steps(), w: S.artboard.w };
+    // Drop: an SVG file declaring 20,000 × 20,000 (past 268 million pixels; decodes cheaply)
+    clearToast();
+    let dt = new DataTransfer(); dt.items.add(svgFile(20000, 20000));
+    document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+    await until(() => toastText());
+    check('a dropped image past the canvas limit is refused with a message', toastText() === 'Too large to open', toastText());
+    check('...and the document is unchanged', S.layers.length === before.layers && steps() === before.steps && S.artboard.w === before.w, `${S.layers.length} layers, ${steps()} steps`);
+    // One side past 32,767 px, small area
+    clearToast();
+    dt = new DataTransfer(); dt.items.add(svgFile(40000, 10, 'long.svg'));
+    document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+    await until(() => toastText());
+    check('an image wider than 32,767 px is refused too', toastText() === 'Too large to open' && S.layers.length === before.layers, toastText());
+    // Paste: an image file on the clipboard
+    clearToast();
+    dt = new DataTransfer(); dt.items.add(svgFile(20000, 20000));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    await until(() => toastText());
+    check('a pasted image past the limit is refused', toastText() === 'Too large to open' && S.layers.length === before.layers && steps() === before.steps, `${toastText()}, ${S.layers.length} layers`);
+    // Paste: SVG markup (Copy as SVG)
+    clearToast();
+    dt = new DataTransfer(); dt.setData('text/plain', svg(20000, 20000));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    await until(() => toastText());
+    check('pasted SVG markup past the limit is refused', toastText() === 'Too large to open' && S.layers.length === before.layers, toastText());
+    // Still opens a normal image
+    clearToast();
+    dt = new DataTransfer(); dt.items.add(svgFile(50, 40, 'small.svg'));
+    document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+    await until(() => S.layers.length > before.layers);
+    check('a normal image still opens after a refusal', S.layers.length === before.layers + 1, `${S.layers.length} layers`);
+
+    // The layer's W field
+    red = await setup();
+    S.selected = new Set([red().id]); S.active = red().id; C.changed(); await wait(20);
+    before = { steps: steps(), canvas: red().canvas };
+    clearToast();
+    const lw = document.querySelector('#lw');
+    lw.value = '30000'; lw.dispatchEvent(new Event('change', { bubbles: true }));
+    check('a W past the limit is refused with a message', toastText() === 'Too large to scale', toastText());
+    check('...the layer and undo are unchanged', red().canvas === before.canvas && red().canvas.width === 60 && steps() === before.steps && lw.value === '60', `${red().canvas.width}, ${steps()} steps, field ${lw.value}`);
+    lw.value = '120'; lw.dispatchEvent(new Event('change', { bubbles: true }));
+    check('a normal W still scales', red().canvas.width === 120 && red().canvas.height === 120, `${red().canvas.width} × ${red().canvas.height}`);
+
+    // A scale drag on the bottom right handle, far past the limit
+    red = await setup();
+    S.selected = new Set([red().id]); S.active = red().id; C.changed(); await wait(20);
+    before = { steps: steps(), canvas: red().canvas, x: red().x, y: red().y };
+    clearToast();
+    ptr('pointerdown', 80, 80); ptr('pointermove', 2000, 2000); ptr('pointermove', 40000, 40000); ptr('pointerup', 40000, 40000); await wait(20);
+    check('a scale drag past the limit is refused with a message', toastText() === 'Too large to scale', toastText());
+    check('...and the layer goes back as it was', red().canvas === before.canvas && red().x === before.x && red().y === before.y && !red().dw && steps() === before.steps, `${red().canvas.width} at ${red().x},${red().y}, ${steps()} steps`);
+    ptr('pointerdown', 80, 80); ptr('pointermove', 100, 100); ptr('pointerup', 100, 100); await wait(20);
+    check('a normal scale drag still works', red().canvas.width === 80 && steps() === before.steps + 1, `${red().canvas.width}, ${steps()} steps`);
+  } catch (e) {
+    check('the suite ran without an error', false, e && e.stack || String(e));
+  }
+  S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.changed();
+  return results;
+};
