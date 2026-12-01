@@ -303,26 +303,39 @@
     for (const l of state.layers) { s.add(l.canvas); if (l.src) s.add(l.src); }
     return s;
   }
-  /** Shrinks the newest undo step's replaced images to patches. */
+  /** Shrinks the replaced images of every undo step not packed yet to patches, newest first. It runs
+   *  in a quiet moment (scheduleCompact), not at the start of the next edit: packing a 12 MP image
+   *  takes about 60 ms, which made an edit right after another that much slower. */
+  const MAX_UNPACKED = 4; // more steps than this waiting (edits that never pause): pack before the next
   function compactHistory() {
     clearTimeout(compactHistory.timer);
-    const top = undoStack[undoStack.length - 1];
-    if (!top) return;
+    if (!undoStack.length) return;
     const live = liveCanvases(), keep = new Set();
     // Pixels kept for repeat wand clicks: let them go once their layer is gone or edited.
     releasePixels(live);
     if (lastWand && !live.has(lastWand.canvas)) lastWand = null;
     for (const s of redoStack) for (const l of s.layers) if (l.canvas.canvas) keep.add(l.canvas.canvas);
-    for (const l of top.layers) {
-      const r = l.canvas;
-      if (!r.canvas || live.has(r.canvas) || keep.has(r.canvas)) continue;
-      const cur = state.layers.find(x => x.id === l.id);
-      if (!cur || cur.canvas === r.canvas) continue; // layer was deleted: keep its full image
-      compactRecord(r, l.x, l.y, cur.canvas, cur.x, cur.y);
+    // Oldest first: each step is compared with the one after it (still whole, as it isn't packed
+    // yet), the newest with the document, so a patch holds only what its own edit changed.
+    let first = undoStack.length;
+    while (first > 0 && !undoStack[first - 1].packed) first--;
+    for (let i = first; i < undoStack.length; i++) {
+      const step = undoStack[i], after = undoStack[i + 1];
+      step.packed = true;
+      for (const l of step.layers) {
+        const r = l.canvas;
+        if (!r.canvas || live.has(r.canvas) || keep.has(r.canvas)) continue;
+        const nl = after ? after.layers.find(x => x.id === l.id) : state.layers.find(x => x.id === l.id);
+        const next = nl && (after ? nl.canvas.canvas : nl.canvas);
+        if (!next || next === r.canvas) continue; // layer was deleted: keep its full image
+        compactRecord(r, l.x, l.y, next, nl.x, nl.y);
+      }
     }
-    // Last resort: drop the oldest steps if undo still holds too many pixels.
+    // Last resort: drop the oldest steps if undo still holds too many pixels. (Only after packing:
+    // an unpacked step counts its replaced images whole.)
     while (undoStack.length > 1 && historyBytes() > HISTORY_BUDGET) undoStack.shift();
   }
+  const unpackedSteps = () => { let n = 0; for (let i = undoStack.length - 1; i >= 0 && !undoStack[i].packed; i--) n++; return n; };
   function scheduleCompact() {
     clearTimeout(compactHistory.timer);
     // Never mid-drag: an eraser stroke paints into the live canvas until the mouse is released.
@@ -377,7 +390,9 @@
     if (resized && viewFit) fitView(viewFit.capAt100); // a fitted view is fitted again (the window may have changed)
   }
   function pushHistory() {
-    compactHistory(); // the previous step is finished: shrink what it replaced
+    // The previous steps are finished; they're packed in the next quiet moment (scheduleCompact), or
+    // now if edits have come without a pause for a while, so unpacked images can't pile up.
+    if (unpackedSteps() >= MAX_UNPACKED) compactHistory();
     undoStack.push(snapshot());
     if (undoStack.length > MAX_HISTORY) undoStack.shift();
     redoStack.length = 0;

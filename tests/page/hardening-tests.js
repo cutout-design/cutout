@@ -209,6 +209,33 @@ window.hardeningTests = async () => {
       Promise.reject(new Error('test: later')); await wait(30);
       check('an error a few seconds later shows the message again', toastText() === 'Something went wrong', toastText());
     }
+
+    /* ---------- Undo data is packed in a quiet moment, not at the start of the next edit */
+    {
+      await setup();
+      const c = C.makeCanvas(1000, 800), g = C.ctx2d(c), d = g.createImageData(1000, 800);
+      for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (i * 2654435761 >>> 24);
+      g.putImageData(d, 0, 0);
+      C.openLayersDocument(1000, 800, [{ canvas: c, name: 'Noise', x: 0, y: 0 }]); await wait(20);
+      const l = () => S.layers[0], full = 1000 * 800 * 4;
+      const hash = cv => { const p = C.ctx2d(cv).getImageData(0, 0, cv.width, cv.height).data; let h = 2166136261; for (let i = 0; i < p.length; i += 3) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h + ':' + cv.width; };
+      const original = hash(l().canvas);
+      const del = x => { S.selected = new Set([l().id]); S.active = l().id; S.sel = { x, y: 100, w: 100, h: 100, mask: new Uint8Array(10000).fill(1) }; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true })); };
+      del(100); del(300); // right after each other
+      const before = C.historyBytes();
+      await wait(600);
+      const after = C.historyBytes();
+      check('two quick edits leave packing for a quiet moment', before >= full && after < full / 4, `${(before / 1e6).toFixed(1)} MB then ${(after / 1e6).toFixed(2)} MB`);
+      C.undo(); C.undo(); await wait(20);
+      check('...and undo still gives back the exact pixels', hash(l().canvas) === original);
+      for (let k = 0; k < 10; k++) del(50 + k * 90); // edits that never pause
+      const burst = C.historyBytes();
+      check('edits without a pause keep at most a few images unpacked', burst <= 5 * full, `${(burst / 1e6).toFixed(1)} MB, one image ${(full / 1e6).toFixed(1)} MB`);
+      await wait(600);
+      for (let k = 0; k < 10; k++) C.undo();
+      await wait(20);
+      check('...and undo goes all the way back exactly', hash(l().canvas) === original);
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }
