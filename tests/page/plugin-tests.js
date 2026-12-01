@@ -161,6 +161,12 @@ window.pluginTests = async () => {
       const t0 = performance.now(), got = window.CutoutHost.findInside(b, c), ms = Math.round(performance.now() - t0);
       timed.push({ ok: got.x === ox && got.y === oy, ms, s: `${bw}×${bh}: ${got.x},${got.y} in ${ms} ms` });
     }
+    { // nothing tells positions apart (an outline the color of the fill): centered, not top left
+      const c = document.createElement('canvas'); c.width = 520; c.height = 520; c.getContext('2d').fillStyle = 'rgb(255,220,90)'; c.getContext('2d').fillRect(0, 0, 520, 520);
+      const b = document.createElement('canvas'); b.width = 480; b.height = 480; b.getContext('2d').drawImage(c, -20, -20);
+      const got = window.CutoutHost.findInside(b, c);
+      timed.push({ ok: got.x === 20 && got.y === 20, ms: 0, s: `solid: ${got.x},${got.y}` });
+    }
     check('...found in big flat-colored objects too, each in well under a second', timed.every(t => t.ok && t.ms < 400), timed.map(t => t.s).join(' / '));
 
     // A photo is already pixels: Flatten stays off for it alone

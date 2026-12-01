@@ -225,8 +225,8 @@
    *  picture is searched for inside the whole one in two rounds: every position against a few hundred
    *  points, most of them along the box picture's edges (inside a flat-colored object nearly every
    *  position looks right; its edges, against the shadow or outline outside, tell them apart), then the
-   *  best few against a grid of up to 20,000 points (all four channels; an exact match ends it). If it
-   *  doesn't fit inside, the whole picture is centered on the box. */
+   *  best few against a grid of up to 20,000 points plus those edges (all four channels; on a tie, the
+   *  position nearest the middle). If it doesn't fit inside, the whole picture is centered on the box. */
   function placeInBox(c, bc, l, k) {
     const W = Math.round(l.rect.w * k), H = Math.round(l.rect.h * k), bx = (l.box.x - l.rect.x) * k, by = (l.box.y - l.rect.y) * k;
     let off = { x: (c.width - bc.width) / 2, y: (c.height - bc.height) / 2 };
@@ -255,18 +255,24 @@
       for (let y = 0; y < ah; y += e) quick.push(at(d, y), at(aw - 1 - d, y));
     }
     for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) quick.push(at(Math.floor((gx + 0.5) * aw / 12), Math.floor((gy + 0.5) * ah / 12)));
-    const KEEP = 12, best = []; // the best few positions so far, lowest first
+    // (on a tie the position nearest the middle wins: an object with nothing around it that tells
+    // positions apart, say an outline the color of its fill, is centered rather than put top left)
+    const cx = (c.width - aw) / 2, cy = (c.height - ah) / 2, far = (x, y) => (x - cx) ** 2 + (y - cy) ** 2;
+    const before = (p, q) => p.v < q.v || (p.v === q.v && far(p.x, p.y) < far(q.x, q.y));
+    const KEEP = 12, best = []; // the best few positions so far, best first
     for (let oy = 0; oy <= c.height - ah; oy++) for (let ox = 0; ox <= c.width - aw; ox++) {
-      const worst = best.length < KEEP ? Infinity : best[best.length - 1].v, v = diff(quick, ox, oy, worst);
-      if (v >= worst) continue;
-      let i = best.length; while (i > 0 && best[i - 1].v > v) i--;
-      best.splice(i, 0, { x: ox, y: oy, v }); if (best.length > KEEP) best.pop();
+      const worst = best.length < KEEP ? Infinity : best[best.length - 1].v, v = diff(quick, ox, oy, worst + 1);
+      const p = { x: ox, y: oy, v };
+      if (best.length >= KEEP && !before(p, best[best.length - 1])) continue;
+      let i = best.length; while (i > 0 && before(p, best[i - 1])) i--;
+      best.splice(i, 0, p); if (best.length > KEEP) best.pop();
     }
-    // round 2: those against a grid of up to 20,000 points
-    const step = Math.max(1, Math.floor(Math.sqrt(aw * ah / 20000))), full = [];
+    // round 2: those against a grid of up to 20,000 points, and the edge points again (a grid with gaps
+    // can miss the last rows, where a position a pixel or two off shows)
+    const step = Math.max(1, Math.floor(Math.sqrt(aw * ah / 20000))), full = quick.slice();
     for (let y = 0; y < ah; y += step) for (let x = 0; x < aw; x += step) full.push(at(x, y));
     let found = best[0] || { x: 0, y: 0 }, low = Infinity;
-    for (const p of best) { const v = diff(full, p.x, p.y, low); if (v < low) { low = v; found = p; if (!v) break; } }
+    for (const p of best) { const v = diff(full, p.x, p.y, low + 1); if (v < low || (v === low && far(p.x, p.y) < far(found.x, found.y))) { low = v; found = p; } }
     return { x: found.x, y: found.y };
   }
   /** True if two canvases hold the same pixels (an undo can rebuild an equal canvas). */
