@@ -4274,11 +4274,9 @@
   let nativeDragId = null;
   document.addEventListener('pointerdown', () => { nativeDragId = null; }, true);
   let rowPress = null; // { l, x, y } while a layer row is pressed
-  let buttonHeld = false; // (a desktop drag waiting for its PNG starts only if the button still is)
   layersEl.addEventListener('pointerdown', e => {
     const li = e.target.closest('.layer'), l = li && getLayer(+li.dataset.id);
     rowPress = l && e.button === 0 ? { l, x: e.clientX, y: e.clientY } : null;
-    buttonHeld = !!rowPress;
   });
   layersEl.addEventListener('pointermove', e => {
     if (!rowPress || !(e.buttons & 1) || !can('dragOut')) return;
@@ -4286,7 +4284,7 @@
     prepareDragOut(rowPress.l);
     rowPress = null;
   });
-  for (const type of ['pointerup', 'mouseup', 'pointercancel']) window.addEventListener(type, () => { rowPress = null; if (type !== 'pointercancel') buttonHeld = false; }, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { rowPress = null; }, true);
   layersEl.addEventListener('dragstart', e => {
     const li = e.target.closest('.layer');
     if (!li) return;
@@ -4298,16 +4296,13 @@
     if (l && can('dragOut')) {
       const name = (l.name || 'layer').replace(/[\\/:*?"<>|]/g, '-');
       const ready = dragOut && dragOut.canvas === l.canvas ? dragOut : null;
-      if (Platform.isNative) {
-        // A real file drag, started by the app once the PNG is ready (usually it already is). If the
-        // button was let go meanwhile, no drag: started then, Windows would drop the file at once
-        // wherever the pointer is.
+      if (Platform.isNative && ready && ready.bytes) {
+        // A real file drag, when the PNG is ready (usually: it's made as the row starts to move).
+        // Not ready (a big layer dragged at once): the in-window drag below goes ahead, as before, so
+        // a quick drag still reorders; waiting for the PNG could end with no drag at all.
         e.preventDefault();
         nativeDragId = dragLayerId;
-        const icon = dragIcon(l.canvas), id = dragLayerId;
-        const go = prep => { if (prep && prep.bytes && buttonHeld && nativeDragId === id) Platform.startDragOut(`${name}.png`, prep.bytes, icon); };
-        if (ready && ready.bytes) go(ready);
-        else prepareDragOut(l).then(go);
+        Platform.startDragOut(`${name}.png`, ready.bytes, dragIcon(l.canvas));
         return;
       }
       // A self-contained data URL (made once per drag): for apps like Figma that take images dragged

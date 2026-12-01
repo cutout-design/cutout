@@ -141,8 +141,9 @@ function createWindow() {
 }
 
 /* ---------- IPC (see preload.js) */
-// Every call must come from Cutout's own page: the top frame of the main window (never a frame
-// inside it, another window, or a page that window was made to show). Anything else is refused.
+// Every call must come from the top frame of the main window (never a frame inside it or another
+// window). Anything else is refused. The page isn't checked: the window never navigates away from
+// Cutout's own (will-navigate is prevented in createWindow).
 const fromCutout = e => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && e.senderFrame === win.webContents.mainFrame;
 function handle(channel, fn) {
   ipcMain.handle(channel, (e, ...args) => { if (!fromCutout(e)) throw new Error('Not allowed'); return fn(e, ...args); });
