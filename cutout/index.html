@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <!-- Content security policy: only Cutout's own scripts and styles run (no inline or generated code);
-     images come from the app, pasted data, and Figma's https links; the Smart fill worker is a blob. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https: data: blob:; base-uri 'none'; form-action 'none'">
+     images come from the app, pasted data, and https links; downloads (Figma paste) only from Figma's
+     servers (figma.js fromFigma); the Smart fill worker is a blob. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' https://figma.com https://*.figma.com data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cutout</title>
 <!-- Pixel-snapped icons at each size (a single SVG gets rasterized small and stretched → blurry taskbar). -->

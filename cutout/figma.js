@@ -103,6 +103,14 @@
   }
 
   const hex = bytes => Array.from(bytes || [], b => b.toString(16).padStart(2, '0')).join('');
+  /** True for an https link to Figma's own servers (figma.com or a subdomain; real copies link to
+   *  s3-alpha-sig.figma.com). index.html's content security policy (connect-src) allows the same. */
+  function fromFigma(url) {
+    try {
+      const u = new URL(url);
+      return u.protocol === 'https:' && !u.port && /(^|\.)figma\.com$/i.test(u.hostname);
+    } catch (_) { return false; }
+  }
   /** Downloads the images the copy uses. Returns a Map hash → ImageBitmap. Images that can't be
    *  downloaded (offline, expired link) are left out; a file that downloads but can't be decoded maps
    *  to null and is drawn empty, as Figma does. Images whose fill says not to color manage keep their
@@ -111,7 +119,9 @@
     const out = new Map();
     await Promise.all([...hashes].map(async h => {
       const url = urls[h];
-      if (!url) return;
+      // Only from Figma: a link anywhere else counts as a missing image (the paste asks for Copy
+      // as PNG), so a crafted copy can't make Cutout call another address.
+      if (!url || !fromFigma(url)) return;
       let blob;
       // A stalled download gives up after 20 s (then the paste asks for Copy as PNG)
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
@@ -1423,5 +1433,5 @@
     finally { for (const b of imgs.values()) if (b && b.close) b.close(); }
   }
 
-  window.CutoutFigma = { render, decode };
+  window.CutoutFigma = { render, decode, fromFigma };
 })();

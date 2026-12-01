@@ -95,6 +95,32 @@ export default async function figmaTests({ ev, wait }) {
   r = await paste(figmaCopy([{ type: 'RECTANGLE', name: 'Photo', w: 40, h: 40, fillPaints: [{ type: 'IMAGE', opacity: 1, visible: true, image: { hash: Array(20).fill(7) } }] }]));
   check('an image it can\'t download is refused', r.layers === 0 && /Couldn’t load the images/.test(r.toast), `${r.layers} layers, ${r.toast}`);
 
+  // Image links: downloaded only from Figma's servers. fetch is stubbed (no network in tests): it
+  // records each address and answers with a small green PNG.
+  await ev(`(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 4, height: 4 }), g = c.getContext('2d');
+    g.fillStyle = '#00ff00'; g.fillRect(0, 0, 4, 4);
+    const png = await new Promise(r => c.toBlob(r, 'image/png'));
+    window.__realFetch = window.fetch; window.__fetched = [];
+    window.fetch = async url => { window.__fetched.push(String(url)); return new Response(png, { status: 200 }); };
+    return true;
+  })()`);
+  const photo = url => figmaCopy([{ type: 'RECTANGLE', name: 'Photo', w: 40, h: 40, fillPaints: [{ type: 'IMAGE', opacity: 1, visible: true, image: { hash: Array(20).fill(9) } }] }],
+    { imageHashes: { [Array(20).fill(9).map(b => b.toString(16).padStart(2, '0')).join('')]: url } });
+  for (const url of ['https://evil.example/x.png', 'http://s3-alpha-sig.figma.com/img/x', 'https://figma.com.evil.example/x', 'https://s3-alpha-sig.figma.com:8443/img/x']) {
+    await ev('window.__fetched.length = 0, true');
+    r = await paste(photo(url));
+    const fetched = await ev('window.__fetched.length');
+    check(`an image link outside Figma is never fetched (${url})`, fetched === 0 && r.layers === 0 && /Couldn’t load the images/.test(r.toast), `${fetched} fetched, ${r.layers} layers, ${r.toast}`);
+  }
+  await ev('window.__fetched.length = 0, true');
+  r = await paste(photo('https://s3-alpha-sig.figma.com/img/ab12/cd34?Expires=1&Signature=x'), [[20, 20]]);
+  const fetchedFigma = await ev('window.__fetched.length');
+  check('an image link on Figma\'s server is fetched and drawn', fetchedFigma === 1 && r.layers === 1 && near(r.px[0], [0, 255, 0, 255]), `${fetchedFigma} fetched, ${r.layers} layers, ${show(r.px[0])}`);
+  await ev('window.fetch = window.__realFetch, true');
+  const connect = await ev(`/connect-src ([^;]*)/.exec(document.querySelector('meta[http-equiv="Content-Security-Policy"]').content)[1]`);
+  check('the security policy allows downloads only from Figma', !/(^|\s)https:(\s|$)/.test(connect) && /https:\/\/\*\.figma\.com/.test(connect), connect);
+
   r = await paste('<span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAAAAAA(/figma)-->"></span>');
   check('damaged Figma data is refused without an error', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}`);
 
