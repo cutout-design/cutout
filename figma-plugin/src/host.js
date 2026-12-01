@@ -159,7 +159,8 @@
     const k = msg.k, decoded = [];
     let U = msg.union;
     from = null;
-    try { for (const l of msg.layers) decoded.push(await decodeRaw(l.bytes)); }
+    const boxes = [];
+    try { for (const l of msg.layers) { decoded.push(await decodeRaw(l.bytes)); boxes.push(l.boxBytes ? await decodeRaw(l.boxBytes) : null); } }
     catch (_) { send({ type: 'close', message: 'Couldn’t read a layer' }); return; }
     // A photo turned by its orientation tag decodes at another size than Figma uses: not supported yet
     if (msg.layers.some((l, i) => l.kind === 'image' && l.px && (decoded[i].width !== l.px.width || decoded[i].height !== l.px.height))) {
@@ -170,6 +171,9 @@
       const b = decoded[i];
       let c = rawCanvas(b);
       if (b.close) b.close();
+      // a FigJam object's picture with no known place: put where its box picture is found in it, inside
+      // the margin the place was planned with (layers.js boxPictures; trimmed off just below)
+      if (boxes[i]) { const bc = rawCanvas(boxes[i]); if (boxes[i].close) boxes[i].close(); c = placeInBox(c, bc, l, k); }
       // a FigJam object pictured with a margin around it (layers.js framedPicture): the empty margin is
       // trimmed off, so the layer is just what's drawn; its place in Figma follows (opened.rect)
       if (l.framed) { const t = trimEmpty(c); if (t) { c = t.canvas; l.rect = { x: l.rect.x + t.x / k, y: l.rect.y + t.y / k, w: c.width / k, h: c.height / k }; } }
@@ -199,7 +203,7 @@
     multi = { k, union: U, parentId: msg.parentId, topIndex: Math.max(...(mine.length ? mine : msg.layers).map(l => l.index)), src: new Map() };
     made.forEach((l, i) => {
       const { opened, canvas, x, y, w, h, hostFull } = items[i];
-      const { bytes, ...info } = opened; // (keep what code.js checks at Done, not the bytes)
+      const { bytes, boxBytes, ...info } = opened; // (keep what code.js checks at Done, not the bytes)
       multi.src.set(l.id, { opened: info, canvas, x, y, w, h, hostFull });
     });
     if (msg.shrunk) C.toast(msg.shrunk);
@@ -215,6 +219,30 @@
     const t = P.makeCanvas(x1 - x0 + 1, y1 - y0 + 1); // (the same color space as c: the numbers stay)
     P.ctx2d(t).drawImage(c, -x0, -y0);
     return { canvas: t, x: x0, y: y0 };
+  }
+  /** A FigJam object's whole picture (c) placed by its picture cropped to its box (bc): on a canvas the
+   *  size of the place planned for it (l.rect, the box plus a margin), with the box where it is. The box
+   *  picture is searched for inside the whole one (all four channels, on a grid of samples; an exact
+   *  match ends the search); if it doesn't fit inside, the whole picture is centered on the box. */
+  function placeInBox(c, bc, l, k) {
+    const W = Math.round(l.rect.w * k), H = Math.round(l.rect.h * k), bx = (l.box.x - l.rect.x) * k, by = (l.box.y - l.rect.y) * k;
+    let off = { x: (c.width - bc.width) / 2, y: (c.height - bc.height) / 2 };
+    if (bc.width <= c.width && bc.height <= c.height && (bc.width < c.width || bc.height < c.height)) {
+      const a = P.getData(bc).data, b = P.getData(c).data, aw = bc.width, bw = c.width;
+      const step = Math.max(1, Math.floor(Math.sqrt(bc.width * bc.height / 20000)));
+      let best = Infinity;
+      search: for (let oy = 0; oy <= c.height - bc.height; oy++) for (let ox = 0; ox <= c.width - aw; ox++) {
+        let sum = 0;
+        for (let y = 0; y < bc.height && sum < best; y += step) for (let x = 0; x < aw; x += step) {
+          const i = (y * aw + x) * 4, j = ((y + oy) * bw + x + ox) * 4;
+          sum += Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) + Math.abs(a[i + 3] - b[j + 3]);
+        }
+        if (sum < best) { best = sum; off = { x: ox, y: oy }; if (!sum) break search; }
+      }
+    } else if (bc.width === c.width && bc.height === c.height) off = { x: 0, y: 0 };
+    const t = P.makeCanvas(W, H); // (the same color space as c: the numbers stay)
+    P.ctx2d(t).drawImage(c, Math.round(bx - off.x), Math.round(by - off.y));
+    return t;
   }
   /** True if two canvases hold the same pixels (an undo can rebuild an equal canvas). */
   function samePixels(a, b) {

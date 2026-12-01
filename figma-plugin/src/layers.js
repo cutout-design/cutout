@@ -43,12 +43,23 @@ function expandSections(sel) {
   for (const n of sel) walk(n, false);
   return { nodes: out, locked, lockedObjects };
 }
-/** A picture with a known place for FigJam's own objects (stickies, shapes, code blocks, tables,
- *  connectors): FigJam gives them no render bounds, and their box leaves out what's drawn outside it (a
- *  shape's outline, half outside; a sticky's shadow; a connector's line width and arrowheads, a straight
- *  one's box has no height). So a copy goes into a temporary see-through frame around the box plus a
- *  margin, and the frame's picture is taken: a frame's picture is exactly the frame. Frame and copy are
- *  removed again; the plugin window trims the empty margin off (host.js). Checked in FigJam desktop. */
+/** FigJam's own objects (stickies, shapes, code blocks, tables, connectors) have no render bounds, and
+ *  their box leaves out what's drawn outside it (a shape's outline, half outside; a sticky's shadow; a
+ *  connector's line width and arrowheads, a straight one's box has no height), so a picture of one has
+ *  no known place. Two exports give it (boxPictures): the usual one, everything drawn, and one cropped
+ *  to the box (useAbsoluteBounds), whose place is the box; the plugin window finds the second inside
+ *  the first (host.js placeInBox). Checked in FigJam desktop (2026-11-30) on a sticky, a shape with a
+ *  thick outline, an ellipse, a code block, a table and turned ones: the box picture sits exactly inside
+ *  (no difference), and the first is exactly what the frame below gave. Nothing is added to the board,
+ *  so there's no undo step. Connectors (and an object whose box picture fails) still go through
+ *  framedPicture: a copy goes into a temporary see-through frame around the box plus a margin, and the
+ *  frame's picture is taken (a frame's picture is exactly the frame). Frame and copy are removed again;
+ *  either way the plugin window trims the empty margin off (host.js). */
+async function boxPictures(n, k) {
+  const all = await n.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
+  const box = await n.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k }, useAbsoluteBounds: true });
+  return { all, box };
+}
 const MARGIN = n => Math.max(40, (typeof n.strokeWeight === 'number' ? n.strokeWeight : 2) * 8);
 // The temporary frames still on the board: removed when the plugin closes, even if Figma stopped it
 // while a picture was being taken (Cancel on the running notice skips `finally`)
@@ -277,8 +288,12 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
   else if (k < densest - 0.01) shrunk = `A photo is shown below its full resolution, so ${limit}. Edits to it keep this resolution`;
   for (const it of items) {
     if (it.kind === 'render') {
-      try { it.bytes = it.framed ? await framedPicture(it.node, it.rect, k) : await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } }); }
-      catch (_) { close(`Couldn’t open “${it.node.name}”`); return; }
+      try {
+        if (it.framed && it.node.type !== 'CONNECTOR') {
+          try { const p = await boxPictures(it.node, k); it.bytes = p.all; it.boxBytes = p.box; it.box = it.node.absoluteBoundingBox; }
+          catch (_) { it.bytes = await framedPicture(it.node, it.rect, k); }
+        } else it.bytes = it.framed ? await framedPicture(it.node, it.rect, k) : await it.node.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: k } });
+      } catch (_) { close(`Couldn’t open “${it.node.name}”`); return; }
     }
   }
   const opened = items.map(it => ({
@@ -288,7 +303,8 @@ async function openLayers(sel, at = null, close = m => figma.closePlugin(m)) {
     index: it.node.parent.children.indexOf(it.node), abs: it.node.absoluteTransform, w: it.node.width, h: it.node.height,
     rect: it.rect,
   }));
-  return { k, union, shrunk, parentId: parent.id, layers: items.map((it, i) => ({ ...opened[i], bytes: it.bytes })), opened };
+  // (box, boxBytes: a FigJam object's box and its picture cropped to it, for the window to place the picture)
+  return { k, union, shrunk, parentId: parent.id, layers: items.map((it, i) => ({ ...opened[i], bytes: it.bytes, ...(it.boxBytes ? { box: it.box, boxBytes: it.boxBytes } : {}) })), opened };
 }
 
 /* ---------- Done for a layers document (see host.js doneLayers()) */

@@ -52,7 +52,7 @@ function stage(editorType = 'figjam') {
           c.gone = true; const q = c.parent; if (q) q.children.splice(q.children.indexOf(c), 1);
         }
       },
-      async exportAsync(o) { calls.exports.push({ id: this.id, ...o }); return new Uint8Array(PNG); },
+      async exportAsync(o) { calls.exports.push({ id: this.id, ...o }); if (o.useAbsoluteBounds && this.noBoxPicture) throw new Error('no box picture'); return new Uint8Array(PNG); },
       ...props };
     registry.push(n);
     return n;
@@ -134,11 +134,13 @@ export default async function figjamTests({ root }) {
     if (type === 'STAMP') n.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: ID, imageHash: 'stamp', visible: true }]; // (a stamp's picture is an image fill)
     st.section.appendChild(n);
     await run(code, st, [n]);
-    const m = st.calls.posted[0], l = m && m.layers && m.layers[0], ex = st.calls.exports[0];
-    // pictured through a frame 40 px around the box (an outline or shadow outside the box is kept), a
+    const m = st.calls.posted[0], l = m && m.layers && m.layers[0], ex = st.calls.exports[0], ex2 = st.calls.exports[1];
+    // pictured twice, all of it and cropped to its box (the window finds the one in the other), planned
+    // with 40 px around the box (an outline or shadow outside it is kept), nothing added to the board; a
     // highlight (a vector, with render bounds) as it is
     const framed = type !== 'HIGHLIGHT';
-    const right = framed ? l && l.framed && l.rect.x === 10 && l.rect.w === 320 && ex && ex.frame && ex.inside === '40,40' : l && !l.framed && l.rect.x === 50 && l.rect.w === 240 && ex && !ex.frame;
+    const right = framed ? l && l.framed && l.rect.x === 10 && l.rect.w === 320 && ex && !ex.frame && ex.id === n.id && !ex.useAbsoluteBounds && ex2 && ex2.id === n.id && ex2.useAbsoluteBounds && !!l.boxBytes && l.box.x === 50 && l.box.width === 240 && !st.calls.frames.length
+      : l && !l.framed && l.rect.x === 50 && l.rect.w === 240 && ex && !ex.frame && !l.boxBytes;
     if (!m || m.type !== 'openLayers' || l.kind !== 'render' || !right) wrong.push(`${type}: ${m ? m.type + ' ' + (l && l.kind) + ' ' + JSON.stringify(l && l.rect) + (ex ? ' frame ' + !!ex.frame : '') : st.calls.closed}`);
   }
   check('stickies, shapes, code blocks, tables, widgets, washi tape, stamps and highlights open as pictures', !wrong.length, wrong.join('; '));
@@ -197,16 +199,17 @@ export default async function figjamTests({ root }) {
     check('a selected section flattened: the new image goes into that section', !!m && m.parentId === sec.id && !!img && img.parent === sec, `${m && m.parentId} / ${img && img.parent && img.parent.id} (section ${sec.id}); ${said}`);
   }
   {
-    // a turned sticky: its copy goes into the temporary frame by its whole transform, not its x
+    // a turned sticky whose box picture fails: pictured through the temporary frame, its copy placed by
+    // its whole transform, not its x
     const c = Math.cos(Math.PI / 12), sn = Math.sin(Math.PI / 12);
-    const st = stage(), k = st.node('STICKY', { noRender: true, width: 240, height: 240, _t: [[c, -sn, 300], [sn, c, 200]] }); st.section.appendChild(k);
+    const st = stage(), k = st.node('STICKY', { noRender: true, noBoxPicture: true, width: 240, height: 240, _t: [[c, -sn, 300], [sn, c, 200]] }); st.section.appendChild(k);
     await run(code, st, [k]);
     const ex = st.calls.exports.find(e => e.frame), T = ex && ex.copyT;
-    check('a turned sticky goes into the temporary frame turned, where it is', !!T && Math.abs(T[0][0] - c) < 1e-9 && Math.abs(T[1][0] - sn) < 1e-9 && Math.abs(T[0][2] - (300 - ex.x)) < 1e-9 && Math.abs(T[1][2] - (200 - ex.y)) < 1e-9, JSON.stringify(T));
+    check('no box picture: a turned sticky goes into the temporary frame turned, where it is', !!T && Math.abs(T[0][0] - c) < 1e-9 && Math.abs(T[1][0] - sn) < 1e-9 && Math.abs(T[0][2] - (300 - ex.x)) < 1e-9 && Math.abs(T[1][2] - (200 - ex.y)) < 1e-9, JSON.stringify(T));
   }
   {
     // Figma stops the plugin while a picture is being taken: the temporary frame is removed on close
-    const st = stage(), k = st.node('STICKY', { noRender: true }); st.section.appendChild(k);
+    const st = stage(), k = st.node('STICKY', { noRender: true, noBoxPicture: true }); st.section.appendChild(k);
     st.calls.hang = true;
     await run(code, st, [k]);
     const f = st.calls.frames[0], before = !!f && !f.removed;

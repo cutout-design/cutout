@@ -42,6 +42,7 @@ window.pluginTests = async () => {
     const g = c.getContext('2d', { colorSpace: 'srgb' }); g.drawImage(b, 0, 0);
     return [...g.getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
   };
+  const P_at = (c, x, y) => [...c.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3).join(',');
   const picture = (w, h) => g => { g.fillStyle = 'rgb(200,30,40)'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(0, 0, w / 4, h); };
 
   try {
@@ -131,6 +132,20 @@ window.pluginTests = async () => {
     const dlf = last('doneLayers'), opf = dlf && dlf.ops[0];
     check('a FigJam object opened with a margin: the margin is trimmed, layer and artboard, and its Figma place follows', trimmedOk && !!opf && opf.opened.rect.x === 10 && opf.opened.rect.y === 7.5 && opf.opened.rect.w === 15 && opf.opened.rect.h === 10 && opf.action === 'replace' && opf.w === 30 && dlf.union.x === 10 && dlf.union.w === 15,
       `layer ${fl.canvas.width} × ${fl.canvas.height} at ${fl.x}, ${fl.y}, artboard ${S.artboard.w} × ${S.artboard.h}; ${opf ? JSON.stringify(opf.opened.rect) + ' ' + opf.action + ', union ' + JSON.stringify(dlf.union) : sent.map(m => m.type).join()}`);
+
+    // A FigJam object pictured twice (layers.js boxPictures): all of it (a sticky's shadow, 10 px left of
+    // its box and 2 px above) and cropped to its box; the window finds the box picture in the whole one,
+    // so the layer is the whole picture and its Figma place is 5, 1 board px before the box
+    const sticky = g => { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(0, 0, 60, 50); g.fillStyle = 'rgb(250,220,90)'; g.fillRect(10, 2, 40, 40); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(10, 2, 6, 40); };
+    const boxOnly = g => { g.fillStyle = 'rgb(250,220,90)'; g.fillRect(0, 0, 40, 40); g.fillStyle = 'rgb(20,90,220)'; g.fillRect(0, 0, 6, 40); };
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 10, y: 0, w: 40, h: 40 }, parentId: '0:1', profile: 'SRGB',
+      layers: [{ nodeId: '2:6', name: 'Note', kind: 'render', framed: true, bytes: await png(60, 50, sticky), boxBytes: await png(40, 40, boxOnly), box: { x: 20, y: 10, width: 20, height: 20 }, rect: { x: 10, y: 0, w: 40, h: 40 }, index: 0, px: null, tagged: false, w: 20, h: 20 }] });
+    const bl = S.layers[0], boxOk = bl.canvas.width === 60 && bl.canvas.height === 50 && S.artboard.w === 60 && S.artboard.h === 50 && P_at(bl.canvas, 12, 20) === '20,90,220';
+    selectAll(); key('H', { shiftKey: true, code: 'KeyH' }); await wait(50);
+    await done();
+    const dlb = last('doneLayers'), opb = dlb && dlb.ops[0];
+    check('a FigJam object pictured twice: placed where its box picture is found, nothing else around it', boxOk && !!opb && opb.opened.rect.x === 15 && opb.opened.rect.y === 9 && opb.opened.rect.w === 30 && opb.opened.rect.h === 25 && !opb.opened.boxBytes,
+      `layer ${bl.canvas.width} × ${bl.canvas.height}, artboard ${S.artboard.w} × ${S.artboard.h}, ${P_at(bl.canvas, 12, 20)}; ${opb ? JSON.stringify(opb.opened.rect) : sent.map(m => m.type).join()}`);
 
     // A photo is already pixels: Flatten stays off for it alone
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 120, h: 80 }, parentId: '0:1', layers: [{ nodeId: '3:9', name: 'Photo', kind: 'image', bytes: await png(240, 160, picture(240, 160)), rect: { x: 0, y: 0, w: 120, h: 80 }, index: 0, px: { width: 240, height: 160 }, tagged: false, density: 2, w: 120, h: 80 }], profile: 'SRGB' });
