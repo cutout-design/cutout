@@ -4339,8 +4339,9 @@
     dragLayerId = +li.dataset.id;
     const l = getLayer(dragLayerId);
     // Dragging a row that isn't selected selects it, as in Figma (selection otherwise comes on click,
-    // which a drag never sends). Only the rows' marks change now: rebuilding the list (changed())
-    // mid-drag would replace the dragged row and end the drag, so that waits for the drag's end.
+    // which a drag never sends). Only the rows' marks change now; the full update (changed()) waits for
+    // the drag's end. (Rows are kept in place, so it would no longer replace the dragged row, but the
+    // rest of the window needs nothing mid-drag.)
     if (l && !state.selected.has(l.id)) {
       selectOnly(l.id);
       for (const r of $$('.layer', layersEl)) { const on = +r.dataset.id === l.id; r.classList.toggle('selected', on); r.classList.toggle('active', on); }
