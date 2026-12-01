@@ -31,6 +31,7 @@ const DEFS = [
   ['PaintType', 'ENUM', ['SOLID', 'GRADIENT_LINEAR', 'GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND', 'IMAGE']],
   ['EffectType', 'ENUM', ['INNER_SHADOW', 'DROP_SHADOW', 'FOREGROUND_BLUR', 'BACKGROUND_BLUR']],
   ['StrokeAlign', 'ENUM', ['CENTER', 'INSIDE', 'OUTSIDE']],
+  ['BooleanOperation', 'ENUM', ['UNION', 'INTERSECT', 'SUBTRACT', 'XOR']],
   ['GUID', 'STRUCT', [['sessionID', 'uint'], ['localID', 'uint']]],
   ['Color', 'STRUCT', [['r', 'float'], ['g', 'float'], ['b', 'float'], ['a', 'float']]],
   ['Vector', 'STRUCT', [['x', 'float'], ['y', 'float']]],
@@ -44,7 +45,7 @@ const DEFS = [
   ['NodeChange', 'MESSAGE', [['guid', 'GUID'], ['parentIndex', 'ParentIndex'], ['type', 'NodeType'], ['name', 'string'], ['visible', 'bool'],
     ['opacity', 'float'], ['size', 'Vector'], ['transform', 'Matrix'], ['fillPaints', 'Paint', true], ['strokePaints', 'Paint', true],
     ['strokeWeight', 'float'], ['strokeAlign', 'StrokeAlign'], ['cornerRadius', 'float'], ['effects', 'Effect', true],
-    ['frameMaskDisabled', 'bool'], ['textData', 'TextData'], ['futureFeature', 'string']]],
+    ['frameMaskDisabled', 'bool'], ['textData', 'TextData'], ['futureFeature', 'string'], ['booleanOperation', 'BooleanOperation']]],
   ['Blob', 'MESSAGE', [['bytes', 'byte', true]]],
   ['Empty', 'STRUCT', []], // (takes no bytes: hostile-copy tests only)
   ['Message', 'MESSAGE', [['nodeChanges', 'NodeChange', true], ['blobs', 'Blob', true], ['empties', 'Empty', true]]],

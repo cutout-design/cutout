@@ -1489,24 +1489,28 @@
       if (strokes.length && sw) {
         if (n.dashPattern && n.dashPattern.length) nope('dashed stroke on a boolean group');
         const s = g.getTransform().a, align = n.strokeAlign || 'CENTER';
+        // Scratch canvases from the pool (take / give), like the rest: each is full size
         const grow = (m, r) => { // union of the shape moved around a circle of radius r (device pixels)
-          const out = makeCanvas(), og = out.getContext('2d'), steps = Math.max(8, Math.ceil(2 * Math.PI * r));
+          const out = take(), og = out.getContext('2d'), steps = Math.max(8, Math.ceil(2 * Math.PI * r));
           og.drawImage(m, 0, 0);
           for (let k = 0; k < steps; k++) { const a = k / steps * 2 * Math.PI; og.drawImage(m, r * Math.cos(a), r * Math.sin(a)); }
           return out;
         };
-        const invert = m => { const out = makeCanvas(), og = out.getContext('2d'); og.fillRect(0, 0, out.width, out.height); og.globalCompositeOperation = 'destination-out'; og.drawImage(m, 0, 0); return out; };
-        const shrink = (m, r) => invert(grow(invert(m), r));
+        const invert = m => { const out = take(), og = out.getContext('2d'); og.fillRect(0, 0, out.width, out.height); og.globalCompositeOperation = 'destination-out'; og.drawImage(m, 0, 0); return out; };
+        const shrink = (m, r) => { const a = invert(m), b = grow(a, r); give(a); const out = invert(b); give(b); return out; };
         const minus = (a, b) => { const og = a.getContext('2d'); og.globalCompositeOperation = 'destination-out'; og.drawImage(b, 0, 0); return a; };
-        const band = align === 'INSIDE' ? minus(invert(invert(shapeMask)), shrink(shapeMask, sw * s))
+        const copy = m => { const a = invert(m), out = invert(a); give(a); return out; };
+        const minusGiven = (a, b) => { minus(a, b); give(b); return a; }; // (b is no longer needed)
+        const band = align === 'INSIDE' ? minusGiven(copy(shapeMask), shrink(shapeMask, sw * s))
           : align === 'OUTSIDE' ? minus(grow(shapeMask, sw * s), shapeMask)
-            : minus(grow(shapeMask, sw * s / 2), shrink(shapeMask, sw * s / 2));
+            : minusGiven(grow(shapeMask, sw * s / 2), shrink(shapeMask, sw * s / 2));
         for (const p of strokes) {
           const layer = offscreen(() => { g.save(); paintArea(n, p, true); g.restore(); });
           maskWith(layer, band);
           putLayer(layer, BLEND[p.blendMode] || 'source-over');
           give(layer);
         }
+        give(band);
       }
       give(shapeMask);
     }

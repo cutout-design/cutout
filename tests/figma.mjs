@@ -138,6 +138,27 @@ export default async function figmaTests({ ev, wait }) {
   r = await paste('<span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAAAAAA(/figma)-->"></span>');
   check('damaged Figma data is refused without an error', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}`);
 
+  // A boolean group (union of two squares) with a stroke: drawn from the shape's pixels, through the
+  // pool of scratch canvases. Counts the canvases the paste makes.
+  await ev(`(() => { window.__canvases = 0; const ce = document.createElement.bind(document); window.__ce = ce;
+    document.createElement = (t, ...a) => { if (String(t).toLowerCase() === 'canvas') window.__canvases++; return ce(t, ...a); }; return true; })()`);
+  // (The inside stroke isn't probed: the union fills the whole picture, and an inside stroke where the
+  // shape meets the picture's edge is missing, before and after the pool; a separate issue.)
+  for (const [align, inside, edge] of [['OUTSIDE', [12, 12], [2, 12]], ['INSIDE', [12, 12], null], ['CENTER', [12, 12], [2, 20]]]) {
+    await ev('window.__canvases = 0, true');
+    r = await paste(figmaCopy([
+      { type: 'BOOLEAN_OPERATION', name: 'Union', w: 60, h: 40, booleanOperation: 'UNION', fillPaints: [BLUE], strokePaints: [RED], strokeWeight: 4, strokeAlign: align },
+      { type: 'RECTANGLE', name: 'A', parent: 0, w: 40, h: 40, fillPaints: [BLUE] },
+      { type: 'RECTANGLE', name: 'B', parent: 0, x: 20, y: 0, w: 40, h: 40, fillPaints: [BLUE] },
+    ]), edge ? [inside, edge] : [inside]);
+    const made = await ev('window.__canvases');
+    check(`a boolean group with an ${align.toLowerCase()} stroke: fill inside${edge ? ', stroke at the edge' : ''}`, r.layers === 1 && near(r.px[0], [0, 0, 255, 255]) && (!edge || near(r.px[1], [255, 0, 0, 255], 40)), `${r.w}x${r.h} ${r.px.map(show).join(' / ')}`);
+    // (counts the app's own canvases too: 9 for the outside stroke either way; the inside and center
+    // strokes made 13 and 12 before they used the pool, 10 now)
+    check(`...reusing scratch canvases (${made} made)`, made <= 10, `${made} canvases`);
+  }
+  await ev('document.createElement = window.__ce, true');
+
   // Hostile copies: limits on what the data unpacks to, array lengths and the picture size. Each ends
   // in the usual refusal, quickly (the paste helper gives up after 5 s).
   const timed = async html => { const t = Date.now(); const res = await paste(html); return { ...res, ms: Date.now() - t }; };
