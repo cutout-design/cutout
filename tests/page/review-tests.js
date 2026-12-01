@@ -120,7 +120,7 @@ window.reviewTests = async () => {
     red = await setup(); const paper = S.layers.find(l => l.name === 'Paper'); S.selected = new Set([paper.id]); S.active = paper.id;
     S.sel = { x: 200, y: 150, w: 30, h: 30, mask: new Uint8Array(900).fill(1) }; C.changed();
     key('Backspace', { shiftKey: true }); key('Backspace', { shiftKey: true });
-    check('a second Smart fill says it is still filling', document.querySelector('#toast').textContent === 'Still filling…', document.querySelector('#toast').textContent);
+    check('a second Smart fill says it is still filling, and how to stop it', document.querySelector('#toast').textContent === 'Filling… Esc to cancel', document.querySelector('#toast').textContent);
     for (let i = 0; i < 100 && S.layers.find(l => l.name === 'Paper').canvas === paper.canvas; i++) await wait(50);
     S.sel = null; C.changed();
 

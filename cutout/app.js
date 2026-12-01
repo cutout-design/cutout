@@ -39,7 +39,7 @@
     selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     matchMaskData,
     applyMask, extractPixels, clearPixels, paintMask, paintWhere,
-    smartFillRegion, runPatchFill, imageData,
+    smartFillRegion, runPatchFill, cancelPatchFill, imageData,
   } = window.CutoutPixels;
 
   /* ======================================================================
@@ -1092,8 +1092,10 @@
 
   /* ---------- Smart fill: fill from the surroundings (content-aware fill, cutout/fill.js)
    * Fills the selection with patches copied from around it, so backgrounds, gradients and
-   * texture continue through. Runs in a background worker so the window stays responsive. */
+   * texture continue through. Runs in a background worker so the window stays responsive; Esc
+   * stops it (the worker is stopped, nothing changes, and the next fill starts a fresh one). */
   let fillBusy = false;
+  const FILLING = 'Filling… Esc to cancel';
   // Start the worker shortly after launch and run two tiny fills (one smooth, one patch-based)
   // so the first real Smart fill doesn't pay for starting and warming it up.
   (window.requestIdleCallback || (f => setTimeout(f, 1500)))(async () => {
@@ -1114,16 +1116,17 @@
     if (hiddenLayer(l)) return;
     const r = rectIntersect(layerRect(l), sel);
     if (!r) { toast('Selection is outside the layer'); return; }
-    if (fillBusy) { toast('Still filling…'); return; }
+    if (fillBusy) { toast(FILLING); return; }
     // The selection plus a margin of surroundings to copy from.
     const { rect: c, data: id, mask, n } = smartFillRegion(l, sel, r);
     if (!n) { toast('Selection is empty'); return; }
     fillBusy = true;
-    const before = l.canvas, slow = setTimeout(() => toast('Filling…'), 300);
+    const before = l.canvas, slow = setTimeout(() => toast(FILLING), 300);
     let res;
     try { res = await runPatchFill(id.data, c.w, c.h, mask); }
     finally { clearTimeout(slow); fillBusy = false; }
-    if ($('#toast').textContent === 'Filling…') $('#toast').classList.remove('show');
+    if ($('#toast').textContent === FILLING) $('#toast').classList.remove('show');
+    if (res.cancelled) { toast('Smart fill cancelled'); return; }
     if (!res.ok) { toast('Not enough surroundings to fill from'); return; }
     if (getLayer(l.id) !== l || l.canvas !== before) { toast('The layer changed, so nothing was filled'); return; }
     pushHistory();
@@ -3591,6 +3594,7 @@
     }
     if (e.key === 'Escape') {
       if (closeMenu()) return;
+      if (fillBusy && cancelPatchFill()) return; // a running Smart fill stops first
       if (state.tool !== 'pointer') { state.sel = null; setTool('pointer'); changed(); return; } // leave pixel editing
       if (state.sel) { state.sel = null; changed(); return; }
       if (artboardSel) { artboardSel = false; changed(); return; }

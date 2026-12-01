@@ -583,6 +583,17 @@
       fillWorker.postMessage({ id, data, w, h, mask });
     });
   }
+  /** Stops the fills running in the worker: each resolves to { ok: false, cancelled: true }, and the
+   *  next fill starts a fresh worker. Returns whether there was one to stop (a fill running on the
+   *  main thread, where there are no workers, can't be stopped). */
+  function cancelPatchFill() {
+    if (!fillWorker || !fillWaiting.size) return false;
+    fillWorker.terminate();
+    fillWorker = null;
+    const jobs = [...fillWaiting.values()]; fillWaiting.clear();
+    for (const job of jobs) job.resolve({ ok: false, cancelled: true });
+    return true;
+  }
 
   window.CutoutPixels = Object.freeze({
     canP3, setColorSpace, colorSpace, spaceOf, imageData, hasWideColors, hasTransparency, paintRgb,
@@ -592,6 +603,6 @@
     selFromRect, selNormalize, selAt, selClipTo, selCombine, selNudgeEdge, selInvert, selectionPath, selOutline,
     defringe, matchMaskData,
     applyMask, extractPixels, clearPixels, paintMask, paintWhere,
-    smartFillRegion, runPatchFill,
+    smartFillRegion, runPatchFill, cancelPatchFill,
   });
 })();
