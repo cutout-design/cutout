@@ -4262,7 +4262,7 @@
   function prepareDragOut(l) {
     if (dragOut && dragOut.canvas === l.canvas) return dragOut.done;
     if (dragOut && dragOut.url) URL.revokeObjectURL(dragOut.url);
-    const prep = dragOut = { canvas: l.canvas, url: null, bytes: null };
+    const prep = dragOut = { canvas: l.canvas, url: null, bytes: null, done: null };
     prep.done = canvasToBlob(forOutput(prep.canvas), 'image/png').then(async b => {
       if (dragOut !== prep) return null; // another row was prepared meanwhile
       prep.url = URL.createObjectURL(b);
