@@ -11,6 +11,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - An image too large to edit (over about 268 million pixels, or wider or taller than 65,535 pixels) is refused with a message, and so is scaling a layer past that size. Before, it became a blank layer.
 - A change made while Cutout is still writing a saved file counts as unsaved, so closing asks about it. Before, it could be lost without a question.
 - Esc stops a Smart fill that is still running. Nothing changes, and the message says Smart fill canceled.
+- When you paste a big Figma board, Pasting from Figma… now shows right away. Before, it could appear only after the paste was done.
 - Dragging a layer row that isn't selected selects it, as in Figma. Before, it was selected only by a click.
 - With the artboard options showing, the eyedropper (I) sets the artboard's background color. Before, it always set the fill color, which shows only with the Paint bucket or a pixel selection.
 
