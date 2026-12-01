@@ -79,6 +79,29 @@ window.hardeningTests = async () => {
     check('...and the layer goes back as it was', red().canvas === before.canvas && red().x === before.x && red().y === before.y && !red().dw && steps() === before.steps, `${red().canvas.width} at ${red().x},${red().y}, ${steps()} steps`);
     ptr('pointerdown', 80, 80); ptr('pointermove', 100, 100); ptr('pointerup', 100, 100); await wait(20);
     check('a normal scale drag still works', red().canvas.width === 80 && steps() === before.steps + 1, `${red().canvas.width}, ${steps()} steps`);
+
+    /* ---------- 3. An edit made while Save writes the file still counts as unsaved */
+    {
+      const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: 'Key' + k.toUpperCase(), bubbles: true, cancelable: true, ...o }));
+      const saved = () => /^Saved /.test(toastText());
+      await setup();
+      clearToast();
+      key('s', { ctrlKey: true }); // first save: the format dialog, then the (answered) Save dialog
+      await until(() => document.querySelector('#dlgExport').open);
+      document.querySelector('#dlgExport button[value="ok"]').click();
+      await until(saved, 5000);
+      check('a first save clears unsaved changes', saved() && !C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
+      C.addImageLayer(image(10, 10, '#0f0'), 'Edit'); await wait(20);
+      clearToast();
+      key('s', { ctrlKey: true }); // saves silently to the same file
+      await until(saved, 5000);
+      check('saving again with no edit meanwhile clears unsaved changes', saved() && !C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
+      clearToast();
+      key('s', { ctrlKey: true });
+      C.addImageLayer(image(10, 10, '#00f'), 'During'); // while the file is being written
+      await until(saved, 5000);
+      check('an edit made while saving still counts as unsaved', saved() && C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

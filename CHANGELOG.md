@@ -9,6 +9,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Windows: Flatten says Flattened when it merges layers. With a single layer selected, Ctrl+E says Already an image instead of asking for two or more layers.
 - Mac: Flatten says Flattened when it merges layers. With a single layer selected, ⌘E says Already an image instead of asking for two or more layers.
 - An image too large to edit (over about 268 million pixels, or wider or taller than 32,767 pixels) is refused with a message, and so is scaling a layer past that size. Before, it became a blank layer.
+- A change made while Cutout is still writing a saved file counts as unsaved, so closing asks about it. Before, it could be lost without a question.
 
 ## 2.1.0 (2026-11-28)
 

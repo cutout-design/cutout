@@ -250,6 +250,9 @@
   const MAX_HISTORY = 150;
   const HISTORY_BUDGET = 512 * 1024 * 1024; // bytes of pixels kept for undo
   let dirty = false; // unsaved changes (for the close warning)
+  // Counts every change to the document (edit, undo, redo). Save notes it when it takes the picture it
+  // writes, and clears `dirty` only if nothing changed while the file was being written.
+  let edits = 0;
 
   const recOf = new WeakMap(); // canvas → its image record, shared by every snapshot
   function recordOf(c) {
@@ -377,6 +380,7 @@
     redoStack.length = 0;
     lastNudge.key = '';
     dirty = true;
+    edits++;
   }
   function undo() {
     if (!undoStack.length) return;
@@ -384,6 +388,7 @@
     restore(undoStack.pop());
     lastNudge.key = '';
     dirty = true;
+    edits++;
     changed();
   }
   function redo() {
@@ -392,6 +397,7 @@
     restore(redoStack.pop());
     lastNudge.key = '';
     dirty = true;
+    edits++;
     changed();
   }
 
@@ -1853,10 +1859,11 @@
     state.opts.jpegQ = q;
     savePrefs();
     const name = ($('#fname').value || docName).trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
-    Platform.saveAs(artboardBlob, `${name}.${fmt === 'png' ? 'png' : 'jpg'}`).then(res => {
+    let at = -1; // (the change count when the picture was taken, after the location was chosen)
+    Platform.saveAs(mime => { at = edits; return artboardBlob(mime); }, `${name}.${fmt === 'png' ? 'png' : 'jpg'}`).then(res => {
       if (!res) return;
       saveTarget = res; // Ctrl+S now re-saves here
-      dirty = false;
+      if (edits === at) dirty = false; // (an edit made while writing still counts as unsaved)
       toast(`Saved ${res.name}`);
     }, () => toast('Save failed'));
   });
@@ -1884,8 +1891,9 @@
     try {
       if (!asNew && saveTarget && saveTarget.handle) {
         // Already saved once: write straight to the same file, no prompts.
+        const at = edits; // the picture is taken now; an edit made while writing still counts as unsaved
         await Platform.write(saveTarget.handle, await artboardBlob(saveTarget.mime));
-        dirty = false;
+        if (edits === at) dirty = false;
         toast(`Saved ${saveTarget.name}`);
         return;
       }
