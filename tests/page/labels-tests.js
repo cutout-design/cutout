@@ -65,6 +65,31 @@ window.labelsTests = async () => {
     const lh = $('#lh'); lh.value = '150'; lh.dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
     check('stretched: both percentages', /^\d+% × \d+%$/.test($('#lscale').textContent), `${$('#lw').value} × ${$('#lh').value}: ${$('#lscale').textContent}`);
     S.opts.lockRatio = true;
+    await setup(); S.layers[0].canvas = image(10, 10, '#e02020');
+    S.selected.add(S.layers[0].id); S.active = S.layers[0].id; S.opts.lockRatio = false; C.changed(); await wait(20);
+    $('#lw').value = '11'; $('#lw').dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
+    check('11 × 10 of 10 × 10: two percentages, not one', $('#lscale').textContent === '110% × 100%', `${$('#lw').value} × ${$('#lh').value}: ${$('#lscale').textContent}`);
+    S.opts.lockRatio = true;
+
+    // No room under the layer (its bottom near the canvas edge): the badge stays just inside the bottom,
+    // never jumps above it, on every step of a drag across that line (it flickered before)
+    await setup(); C.setTool('pointer');
+    S.selected.add(S.layers[0].id); S.active = S.layers[0].id; C.changed();
+    const vh = vc.height; V.oy = vh - 330 * V.s; C.render(); await wait(20); // the layer's bottom 30 px above the canvas edge
+    const corner = at(199, 299), rowAt = y => shown(at(100, 0).x, y);
+    const bottomRow = R().bottom - 4 - 3, topRow = R().top + 4 + 3; // the badge's lower / upper edge (no text there) when held at the bottom / flipped to the top
+    const plainTop = rowAt(topRow);
+    ptr('pointerdown', corner.x, corner.y, 1);
+    let seq = '', jumped = 0;
+    for (let i = 1; i <= 12; i++) {
+      ptr('pointermove', corner.x + i * 3, corner.y + i * 2, 1);
+      const sx = (at(0, 0).x + at(200 + i * 3, 0).x) / 2;
+      seq += same(shown(sx, bottomRow), [0, 115, 231]) ? '#' : '.';
+      if (!same(rowAt(topRow), plainTop)) jumped++;
+    }
+    ptr('pointerup', corner.x + 36, corner.y + 24); await wait(20);
+    // (the first steps can stay within the handle's snap, so nothing has scaled yet)
+    check('no room below: the resize badge stays at the canvas bottom once shown, every step', /^\.{0,3}#+$/.test(seq) && jumped === 0, `${seq}, at the top ${jumped}`);
   } catch (e) {
     check('labels tests ran without an error', false, e && e.message);
   } finally {

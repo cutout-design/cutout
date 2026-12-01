@@ -1731,14 +1731,15 @@
   }
   /* ---------- layer scale handles */
   const dispRect = l => ({ x: l.x, y: l.y, w: l.dw || l.canvas.width, h: l.dh || l.canvas.height });
-  /** The one selected, visible layer that shows scale handles (pointer tool only). */
-  /** A scale as a percentage: one value when width and height scale alike (they differ only by pixel
-   *  rounding: 199 of 300 and 133 of 200 read 66% and 67%), else both. */
+  /** A scale as a percentage: one value when one scale gives both sizes after rounding to whole pixels
+   *  (199 × 133 of 300 × 200 read 66% and 67%), else both (11 × 10 of 10 × 10 is 110% × 100%). */
   function scalePct(w, w0, h, h0) {
     const pw = Math.round((w / w0) * 100), ph = Math.round((h / h0) * 100);
-    if (pw === ph || Math.abs(w - (w0 * h) / h0) <= 1 || Math.abs(h - (h0 * w) / w0) <= 1) return `${Math.round((w0 >= h0 ? w / w0 : h / h0) * 100)}%`;
+    const alike = Math.max((w - 0.5) / w0, (h - 0.5) / h0) < Math.min((w + 0.5) / w0, (h + 0.5) / h0);
+    if (pw === ph || alike) return `${Math.round((w0 >= h0 ? w / w0 : h / h0) * 100)}%`;
     return `${pw}% × ${ph}%`;
   }
+  /** The one selected, visible layer that shows scale handles (pointer tool only). */
   function scalableLayer() {
     if (state.tool !== 'pointer' || state.selected.size !== 1) return null;
     const l = getLayer([...state.selected][0]);
@@ -1956,8 +1957,9 @@
         }
       }
     }
-    // While dragging, one badge centered under what's dragged (above it near the bottom edge): a marquee's
-    // size, moved layers' position, a scaled layer's size. Shown only during the drag.
+    // While dragging, one badge centered under what's dragged (held just inside the canvas bottom when
+    // there's no room below; flipping it above or past the edge made it flicker as a corner crossed that
+    // line): a marquee's size, moved layers' position, a scaled layer's size. Shown only during the drag.
     function drawDragBadge() {
       if (!drag || drag.kind === 'pan') return;
       let r = null, text = '';
@@ -1981,14 +1983,12 @@
         }
       }
       if (!r) return;
-      const x0 = X(r.x), y0 = Y(r.y), x1 = X(r.x + r.w), y1 = Y(r.y + r.h);
+      const x0 = X(r.x), x1 = X(r.x + r.w), y1 = Y(r.y + r.h);
       g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
       g.textBaseline = 'middle';
       const bw = Math.round(g.measureText(text).width + 14 * dpr), bh = Math.round(20 * dpr), gap = 10 * dpr, edge = 4 * dpr;
       const bx = Math.round(Math.max(edge, Math.min(W - bw - edge, (x0 + x1) / 2 - bw / 2)));
-      let by = Math.round(y1 + gap);
-      if (by + bh > H - edge) by = Math.round(y0 - gap - bh); // no room below: above it
-      by = Math.max(edge, Math.min(H - bh - edge, by));
+      const by = Math.round(Math.max(edge, Math.min(H - bh - edge, y1 + gap)));
       g.fillStyle = colors.fill; // (--accent: white text passes on it in both themes)
       g.fillRect(bx, by, bw, bh);
       g.fillStyle = '#fff';
@@ -2973,7 +2973,7 @@
     if (!drag) {
       lastMouse = null;
       if (hoverId != null) hoverId = null;
-      requestRender(); // also hides the eraser outline and the eyedropper label
+      requestRender(); // also hides the eraser outline
     }
   });
 
