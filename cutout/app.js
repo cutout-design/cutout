@@ -1152,7 +1152,7 @@
   }
 
   function selectAll() {
-    if (state.tool === 'pointer' || state.tool === 'hand') {
+    if (state.tool === 'pointer') {
       state.selected = new Set(state.layers.map(l => l.id));
       state.active = state.layers.length ? state.layers[state.layers.length - 1].id : null;
     } else {
@@ -2861,7 +2861,7 @@
     try { vc.setPointerCapture(e.pointerId); } catch (_) { /* not capturable */ }
     dragStep = null;
     const p = screenPt(e), d = toDoc(p), px = pixel(d);
-    if (e.button === 1 || spaceDown || state.tool === 'hand') {
+    if (e.button === 1 || spaceDown) {
       drag = { kind: 'pan', sx: p.x, sy: p.y, ox: view.ox, oy: view.oy };
       updateCursor();
       e.preventDefault();
@@ -3390,7 +3390,7 @@
     $('#cursorColor').textContent = c ? `${c.hex.toUpperCase()}${c.a < 255 ? ` · ${Math.round((c.a / 255) * 100)}%` : ''}` : 'Transparent';
   }
 
-  const CURSORS = { pointer: 'default', marquee: 'crosshair', wand: 'crosshair', bucket: 'crosshair', eraser: 'crosshair', hand: 'grab' };
+  const CURSORS = { pointer: 'default', marquee: 'crosshair', wand: 'crosshair', bucket: 'crosshair', eraser: 'crosshair' };
   function updateCursor() {
     if (drag && drag.kind === 'pan') vc.style.cursor = 'grabbing';
     else if (spaceDown) vc.style.cursor = 'grab';
