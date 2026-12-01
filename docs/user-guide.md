@@ -236,7 +236,7 @@ Drag to erase pixels from the layer under the cursor (or the active layer). A ci
 
 The fill color is shared by the Paint bucket and the selection Fill. Click the color swatch in the options bar to choose one.
 
-Press **I** to pick a color from **anywhere on screen**, even outside Cutout (a magnifier appears). It becomes the fill color.
+Press **I** to pick a color from **anywhere on screen**, even outside Cutout (a magnifier appears). It becomes the fill color. With nothing selected, it sets the artboard's background color instead and turns Transparent off.
 
 ## Aligning and spacing
 
