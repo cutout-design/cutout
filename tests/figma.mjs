@@ -118,6 +118,19 @@ export default async function figmaTests({ ev, wait }) {
   r = await paste(photo('https://s3-alpha-sig.figma.com/img/ab12/cd34?Expires=1&Signature=x'), [[20, 20]]);
   const fetchedFigma = await ev('window.__fetched.length');
   check('an image link on Figma\'s server is fetched and drawn', fetchedFigma === 1 && r.layers === 1 && near(r.px[0], [0, 255, 0, 255]), `${fetchedFigma} fetched, ${r.layers} layers, ${show(r.px[0])}`);
+  // A download that never ends: reading stops past 64 MB and the image counts as missing
+  await ev(`(() => { window.__pulled = 0; window.__cancelled = false;
+    window.fetch = async () => new Response(new ReadableStream({
+      pull(c) { window.__pulled += 1 << 20; c.enqueue(new Uint8Array(1 << 20)); },
+      cancel() { window.__cancelled = true; },
+    }), { status: 200 });
+    return true; })()`);
+  r = await paste(photo('https://s3-alpha-sig.figma.com/img/endless'));
+  const pulled = await ev('({ mb: window.__pulled >> 20, cancelled: window.__cancelled })');
+  check('a download past 64 MB stops and counts as a missing image', r.layers === 0 && /Couldn’t load the images/.test(r.toast) && pulled.mb <= 66 && pulled.cancelled, `${pulled.mb} MB read, cancelled ${pulled.cancelled}, ${r.toast}`);
+  await ev(`(() => { window.__read = false; window.fetch = async () => new Response(new ReadableStream({ pull(c) { window.__read = true; c.close(); } }, { highWaterMark: 0 }), { status: 200, headers: { 'Content-Length': String(200 * 1024 * 1024) } }); return true; })()`);
+  r = await paste(photo('https://s3-alpha-sig.figma.com/img/declared'));
+  check('...and one that says it is larger is refused without reading it', r.layers === 0 && /Couldn’t load the images/.test(r.toast) && !(await ev('window.__read')), r.toast);
   await ev('window.fetch = window.__realFetch, true');
   const connect = await ev(`/connect-src ([^;]*)/.exec(document.querySelector('meta[http-equiv="Content-Security-Policy"]').content)[1]`);
   check('the security policy allows downloads only from Figma', !/(^|\s)https:(\s|$)/.test(connect) && /https:\/\/\*\.figma\.com/.test(connect), connect);

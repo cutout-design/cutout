@@ -185,6 +185,23 @@
       return u.protocol === 'https:' && !u.port && /(^|\.)figma\.com$/i.test(u.hostname);
     } catch (_) { return false; }
   }
+  // The largest image file a paste downloads. Figma keeps images at most 4096 px a side; even an
+  // uncompressed one of that size is 64 MB.
+  const MAX_IMAGE_BYTES = 64 * 1024 * 1024;
+  /** The response as a Blob, or null when it is (or says it is) over MAX_IMAGE_BYTES: reading stops
+   *  there and the download is cancelled. */
+  async function limitedBlob(res, ctl) {
+    if (Number(res.headers.get('content-length')) > MAX_IMAGE_BYTES) { ctl.abort(); return null; }
+    if (!res.body) return res.blob();
+    const reader = res.body.getReader(), parts = [];
+    for (let total = 0; ;) {
+      const { done, value } = await reader.read();
+      if (done) return new Blob(parts, { type: res.headers.get('content-type') || '' });
+      total += value.length;
+      if (total > MAX_IMAGE_BYTES) { ctl.abort(); reader.cancel().catch(() => {}); return null; }
+      parts.push(value);
+    }
+  }
   /** Downloads the images the copy uses. Returns a Map hash → ImageBitmap. Images that can't be
    *  downloaded (offline, expired link) are left out; a file that downloads but can't be decoded maps
    *  to null and is drawn empty, as Figma does. Images whose fill says not to color manage keep their
@@ -202,7 +219,8 @@
       try {
         const res = await fetch(url, { mode: 'cors', credentials: 'omit', signal: ctl.signal });
         if (!res.ok) return;
-        blob = await res.blob();
+        blob = await limitedBlob(res, ctl);
+        if (!blob) return; // larger than any image Figma keeps: counts as missing
       } catch (_) { return; } finally { clearTimeout(timer); }
       try { out.set(h, await createImageBitmap(blob, unmanaged.has(h) ? { colorSpaceConversion: 'none' } : {})); } catch (_) { out.set(h, null); }
     }));
