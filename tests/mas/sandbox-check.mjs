@@ -166,9 +166,11 @@ try {
   const clip = await ev('cutoutNative.readClipboard().then(r => r && r.png ? r.png.length : 0)');
   check('an image on the clipboard can be read', clip > 0, `${clip} bytes`);
 
-  // Network: Figma image links are https downloads from the page.
-  const net = await ev("fetch('https://cutout.design/', { cache: 'no-store' }).then(r => r.status, e => 'error: ' + e.message)");
-  check('https downloads work (Figma images)', net === 200, String(net));
+  // Network: Figma image links are https downloads from the page, from Figma's image server (the only
+  // place the content security policy allows). An unsigned link there answers 403 with CORS headers,
+  // so any status means the sandbox let the request out; a network error means it didn't.
+  const net = await ev("fetch('https://s3-alpha-sig.figma.com/img/0000/0000/sandbox-check', { cache: 'no-store' }).then(r => r.status, e => 'error: ' + e.message)");
+  check('https downloads work (Figma images)', typeof net === 'number' && net > 0, String(net));
 
   // Settings: kept in the container across a relaunch (window.json for the theme, localStorage for prefs).
   await ev(`(() => { // as Cutout ▾ > Dark does: the page's prefs (localStorage) and the native title bar (window.json)

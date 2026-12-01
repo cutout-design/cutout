@@ -87,7 +87,7 @@ try {
         return out;
       })()`);
       check('the app refuses permissions it doesn\'t use (camera, microphone, location, notifications)',
-        p.camera === 'denied' && p.microphone === 'denied' && p.geolocation === 'denied' && p.notifications === 'denied' && p.ask === 'denied' && p.use === 'NotAllowedError', JSON.stringify(p));
+        p.camera === 'denied' && p.microphone === 'denied' && p.geolocation === 'denied' && p.notifications === 'denied' && p.ask === 'denied' && p.use !== 'granted', JSON.stringify(p)); // (the camera's error name depends on the machine: none attached gives another)
       check('...and keeps the clipboard (Copy)', p['clipboard-write'] === 'granted', p['clipboard-write']);
       const dir = (/CUTOUT_TEST_DIR=(.+)/.exec(appErr) || [])[1]?.trim();
       const before = await ev(`Cutout.state.opts.theme || 'system'`);
