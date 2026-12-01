@@ -119,6 +119,23 @@ window.hardeningTests = async () => {
       const without = C.historyBytes();
       check('undo memory counts a kept selection, once', without - withLive === sel.mask.byteLength, `${without - withLive} bytes, mask ${sel.mask.byteLength}`);
     }
+
+    /* ---------- 5. Arrange adds an undo step only when the order changes */
+    {
+      const bracket = (shift, right = true) => document.dispatchEvent(new KeyboardEvent('keydown', { key: right ? (shift ? '}' : ']') : (shift ? '{' : '['), code: right ? 'BracketRight' : 'BracketLeft', ctrlKey: true, shiftKey: shift, bubbles: true, cancelable: true }));
+      red = await setup(); // Red is the top layer
+      S.selected = new Set([red().id]); S.active = red().id; C.changed();
+      let n = steps();
+      bracket(true); await wait(20); bracket(false); await wait(20);
+      check('Bring to front / forward on the top layer adds no undo step', steps() === n && S.layers[S.layers.length - 1] === red(), `${steps() - n} steps`);
+      bracket(true, false); await wait(20);
+      check('Send to back does, and moves it', steps() === n + 1 && S.layers[0] === red(), `${steps() - n} steps`);
+      n = steps();
+      bracket(true, false); await wait(20); bracket(false, false); await wait(20);
+      check('...and again on the bottom layer adds none', steps() === n && S.layers[0] === red(), `${steps() - n} steps`);
+      C.undo(); await wait(20);
+      check('one undo puts it back on top', S.layers[S.layers.length - 1] === red(), S.layers.map(l => l.name).join(','));
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

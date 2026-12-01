@@ -1752,19 +1752,22 @@
 
   function arrange(dir) {
     if (!state.selected.size) return;
-    pushHistory();
     const sel = state.layers.filter(l => state.selected.has(l.id));
     const rest = state.layers.filter(l => !state.selected.has(l.id));
-    if (dir === 'top') state.layers = [...rest, ...sel];
-    else if (dir === 'bottom') state.layers = [...sel, ...rest];
+    let L = state.layers.slice();
+    if (dir === 'top') L = [...rest, ...sel];
+    else if (dir === 'bottom') L = [...sel, ...rest];
     else {
-      const L = state.layers;
       if (dir === 'up') {
         for (let i = L.length - 2; i >= 0; i--) if (state.selected.has(L[i].id) && !state.selected.has(L[i + 1].id)) [L[i], L[i + 1]] = [L[i + 1], L[i]];
       } else {
         for (let i = 1; i < L.length; i++) if (state.selected.has(L[i].id) && !state.selected.has(L[i - 1].id)) [L[i], L[i - 1]] = [L[i - 1], L[i]];
       }
     }
+    // Already in place (Bring to front on the top layer): no undo step, which would undo nothing
+    if (L.every((l, i) => l === state.layers[i])) return;
+    pushHistory();
+    state.layers = L;
     changed();
   }
 
