@@ -819,6 +819,7 @@
     } else if (state.selected.size) {
       const ls = state.layers.filter(l => state.selected.has(l.id) && l.visible);
       const r = ls.reduce((u, l) => rectUnion(u, layerRect(l)), null);
+      if (r && tooLarge(r.w, r.h)) { toast('Too large to copy'); return; } // (the layers' combined box)
       if (r) clip = { canvas: composite(r, { ids: state.selected }), x: r.x, y: r.y };
       source = 'layers';
     } else if (state.layers.length) {
@@ -997,6 +998,7 @@
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const l of shown) { x0 = Math.min(x0, l.x); y0 = Math.min(y0, l.y); x1 = Math.max(x1, l.x + l.canvas.width); y1 = Math.max(y1, l.y + l.canvas.height); }
     const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    if (tooLarge(rect.w, rect.h)) { toast('Too large to flatten'); return; }
     const c = composite(rect, { ids: new Set(shown.map(l => l.id)) }), t = trimmed(c);
     pushHistory();
     const top = shown[shown.length - 1];
@@ -3984,6 +3986,8 @@
   function scaleImage(w, h) {
     const A = state.artboard;
     if (w === A.w && h === A.h) return;
+    // (a layer larger than the artboard can pass the canvas limit when the artboard is scaled)
+    if (state.layers.some(l => tooLarge(l.canvas.width * w / A.w, l.canvas.height * h / A.h))) { toast('Too large to scale'); return; }
     pushHistory();
     const sx = w / A.w, sy = h / A.h;
     for (const l of state.layers) {

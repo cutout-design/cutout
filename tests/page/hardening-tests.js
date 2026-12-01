@@ -97,6 +97,27 @@ window.hardeningTests = async () => {
     ptr('pointerdown', 80, 80); ptr('pointermove', 100, 100); ptr('pointerup', 100, 100); await wait(20);
     check('a normal scale drag still works', red().canvas.width === 80 && steps() === before.steps + 1, `${red().canvas.width}, ${steps()} steps`);
 
+    // Two small layers 70,000 px apart: Copy and Flatten would draw their combined box
+    {
+      C.openLayersDocument(400, 300, [{ canvas: image(20, 20, '#f00'), name: 'Left', x: 0, y: 0 }, { canvas: image(20, 20, '#00f'), name: 'Far', x: 70000, y: 0 }]);
+      S.selected = new Set(S.layers.map(l => l.id)); S.active = S.layers[1].id; C.changed();
+      const n = steps();
+      clearToast();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, cancelable: true })); await wait(50);
+      check('copying layers whose combined box is too large is refused', toastText() === 'Too large to copy', toastText());
+      clearToast();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', ctrlKey: true, bubbles: true, cancelable: true })); await wait(50);
+      check('...and so is flattening them, leaving both', toastText() === 'Too large to flatten' && S.layers.length === 2 && steps() === n, `${toastText()}, ${S.layers.length} layers`);
+      // Image size: a layer far wider than the artboard, scaled with it past the limit
+      C.openLayersDocument(100, 100, [{ canvas: image(10000, 10, '#0f0'), name: 'Wide', x: 0, y: 0 }]); await wait(20);
+      clearToast();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', code: 'KeyI', ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); await wait(50);
+      const iw = document.querySelector('#iw'); iw.value = '1000'; iw.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#dlgImage button[value="ok"]').click(); await wait(50);
+      check('Image size that would scale a layer past the limit is refused', toastText() === 'Too large to scale' && S.artboard.w === 100 && S.layers[0].canvas.width === 10000, `${toastText()}, artboard ${S.artboard.w}, layer ${S.layers[0].canvas.width}`);
+      if (document.querySelector('#dlgImage').open) document.querySelector('#dlgImage').close();
+    }
+
     /* ---------- 3. An edit made while Save writes the file still counts as unsaved */
     {
       const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: 'Key' + k.toUpperCase(), bubbles: true, cancelable: true, ...o }));
