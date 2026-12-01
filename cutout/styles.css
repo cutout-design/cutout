@@ -168,7 +168,7 @@ kbd {
 /* Menus, dialogs and messages can lie over those areas (a long menu pushed up in a short window):
    they come later in the page, so marking them takes them out of the drag areas. */
 [data-titlebar] .menu, [data-titlebar] dialog, [data-titlebar] .toast { -webkit-app-region: no-drag; }
-[data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 80px; }
+[data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 92px; }
 [data-titlebar="glass"]:not(.fullscreen) .titlestrip {
   display: block; position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag;
 }
