@@ -2614,79 +2614,22 @@
   window.addEventListener('blur', closeMenu);
   window.addEventListener('resize', closeMenu);
 
-  /** Paste commands for menus — only when Cutout can read the clipboard itself (native app). */
-  const pasteMenuItems = () => (Platform.canReadClipboard ? [
-    { label: 'Paste', key: 'Ctrl+V', run: () => pasteFromButton() },
-  ] : []);
-  const artboardMenu = () => [
-    { label: 'Copy artboard', key: 'Ctrl+C', run: () => { state.selected.clear(); state.active = null; state.sel = null; changed(); copy(false); } },
-    ...pasteMenuItems(),
-    // (in a host, the host's own button (the plugin's Done) ends the session; Ctrl+S still does)
-    ...(Host ? [] : ['-', { label: 'Save', key: 'Ctrl+S', run: () => save(false) }, { label: 'Save as…', key: 'Ctrl+Shift+S', run: () => save(true) }]),
-    '-',
-    { label: 'Canvas size…', key: 'Ctrl+Alt+C', run: openCanvasDialog },
-    { label: 'Image size…', key: 'Ctrl+Alt+I', run: openImageDialog },
-    { label: 'Trim to content', key: 'Ctrl+Alt+T', run: trimArtboard },
-    { label: 'Fit to layers', key: 'Ctrl+Alt+F', run: fitArtboard },
-  ];
-  const layerMenu = () => {
-    const l = activeLayer(), one = state.selected.size === 1;
-    return [
-      { label: 'Copy', key: 'Ctrl+C', run: () => copy(false) },
-      { label: 'Cut', key: 'Ctrl+X', run: () => copy(true) },
-      { label: 'Duplicate', run: duplicateSelected },
-      { label: 'Rename', key: 'F2', disabled: !one, run: () => startRename(l.id) },
-      { label: 'Delete', key: 'Del', run: deleteSelectedLayers },
-      '-',
-      { label: 'Original size', disabled: !state.layers.some(x => state.selected.has(x.id) && (isScaled(x) || hostResizable(x))), run: originalSize },
-      { label: 'Flatten', key: 'Ctrl+E', disabled: state.selected.size < 2 && !flattenOne(), run: flattenSelected },
-      '-',
-      { label: 'Flip horizontal', key: 'Shift+H', run: () => transformLayers('h') },
-      { label: 'Flip vertical', key: 'Shift+V', run: () => transformLayers('v') },
-      { label: 'Rotate 90° right', run: () => transformLayers('cw') },
-      { label: 'Rotate 90° left', run: () => transformLayers('ccw') },
-      { label: 'Straighten', run: straighten },
-      '-',
-      { label: 'Shrink to content', run: shrinkToContent },
-      { label: 'Clear corners', run: clearCorners },
-      '-',
-      ...(can('saveFile') ? [{ label: 'Save layer as…', disabled: !one, run: () => saveCanvasAs(l.canvas, l.name) }] : []),
-      { label: 'Fit artboard to layer', disabled: !one, run: () => setArtboardRect(layerRect(l)) },
-      '-',
-      { label: 'Bring to front', key: 'Ctrl+Shift+]', run: () => arrange('top') },
-      { label: 'Bring forward', key: 'Ctrl+]', run: () => arrange('up') },
-      { label: 'Send backward', key: 'Ctrl+[', run: () => arrange('down') },
-      { label: 'Send to back', key: 'Ctrl+Shift+[', run: () => arrange('bottom') },
-      '-',
-      { label: l && !l.visible ? 'Show' : 'Hide', disabled: !l, run: () => { pushHistory(); for (const id of state.selected) { const x = getLayer(id); if (x) x.visible = !l.visible; } changed(); } },
-    ];
-  };
-  const selectionMenu = () => [
-    { label: 'Copy', key: 'Ctrl+C', run: () => copy(false) },
-    { label: 'Cut', key: 'Ctrl+X', run: () => copy(true) },
-    { label: 'Copy to new layer', key: 'Ctrl+J', run: () => selToLayer(false) },
-    { label: 'Cut to new layer', key: 'Ctrl+Shift+J', run: () => selToLayer(true) },
-    '-',
-    { label: 'Delete pixels', key: 'Del', run: deleteSelectionPixels },
-    { label: 'Fill with color', key: 'Alt+Backspace', run: () => fillSelection('color') },
-    { label: 'Smart fill', key: 'Shift+Backspace', run: () => fillSelection('smart') },
-    { label: 'Invert selection', key: 'Ctrl+Shift+I', run: invertSelection },
-    { label: 'Shrink to content', run: shrinkToContent },
-    { label: 'Straighten', run: straighten },
-    { label: 'Clear corners', run: clearCorners },
-    '-',
-    ...(can('saveFile') ? [{ label: 'Save selection as…', run: saveSelectionAs }] : []),
-    { label: 'Trim to selection', run: trimToSelection },
-    '-',
-    { label: 'Deselect', key: 'Ctrl+D', run: deselect },
-  ];
-  const emptyMenu = () => [
-    ...pasteMenuItems(),
-    { label: 'Open…', key: 'Ctrl+O', run: () => openFiles() },
-    '-',
-    { label: 'Zoom to fit', key: 'Ctrl+0', run: () => fitView(false) },
-    { label: 'Canvas size…', key: 'Ctrl+Alt+C', run: openCanvasDialog },
-  ];
+  /* The right-click menus: lists of commands from the table (CMDS, further down), which holds each
+   * one's label, shortcut and what it runs. '-' is a divider. */
+  const artboardMenu = () => menuOf(['copyArtboard', 'paste', '-', 'save', 'saveAs', '-', 'canvasSize', 'imageSize', 'trim', 'fit']);
+  const layerMenu = () => menuOf([
+    'copy', 'cut', 'duplicate', 'rename', 'deleteLayers', '-',
+    'originalSize', 'flatten', '-',
+    'flipH', 'flipV', 'rotateRight', 'rotateLeft', 'straighten', '-',
+    'shrinkToContent', 'clearCorners', '-',
+    'saveLayerAs', 'fitArtboardToLayer', '-',
+    'bringToFront', 'bringForward', 'sendBackward', 'sendToBack', '-',
+    'toggleVisible',
+  ]);
+  /** The less-used selection commands: the end of the right-click menu, and the More menu (one group there). */
+  const SEL_MORE = ['invert', 'shrinkToContent', 'straighten', 'clearCorners'], SEL_OUT = ['saveSelectionAs', 'cropToSel'];
+  const selectionMenu = () => menuOf(['copy', 'cut', 'copyToLayer', 'cutToLayer', '-', 'selDelete', 'fillColor', 'smartFill', ...SEL_MORE, '-', ...SEL_OUT, '-', 'deselect']);
+  const emptyMenu = () => menuOf(['paste', 'open', '-', 'zoomFit', 'canvasSize']);
 
   /* ---------- theme: System (follows Windows) / Light / Dark */
   const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -2829,16 +2772,7 @@
   $('#selMore').addEventListener('click', e => {
     if (closeMenu()) return; // second click closes it
     const r = e.currentTarget.getBoundingClientRect(), kb = { opener: e.currentTarget, keyboard: e.detail === 0 };
-    showMenu([
-      { label: 'Invert selection', key: 'Ctrl+Shift+I', run: invertSelection },
-      { label: 'Shrink to content', run: shrinkToContent },
-      { label: 'Straighten', run: straighten },
-      { label: 'Clear corners', run: clearCorners },
-      { label: 'Save selection as…', run: saveSelectionAs },
-      { label: 'Trim to selection', run: trimToSelection },
-      '-',
-      { label: 'Deselect', key: 'Ctrl+D', run: deselect },
-    ], r.left, r.bottom + 4, kb);
+    showMenu(menuOf([...SEL_MORE, ...SEL_OUT, '-', 'deselect']), r.left, r.bottom + 4, kb);
   });
   /** The canvas's right-click menu without a pointer (Menu key, Shift+F10, Control+Return): the menu
    *  for the pixel selection, else the selected layer, else the artboard, in the middle of the canvas. */
@@ -3494,7 +3428,6 @@
     if (t.matches('textarea, [contenteditable="true"]')) return true;
     return t.matches('input') && !['checkbox', 'radio', 'color', 'button'].includes(t.type);
   }
-  const TOOL_KEYS = { v: 'pointer', m: 'marquee', w: 'wand', g: 'bucket', k: 'bucket', e: 'eraser' }; // pan: hold Space or scroll
 
   document.addEventListener('keydown', e => {
     if (!e.key || document.querySelector('dialog[open]')) return; // (autofill can send a keydown with no key)
@@ -3535,16 +3468,7 @@
     }
     // A shortcut the host also acts on (Figma: Ctrl+Alt+C copies properties) is the host's alone
     if (TAKEN_KEYS.size && TAKEN_KEYS.has([ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', key.length === 1 ? key.toUpperCase() : e.key].filter(Boolean).join('+'))) return;
-    if (ctrl && alt) {
-      if (key === 'c') openCanvasDialog();
-      else if (key === 'i') openImageDialog();
-      else if (key === 't') trimArtboard();
-      else if (key === 'f') fitArtboard();
-      else return;
-      e.preventDefault();
-      return;
-    }
-    if (ctrl) {
+    if (ctrl && !alt) {
       // Ctrl+Arrow: grow the pixel selection 1 px that way · Ctrl+Shift+Arrow: shrink it 1 px from that side.
       if (e.key.startsWith('Arrow')) {
         e.preventDefault();
@@ -3558,42 +3482,12 @@
       if (key === 'v') return; // Ctrl+V: handled by the paste event
       // Control+Return opens the canvas menu from the keyboard: Macs have no Menu key, and Shift+F10 is
       // a Windows convention. (The physical Control key, not ⌘.)
-      if (e.key === 'Enter' && e.ctrlKey && !e.metaKey && !alt && !shift) { e.preventDefault(); keyboardCanvasMenu(); return; }
-      if (key === 'z') shift ? redo() : undo();
-      else if (key === 'y') redo();
-      else if (key === 's') save(shift);
-      else if (key === 'c') copy(false);
-      else if (key === 'x') copy(true);
-      else if (key === 'a') selectAll();
-      else if (key === 'd') deselect();
-      else if (key === 'i' && shift) invertSelection();
-      else if (key === 'j') selToLayer(shift);
-      else if (key === 'o') openFiles();
-      else if (key === 'n') newDocument();
-      else if (key === 'e' && !shift) flattenSelected(); // as in Figma (it used to be a second Save as)
-      else if (code === 'Equal' || code === 'NumpadAdd') zoomStep(1);
-      else if (code === 'Minus' || code === 'NumpadSubtract') zoomStep(-1);
-      else if (code === 'Digit0' || code === 'Numpad0') fitView(false);
-      else if (code === 'Digit1' || code === 'Numpad1') zoom100();
-      else if (code === 'BracketRight') arrange(shift ? 'top' : 'up');
-      else if (code === 'BracketLeft') arrange(shift ? 'bottom' : 'down');
-      else return;
-      e.preventDefault();
-      return;
+      if (e.key === 'Enter' && e.ctrlKey && !e.metaKey && !shift) { e.preventDefault(); keyboardCanvasMenu(); return; }
     }
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault();
-      if (alt) fillSelection('color');
-      else if (shift) fillSelection('smart'); // without a selection it says so (never deletes the layer)
-      else if (state.sel) deleteSelectionPixels();
-      else deleteSelectedLayers();
-      return;
-    }
-    if (e.key === 'F2') { // rename the selected layer (Windows convention)
-      e.preventDefault();
-      if (state.selected.size === 1) startRename([...state.selected][0]);
-      return;
-    }
+    // Every named command's shortcut is in the command table (CMDS)
+    const cmd = commandForKey({ ctrl, alt, shift, key: key.length === 1 ? key.toUpperCase() : e.key, code });
+    if (cmd) { e.preventDefault(); cmd.run(); return; }
+    if (ctrl) return;
     if (e.key === 'Escape') {
       if (closeMenu()) return;
       if (fillBusy && cancelPatchFill()) return; // a running Smart fill stops first
@@ -3609,9 +3503,6 @@
       nudge(e.key === 'ArrowLeft' ? -n : e.key === 'ArrowRight' ? n : 0, e.key === 'ArrowUp' ? -n : e.key === 'ArrowDown' ? n : 0);
       return;
     }
-    if (!alt && key === 'i') { e.preventDefault(); pickFromScreen(); return; }
-    // Shift+H / Shift+V flip the selected layers (as in Figma) — checked before the H tool key.
-    if (shift && !alt && (key === 'h' || key === 'v')) { e.preventDefault(); transformLayers(key); return; }
     // [ and ] change the eraser size.
     if (state.tool === 'eraser' && (code === 'BracketLeft' || code === 'BracketRight')) {
       e.preventDefault();
@@ -3619,14 +3510,6 @@
       setEraserSize(s + (code === 'BracketRight' ? step : -step));
       return;
     }
-    // Align (Figma shortcuts): Alt+A/H/D left/center/right, Alt+W/V/S top/middle/bottom;
-    // Alt+Shift+H / Alt+Shift+V distribute spacing.
-    if (alt && state.selected.size) {
-      const ALIGN = { a: 'left', h: 'hcenter', d: 'right', w: 'top', v: 'vcenter', s: 'bottom' };
-      if (shift && (key === 'h' || key === 'v')) { e.preventDefault(); distributeLayers(key); return; }
-      if (!shift && ALIGN[key]) { e.preventDefault(); alignLayers(ALIGN[key]); return; }
-    }
-    if (!alt && TOOL_KEYS[key]) { setTool(TOOL_KEYS[key]); e.preventDefault(); }
   });
   document.addEventListener('keyup', e => {
     if (e.key === ' ') { spaceDown = false; updateCursor(); }
@@ -3784,33 +3667,151 @@
     i.addEventListener('change', e => { setFillColor(e.target.value); savePrefs(); e.target.blur(); });
   });
 
-  const COMMANDS = {
-    open: () => openFiles(),
-    paste: pasteFromButton,
-    undo, redo,
-    canvasSize: openCanvasDialog,
-    imageSize: openImageDialog,
-    trim: trimArtboard,
-    fit: fitArtboard,
-    copy: () => copy(false),
-    save: () => save(false),
-    originalSize,
-    flatten: flattenSelected,
-    selDelete: deleteSelectionPixels,
-    copyToLayer: () => selToLayer(false),
-    cutToLayer: () => selToLayer(true),
-    fillSel: () => fillSelection(),
-    invert: invertSelection,
-    cropToSel: trimToSelection,
-    deselect,
-    zoomIn: () => zoomStep(1),
-    zoomOut: () => zoomStep(-1),
-    zoomFit: () => fitView(false),
-    zoom100,
+  /* ======================================================================
+   * Commands: the one table of what Cutout can be told to do
+   * ====================================================================
+   * The key handler, the right-click menus, the More menu and the toolbar buttons (data-cmd in
+   * index.html) all read from here, so a command's name and shortcut are written once.
+   *   label     the name in menus (a function when it depends on the document)
+   *   key       its shortcut, written Windows-style ("Ctrl+Shift+S"); fmtKeys shows it the Mac way.
+   *             "Del" is Delete or Backspace; = - 0 1 [ ] are read from the key's position
+   *             (KEY_CODES), so they work on every keyboard layout and on the number pad
+   *   more      further shortcuts for the same command (not shown)
+   *   anyShift  the shortcut also works with Shift held, unless another command has that
+   *             combination (Shift+V flips, though V alone picks the Pointer)
+   *   keyLabel  a shortcut to show that arrives another way (Ctrl+V comes as a paste event), or
+   *             that belongs to a sibling command (Copy artboard shows Copy's)
+   *   keyIf     the shortcut applies only then; otherwise the key goes to the next command that
+   *             has it (Delete), or is left alone (Alt+A with nothing selected)
+   *   enabled   menus show the command switched off when this says no. Shortcuts don't ask: the
+   *             command itself says why it can't run ("Select two or more layers")
+   *   inMenus   left out of menus when this says no (Paste where the clipboard can't be read,
+   *             saving to a file inside a host)
+   *   run       what it does
+   * Tooltips are written in index.html; tests/page/command-tests.js checks they name the same
+   * shortcut. A host's taken keys (TAKEN_KEYS) are dropped before this table is asked.
+   * Not here, since they aren't commands with a name: Space (pan), Esc, the arrow keys (nudge,
+   * Ctrl+arrow grows the selection), [ and ] (eraser size), Control+Return (the canvas menu). */
+  const oneLayer = () => state.selected.size === 1;
+  const anyLayer = () => state.selected.size > 0;
+  const CMDS = {
+    // File and clipboard
+    new: { label: 'New', key: 'Ctrl+N', anyShift: true, run: newDocument },
+    open: { label: 'Open…', key: 'Ctrl+O', anyShift: true, run: () => openFiles() },
+    paste: { label: 'Paste', keyLabel: 'Ctrl+V', inMenus: () => Platform.canReadClipboard, run: () => pasteFromButton() },
+    copy: { label: 'Copy', key: 'Ctrl+C', anyShift: true, run: () => copy(false) },
+    cut: { label: 'Cut', key: 'Ctrl+X', anyShift: true, run: () => copy(true) },
+    copyArtboard: { label: 'Copy artboard', keyLabel: 'Ctrl+C', run: () => { state.selected.clear(); state.active = null; state.sel = null; changed(); copy(false); } },
+    // (in a host, the host's own button (the plugin's Done) ends the session; Ctrl+S still does)
+    save: { label: 'Save', key: 'Ctrl+S', inMenus: () => !Host, run: () => save(false) },
+    saveAs: { label: 'Save as…', key: 'Ctrl+Shift+S', inMenus: () => !Host, run: () => save(true) },
+    undo: { label: 'Undo', key: 'Ctrl+Z', run: undo },
+    redo: { label: 'Redo', key: 'Ctrl+Shift+Z', more: ['Ctrl+Y'], anyShift: true, run: redo },
+    // Layers
+    selectAll: { label: 'Select all', key: 'Ctrl+A', anyShift: true, run: selectAll },
+    deselect: { label: 'Deselect', key: 'Ctrl+D', anyShift: true, run: deselect },
+    duplicate: { label: 'Duplicate', run: duplicateSelected },
+    rename: { label: 'Rename', key: 'F2', anyShift: true, enabled: oneLayer, run: () => { if (oneLayer()) startRename([...state.selected][0]); } },
+    originalSize: { label: 'Original size', enabled: () => state.layers.some(x => state.selected.has(x.id) && (isScaled(x) || hostResizable(x))), run: originalSize },
+    flatten: { label: 'Flatten', key: 'Ctrl+E', enabled: () => state.selected.size >= 2 || !!flattenOne(), run: flattenSelected }, // as in Figma (Ctrl+Shift+E stays free)
+    flipH: { label: 'Flip horizontal', key: 'Shift+H', run: () => transformLayers('h') }, // as in Figma
+    flipV: { label: 'Flip vertical', key: 'Shift+V', run: () => transformLayers('v') },
+    rotateRight: { label: 'Rotate 90° right', run: () => transformLayers('cw') },
+    rotateLeft: { label: 'Rotate 90° left', run: () => transformLayers('ccw') },
+    saveLayerAs: { label: 'Save layer as…', inMenus: () => can('saveFile'), enabled: oneLayer, run: () => { const l = activeLayer(); saveCanvasAs(l.canvas, l.name); } },
+    fitArtboardToLayer: { label: 'Fit artboard to layer', enabled: oneLayer, run: () => setArtboardRect(layerRect(activeLayer())) },
+    bringToFront: { label: 'Bring to front', key: 'Ctrl+Shift+]', run: () => arrange('top') },
+    bringForward: { label: 'Bring forward', key: 'Ctrl+]', run: () => arrange('up') },
+    sendBackward: { label: 'Send backward', key: 'Ctrl+[', run: () => arrange('down') },
+    sendToBack: { label: 'Send to back', key: 'Ctrl+Shift+[', run: () => arrange('bottom') },
+    toggleVisible: {
+      label: () => { const l = activeLayer(); return l && !l.visible ? 'Show' : 'Hide'; },
+      enabled: () => !!activeLayer(),
+      run: () => { const l = activeLayer(); pushHistory(); for (const id of state.selected) { const x = getLayer(id); if (x) x.visible = !l.visible; } changed(); },
+    },
+    // Pixel selections. Delete with a selection deletes its pixels, otherwise the selected layers.
+    selDelete: { label: 'Delete pixels', key: 'Del', keyIf: () => !!state.sel, run: deleteSelectionPixels },
+    deleteLayers: { label: 'Delete', key: 'Del', run: deleteSelectedLayers },
+    copyToLayer: { label: 'Copy to new layer', key: 'Ctrl+J', run: () => selToLayer(false) },
+    cutToLayer: { label: 'Cut to new layer', key: 'Ctrl+Shift+J', run: () => selToLayer(true) },
+    fillSel: { label: 'Fill', run: () => fillSelection() }, // the Fill button: Color or Smart, as set next to it
+    fillColor: { label: 'Fill with color', key: 'Alt+Backspace', anyShift: true, run: () => fillSelection('color') },
+    smartFill: { label: 'Smart fill', key: 'Shift+Backspace', run: () => fillSelection('smart') }, // without a selection it says so (never deletes the layer)
+    invert: { label: 'Invert selection', key: 'Ctrl+Shift+I', run: invertSelection },
+    shrinkToContent: { label: 'Shrink to content', run: shrinkToContent },
+    straighten: { label: 'Straighten', run: straighten },
+    clearCorners: { label: 'Clear corners', run: clearCorners },
+    saveSelectionAs: { label: 'Save selection as…', inMenus: () => can('saveFile'), run: saveSelectionAs },
+    cropToSel: { label: 'Trim to selection', run: trimToSelection },
+    // Align (Figma's shortcuts), with layers selected
+    'align-left': { label: 'Align left', key: 'Alt+A', keyIf: anyLayer, run: () => alignLayers('left') },
+    'align-hcenter': { label: 'Align horizontal centers', key: 'Alt+H', keyIf: anyLayer, run: () => alignLayers('hcenter') },
+    'align-right': { label: 'Align right', key: 'Alt+D', keyIf: anyLayer, run: () => alignLayers('right') },
+    'align-top': { label: 'Align top', key: 'Alt+W', keyIf: anyLayer, run: () => alignLayers('top') },
+    'align-vcenter': { label: 'Align vertical centers', key: 'Alt+V', keyIf: anyLayer, run: () => alignLayers('vcenter') },
+    'align-bottom': { label: 'Align bottom', key: 'Alt+S', keyIf: anyLayer, run: () => alignLayers('bottom') },
+    'distribute-h': { label: 'Distribute horizontal spacing', key: 'Alt+Shift+H', keyIf: anyLayer, run: () => distributeLayers('h') },
+    'distribute-v': { label: 'Distribute vertical spacing', key: 'Alt+Shift+V', keyIf: anyLayer, run: () => distributeLayers('v') },
+    // Artboard and view
+    canvasSize: { label: 'Canvas size…', key: 'Ctrl+Alt+C', anyShift: true, run: openCanvasDialog },
+    imageSize: { label: 'Image size…', key: 'Ctrl+Alt+I', anyShift: true, run: openImageDialog },
+    trim: { label: 'Trim to content', key: 'Ctrl+Alt+T', anyShift: true, run: trimArtboard },
+    fit: { label: 'Fit to layers', key: 'Ctrl+Alt+F', anyShift: true, run: fitArtboard },
+    zoomIn: { label: 'Zoom in', key: 'Ctrl+=', anyShift: true, run: () => zoomStep(1) },
+    zoomOut: { label: 'Zoom out', key: 'Ctrl+-', anyShift: true, run: () => zoomStep(-1) },
+    zoomFit: { label: 'Zoom to fit', key: 'Ctrl+0', anyShift: true, run: () => fitView(false) },
+    zoom100: { label: 'Zoom to 100%', key: 'Ctrl+1', anyShift: true, run: zoom100 },
+    // Tools (pan: hold Space or scroll)
+    'tool-pointer': { label: 'Pointer', key: 'V', anyShift: true, run: () => setTool('pointer') },
+    'tool-marquee': { label: 'Marquee', key: 'M', anyShift: true, run: () => setTool('marquee') },
+    'tool-wand': { label: 'Magic wand', key: 'W', anyShift: true, run: () => setTool('wand') },
+    'tool-bucket': { label: 'Paint bucket', key: 'G', more: ['K'], anyShift: true, run: () => setTool('bucket') },
+    'tool-eraser': { label: 'Eraser', key: 'E', anyShift: true, run: () => setTool('eraser') },
+    pickColor: { label: 'Pick fill color from the screen', key: 'I', anyShift: true, run: pickFromScreen },
   };
+  /** Keys read from their position on the keyboard (KeyboardEvent.code), not the character they type. */
+  const KEY_CODES = { '=': ['Equal', 'NumpadAdd'], '-': ['Minus', 'NumpadSubtract'], '0': ['Digit0', 'Numpad0'], '1': ['Digit1', 'Numpad1'], '[': ['BracketLeft'], ']': ['BracketRight'] };
+  const KEY_NAMES = { Del: ['Delete', 'Backspace'], Backspace: ['Delete', 'Backspace'] }; // either key does both
+  /** "Ctrl+Alt+Shift+<key>" (modifiers in that order) → the commands with that shortcut, in table order. */
+  const KEYMAP = new Map();
+  for (const c of Object.values(CMDS)) {
+    for (const spec of [c.key, ...(c.more || [])].filter(Boolean)) {
+      const parts = spec.split('+'), k = parts.pop();
+      const mods = ['Ctrl', 'Alt', 'Shift'].filter(m => parts.includes(m)).map(m => m + '+').join('');
+      for (const name of KEY_CODES[k] ? KEY_CODES[k].map(code => 'code:' + code) : KEY_NAMES[k] || [k]) {
+        if (!KEYMAP.has(mods + name)) KEYMAP.set(mods + name, []);
+        KEYMAP.get(mods + name).push(c);
+      }
+    }
+  }
+  /** The command for a key press, or null. `key` is the letter in capitals, or the key's name
+   *  ("Delete", "F2"); `code` its position. Exact combination first, then without Shift (anyShift). */
+  function commandForKey({ ctrl, alt, shift, key, code }) {
+    const find = (withShift, loose) => {
+      const mods = (ctrl ? 'Ctrl+' : '') + (alt ? 'Alt+' : '') + (withShift ? 'Shift+' : '');
+      for (const name of [key, 'code:' + code])
+        for (const c of KEYMAP.get(mods + name) || [])
+          if ((!loose || c.anyShift) && (!c.keyIf || c.keyIf())) return c;
+      return null;
+    };
+    return find(shift, false) || (shift ? find(false, true) : null);
+  }
+  /** Menu items for showMenu from a list of command ids ('-' is a divider; dividers left at an
+   *  end or doubled by a command that isn't offered here are dropped). */
+  function menuOf(ids) {
+    const items = [];
+    for (const id of ids) {
+      if (id === '-') { if (items.length && items[items.length - 1] !== '-') items.push('-'); continue; }
+      const c = CMDS[id];
+      if (c.inMenus && !c.inMenus()) continue;
+      items.push({ label: typeof c.label === 'function' ? c.label() : c.label, key: c.keyLabel || c.key, disabled: !!c.enabled && !c.enabled(), run: c.run });
+    }
+    if (items[items.length - 1] === '-') items.pop();
+    return items;
+  }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-cmd]');
-    if (b && !b.disabled && COMMANDS[b.dataset.cmd]) { COMMANDS[b.dataset.cmd](); return; }
+    if (b && !b.disabled && CMDS[b.dataset.cmd]) { CMDS[b.dataset.cmd].run(); return; }
     const t = e.target.closest('#tools [data-tool]');
     if (t) setTool(t.dataset.tool);
   });
@@ -4495,5 +4496,5 @@
   window.addEventListener('error', onUncaught);
   window.addEventListener('unhandledrejection', onUncaught);
 
-  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent, dragOutPrepared: () => (dragOut ? dragOut.canvas : null) };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent, dragOutPrepared: () => (dragOut ? dragOut.canvas : null), commands: CMDS };
 })();

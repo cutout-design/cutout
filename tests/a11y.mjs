@@ -18,7 +18,9 @@ export default async function a11yTests({ send, ev, wait }) {
 
   await ev(`(() => { const C = window.Cutout, S = C.state; S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer');
     const mk = (w, h, c) => { const k = C.makeCanvas(w, h), g = C.ctx2d(k); g.fillStyle = c; g.fillRect(0, 0, w, h); return k; };
-    C.addImageLayer(mk(300, 200, '#ffffff'), 'Paper'); C.addImageLayer(mk(60, 60, '#ff0000'), 'Red', { x: 20, y: 20 }); S.selected.clear(); S.active = null; C.changed(); document.activeElement.blur && document.activeElement.blur(); })()`);
+    C.addImageLayer(mk(300, 200, '#ffffff'), 'Paper'); C.addImageLayer(mk(60, 60, '#ff0000'), 'Red', { x: 20, y: 20 }); S.selected.clear(); S.active = null; C.changed(); document.activeElement.blur && document.activeElement.blur();
+    // Tab starts from the top of the page, wherever an earlier suite left focus (Chromium goes on from the last focused spot)
+    document.body.tabIndex = -1; document.body.focus(); document.body.blur(); document.body.removeAttribute('tabindex'); })()`);
   await wait(100);
 
   // 1. Tab reaches the top bar's buttons with a visible ring

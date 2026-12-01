@@ -107,6 +107,10 @@ window.hostTests = async () => {
 
   // Where the image's top left is, through artboard changes and undo/redo
   C.setTool('marquee'); await drag(20, 10, 70, 50);
+  $('#selMore').click(); await wait(20);
+  const moreItems = [...document.querySelectorAll('#menu .menu-item')].map(b => b.getAttribute('aria-label'));
+  key('Escape'); await wait(10);
+  check('no Save selection as… in the More menu either', !moreItems.includes('Save selection as…') && moreItems.includes('Trim to selection'), moreItems.join(', '));
   const selItems = await menu(40, 30, 'Trim to selection');
   check('no Save selection as… in the selection menu', !selItems.includes('Save selection as…') && selItems.includes('Trim to selection'), `${selItems.length} items`);
   check('Trim to selection moves the origin', S.artboard.w === 50 && S.artboard.origin.x === -20 && S.artboard.origin.y === -10, origin());
