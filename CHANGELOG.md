@@ -13,11 +13,10 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Esc stops a Smart fill that is still running. Nothing changes, and the message says Smart fill canceled.
 - When you paste a big Figma board, Pasting from Figma… now shows right away. Before, it could appear only after the paste was done.
 - Dragging a layer row that isn't selected selects it, as in Figma. Before, it was selected only by a click.
-- With the artboard options showing, the eyedropper (I) sets the artboard's background color. Before, it always set the fill color, which shows only with the Paint bucket or a pixel selection.
 - Mac: at 125% zoom, no thin line shows between a cut-out piece and the layer it came from.
-- The status bar no longer shows the position and color under the pointer all the time. Instead, a label shows them where and when you need them.
-- The eyedropper (I) works on the canvas: a label next to the pointer shows the color under it, and a click picks it. Press I again to pick from anywhere on screen, as before. Esc puts it away.
-- Drawing a marquee shows its size and position in a label under it, and moving layers shows their position, the same way scaling a layer shows its size.
+- The status bar no longer shows the position and color under the pointer all the time.
+- The I shortcut for the eyedropper is gone. Every color swatch opens a picker with its own eyedropper, which picks from anywhere on screen.
+- Drawing a marquee shows its size in a label under it, and moving layers shows their position, the same way scaling a layer shows its size.
 - Figma paste: an inside stroke on a boolean group now shows where the shape meets the edge of the pasted picture. Before, it was missing there.
 
 ## 2.1.0 (2026-11-28)

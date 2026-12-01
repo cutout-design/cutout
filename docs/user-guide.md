@@ -20,7 +20,7 @@ It works the way Fireworks and Sketch do: you select things directly and move th
 10. [Working with a pixel selection](#working-with-a-pixel-selection)
 11. [Paint bucket](#paint-bucket-g)
 12. [Eraser](#eraser-e)
-13. [Fill color and the eyedropper](#fill-color-and-the-eyedropper)
+13. [Fill color](#fill-color)
 14. [Aligning and spacing](#aligning-and-spacing)
 15. [Scaling, flipping and rotating](#scaling-flipping-and-rotating)
 16. [Copying and getting images out](#copying-and-getting-images-out)
@@ -43,7 +43,7 @@ It works the way Fireworks and Sketch do: you select things directly and move th
 - **Layers panel** (right): every layer, top layer first. Drag its left edge to make it wider or narrower (200 to 480 px); double-click the edge to go back to the default width. Cutout remembers the width. In a narrow window the panel gets smaller for a while, so the canvas keeps room, and widens again with the window.
 - **Status bar** (bottom): zoom controls.
 
-Cutout shows sizes, positions and colors only while you need them: a label under what you drag (a marquee, a layer you move or scale), and the color next to the pointer while you pick one with the eyedropper.
+Cutout shows sizes and positions only while you need them, in a label under what you drag: a marquee, or a layer you move or scale.
 
 Right-click anywhere on the canvas for a menu that fits what's under the cursor: a pixel selection, a layer, the artboard, or empty space.
 
@@ -70,7 +70,7 @@ How images are placed:
 - The **first image** in an empty document sets the artboard to its size, sits at the top-left, and gives the document its name (used when saving).
 - Later images are placed in the **center of the view** as new layers, above the selected layer.
 
-**Wide color.** If the first image has colors outside sRGB (often a phone photo, in Display P3), Cutout edits that document in Display P3, so its vivid reds and greens are kept while you work. Everything else, screenshots and Figma copies included, stays sRGB and keeps its exact pixels. Images added later take on the document's color space, and New starts over in sRGB. The fill color and the eyedropper always work in sRGB hex: a fill shows the same color in either kind of document.
+**Wide color.** If the first image has colors outside sRGB (often a phone photo, in Display P3), Cutout edits that document in Display P3, so its vivid reds and greens are kept while you work. Everything else, screenshots and Figma copies included, stays sRGB and keeps its exact pixels. Images added later take on the document's color space, and New starts over in sRGB. The fill color always works in sRGB hex: a fill shows the same color in either kind of document.
 
 **Color profile** (in the Cutout menu, under Theme): what Copy, Save and dragging a layer out hand over. **sRGB** (the default) suits Figma files, which are sRGB unless set otherwise, and most apps: a wide-color photo's most vivid colors are clipped on the way out, and the view shows them that way. Pick **Display P3** to keep them, for a Figma file set to Display P3 or anything that reads color profiles; an sRGB document then goes out with the same colors, in Display P3. Figma uses an image's color numbers as they are and ignores its profile, so match this to your Figma file's color profile. The setting is remembered, and switching it loses nothing: the document keeps the full colors. Browsers that can't keep Display P3 colors (Firefox) don't have it; there everything is sRGB.
 
@@ -157,7 +157,7 @@ Selections stay inside the artboard, as in Fireworks: drag past an edge to selec
 
 ## Marquee tool (M)
 
-Drag to select a rectangle. A label under it shows its size and position (top left) while you drag, and the options bar shows the size. To select more than fits in the window, drag to the edge of the canvas: the view scrolls and the selection keeps growing.
+Drag to select a rectangle. A label under it shows its size while you drag, as does the options bar. To select more than fits in the window, drag to the edge of the canvas: the view scrolls and the selection keeps growing.
 
 Selection shape (options bar):
 
@@ -234,13 +234,9 @@ Drag to erase pixels from the layer under the cursor (or the active layer). A ci
 - A single click erases one dot.
 - With a pixel selection, the eraser only erases inside it.
 
-## Fill color and the eyedropper
+## Fill color
 
-The fill color is shared by the Paint bucket and the selection Fill. Click the color swatch in the options bar to choose one.
-
-Press **I** for the eyedropper. Over the canvas, a label next to the pointer shows the color under it (hex value, plus opacity if it isn't fully opaque, or Transparent). Click to pick it: it becomes the fill color. With nothing selected, it sets the artboard's background color instead and turns Transparent off. **Esc** or another tool puts the eyedropper away.
-
-To pick from **anywhere on screen**, even outside Cutout, press **I** again while the eyedropper is on: the system's picker opens, with a magnifier.
+The fill color is shared by the Paint bucket and the selection Fill. Click the color swatch in the options bar to choose one: pick it, type a hex value, or use the picker's eyedropper to take a color from anywhere on screen, even outside Cutout. The artboard's background swatch works the same way.
 
 ## Aligning and spacing
 
@@ -335,7 +331,7 @@ Cutout comes as a desktop app for Windows (x64 and ARM64, each with its own inst
 
 Cutout needs a mouse (or trackpad) and a keyboard, so it doesn't work on phones and tablets; there the web version says so when it opens.
 
-The web version has also been lightly tested in Firefox and in WebKit, the engine behind Safari (not in Safari itself). In both, Save always downloads the file, pressing I a second time opens the color picker instead of picking from anywhere on screen, and dragging a layer out of the window doesn't work. In WebKit, copying pixels to the clipboard didn't work, and Figma layers with a blur aren't pasted.
+The web version has also been lightly tested in Firefox and in WebKit, the engine behind Safari (not in Safari itself). In both, Save always downloads the file, the color picker has no eyedropper, and dragging a layer out of the window doesn't work. In WebKit, copying pixels to the clipboard didn't work, and Figma layers with a blur aren't pasted.
 
 On a Mac, Cutout updates itself only from the Applications folder. If you open it from somewhere else (such as Downloads), it asks whether to move itself there. If you choose Do Not Move, that copy doesn't ask again (a fresh download does). Download Update offers the move too, since the update needs it. Move to Applications can leave the copy you opened behind (macOS sometimes doesn't let Cutout remove it); Cutout then says so once, and you can delete that copy.
 
@@ -354,10 +350,9 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 | W | Magic wand |
 | G (or K) | Paint bucket |
 | E | Eraser |
-| I | Eyedropper: pick a color on the canvas. I again: pick from anywhere on screen |
 | Space (hold) | Pan by dragging |
 | [ and ] | Eraser size |
-| Esc | Clear selection, leave pixel editing, close menus, put the eyedropper away. While dragging: cancel the drag. While a Smart fill runs: stop it |
+| Esc | Clear selection, leave pixel editing, close menus. While dragging: cancel the drag. While a Smart fill runs: stop it |
 | Control+Return | The canvas's right-click menu for what is selected (Control, also on a Mac) |
 | Menu key or Shift+F10 | Windows: the same, with the canvas focused (Tab to it) |
 

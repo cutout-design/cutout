@@ -267,27 +267,6 @@ window.hardeningTests = async () => {
       const after = document.querySelector(`.layer[data-id="${red().id}"]`);
       check('...and stays selected after the drag', S.active === red().id && after.classList.contains('selected'));
     }
-
-    /* ---------- The eyedropper (I) picks into the color control the options bar shows
-     * (a stand-in for the system eyedropper, which needs a real click) */
-    {
-      const real = window.EyeDropper;
-      window.EyeDropper = class { open() { return Promise.resolve({ sRGBHex: '#123456' }); } };
-      const pressI = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', code: 'KeyI', bubbles: true, cancelable: true }));
-      try {
-        await setup();
-        S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed(); await wait(20);
-        const n = steps(), bg0 = S.artboard.bg;
-        clearToast(); pressI(); pressI(); await wait(30); // I again: the system eyedropper
-        check('with the artboard options showing, I I (system eyedropper) sets the background', S.artboard.bg === '#123456' && steps() === n + 1 && toastText() === 'Background #123456', `${bg0} → ${S.artboard.bg}, ${toastText()}`);
-        C.undo(); await wait(20);
-        check('...in one undo step', S.artboard.bg === bg0, String(S.artboard.bg));
-        C.setTool('bucket'); C.changed(); await wait(20);
-        clearToast(); pressI(); pressI(); await wait(30); // I again: the system eyedropper
-        check('with the Paint bucket, I I (system eyedropper) sets the fill color, not the background', S.artboard.bg === bg0 && toastText() === 'Fill color #123456', `${S.artboard.bg}, ${toastText()}`);
-        C.setTool('pointer');
-      } finally { window.EyeDropper = real; }
-    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

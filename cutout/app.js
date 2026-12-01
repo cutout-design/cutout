@@ -1646,8 +1646,6 @@
   }
   const ZOOMS = [0.03, 0.05, 0.1, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
   let lastMouse = null; // device px, inside canvas
-  let picking = false; // Cutout's eyedropper is on (I): a click on the canvas picks the color there
-
   /* While the view is still the automatic fit (an image just opened, Ctrl+0), it re-fits when the
    * window changes size, e.g. a window that opens with a file and then settles. Zooming or panning
    * ends that: from then on the view stays where the user put it. */
@@ -1795,7 +1793,6 @@
     drawWandReadout();
     drawAnts();
     drawDragBadge();
-    drawPickLabel();
     showZoom();
 
     // The stage, the artboard's background (color or checkerboard) and every visible layer.
@@ -1953,13 +1950,13 @@
       }
     }
     // While dragging, one badge centered under what's dragged (above it near the bottom edge): a marquee's
-    // size and position, moved layers' position, a scaled layer's size. Shown only during the drag.
+    // size, moved layers' position, a scaled layer's size. Shown only during the drag.
     function drawDragBadge() {
       if (!drag || drag.kind === 'pan') return;
       let r = null, text = '';
       if (drag.kind === 'marquee') {
         const m = marqueeRect(drag);
-        if (m.w > 0 && m.h > 0) { text = `${m.w} × ${m.h}  ·  ${m.x}, ${m.y}`; r = m; }
+        if (m.w > 0 && m.h > 0) { text = `${m.w} × ${m.h}`; r = m; } // size only, as Figma shows while drawing
       } else if (drag.kind === 'move' && drag.moved) {
         const ls = drag.orig.map(o => getLayer(o.id)).filter(Boolean);
         if (ls.length) {
@@ -1990,32 +1987,6 @@
       g.fillRect(bx, by, bw, bh);
       g.fillStyle = '#fff';
       g.fillText(text, bx + 7 * dpr, by + bh / 2);
-    }
-    // The eyedropper (I): the color under the pointer, next to it, as a swatch and its hex value.
-    function drawPickLabel() {
-      if (!picking || !lastMouse || drag) return;
-      const pt = pixel(toDoc(lastMouse)), c = sampleColor(pt.x, pt.y);
-      const text = c ? `${c.hex.toUpperCase()}${c.a < 255 ? `  ${Math.round((c.a / 255) * 100)}%` : ''}` : 'Transparent';
-      g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
-      g.textBaseline = 'middle';
-      const sw = Math.round(12 * dpr), pad = Math.round(4 * dpr), off = 14 * dpr, edge = 4 * dpr;
-      const bw = Math.round(pad + sw + 6 * dpr + g.measureText(text).width + 7 * dpr), bh = Math.round(20 * dpr);
-      let bx = Math.round(lastMouse.x + off), by = Math.round(lastMouse.y + off);
-      if (bx + bw > W - edge) bx = Math.round(lastMouse.x - off - bw); // keep it on the canvas
-      if (by + bh > H - edge) by = Math.round(lastMouse.y - off - bh);
-      g.fillStyle = colors.fill;
-      g.fillRect(bx, by, bw, bh);
-      const sx = bx + pad, sy = by + Math.round((bh - sw) / 2);
-      if (c) { g.fillStyle = c.hex; g.fillRect(sx, sy, sw, sw); } else { // transparent: a small checkerboard
-        const q = sw / 2;
-        g.fillStyle = '#fff'; g.fillRect(sx, sy, sw, sw);
-        g.fillStyle = '#c8c8c8'; g.fillRect(sx, sy, q, q); g.fillRect(sx + q, sy + q, q, q);
-      }
-      g.strokeStyle = '#fff';
-      g.lineWidth = Math.max(1, Math.round(dpr));
-      g.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sw - 1);
-      g.fillStyle = '#fff';
-      g.fillText(text, sx + sw + 6 * dpr, by + bh / 2);
     }
     // Artboard label (click it to select the artboard) + selection handles.
     function drawArtboardLabel() {
@@ -2504,11 +2475,6 @@
       return;
     }
     if (e.button !== 0) return;
-    if (picking) { // the eyedropper: a click picks the color here (nothing to pick over a transparent spot)
-      const c = sampleColor(px.x, px.y);
-      if (c) { stopPicking(); applyPicked(c.hex); }
-      return;
-    }
 
     switch (state.tool) {
       case 'pointer': {
@@ -2664,7 +2630,6 @@
     lastMouse = p;
     // The button was released where the window couldn't see it (e.g. after switching apps mid-drag)
     if (drag && e.pointerType === 'mouse' && e.buttons === 0) endDrag();
-    if (!drag && picking) { updateCursor(); requestRender(); return; } // the eyedropper label follows the pointer
     if (!drag) {
       if (state.tool === 'pointer') {
         const sl = scalableLayer(), gh = gapHandleAt(p);
@@ -3023,51 +2988,12 @@
     }
   }, { passive: false });
 
-  /** Where a picked color goes: the color control the options bar shows, the fill color (Paint bucket,
-   *  a pixel selection) or else the artboard's background (artboard options; turns Transparent off,
-   *  one undo step). */
-  function pickTarget() {
-    const fill = $$('.fill-color').find(x => x.offsetParent);
-    return !fill && $('#abBgSwatch').offsetParent ? 'background' : 'fill';
-  }
-  function applyPicked(hex) {
-    if (pickTarget() === 'background') {
-      if (state.artboard.bg !== hex) { pushHistory(); state.artboard.bg = hex; changed(); }
-      toast(`Background ${hex.toUpperCase()}`);
-      return;
-    }
-    setFillColor(hex);
-    savePrefs();
-    toast(`Fill color ${hex.toUpperCase()}`);
-  }
-  /** I key: Cutout's own eyedropper on the canvas. The color under the pointer shows next to it (the
-   *  system eyedropper owns the pointer, so Cutout can show nothing while it's open). Click picks, Esc
-   *  or another tool cancels, I again opens the system eyedropper to pick from anywhere on screen. */
-  function pickColor() {
-    if (picking) { stopPicking(); pickFromScreen(); return; }
-    picking = true;
-    hoverId = null;
-    updateCursor();
-    requestRender();
-  }
-  function stopPicking() {
-    if (!picking) return false;
-    picking = false;
-    updateCursor();
-    requestRender();
-    return true;
-  }
-  /** The system eyedropper (with magnifier): picks from anywhere on screen. */
-  function pickFromScreen() {
-    if (!window.EyeDropper) { const i = pickTarget() === 'background' ? $('#abBg') : $$('.fill-color').find(x => x.offsetParent); if (i) i.click(); return; }
-    new window.EyeDropper().open().then(r => applyPicked(r.sRGBHex.toLowerCase()), () => { /* canceled */ });
-  }
 
   const CURSORS = { pointer: 'default', marquee: 'crosshair', wand: 'crosshair', bucket: 'crosshair', eraser: 'crosshair' };
   function updateCursor() {
     if (drag && drag.kind === 'pan') vc.style.cursor = 'grabbing';
     else if (spaceDown) vc.style.cursor = 'grab';
-    else vc.style.cursor = picking ? 'crosshair' : CURSORS[state.tool];
+    else vc.style.cursor = CURSORS[state.tool];
   }
 
   /* ---------- drag & drop files */
@@ -3199,7 +3125,6 @@
     if (ctrl) return;
     if (e.key === 'Escape') {
       if (closeMenu()) return;
-      if (stopPicking()) return;
       if (fillBusy && cancelPatchFill()) return; // a running Smart fill stops first
       if (state.tool !== 'pointer') { state.sel = null; setTool('pointer'); changed(); return; } // leave pixel editing
       if (state.sel) { state.sel = null; changed(); return; }
@@ -3320,7 +3245,6 @@
    * Chrome: tools, options, layers panel
    * ==================================================================== */
   function setTool(t) {
-    picking = false; // another tool ends the eyedropper
     state.tool = t;
     hoverId = null;
     updateCursor();
@@ -3479,7 +3403,6 @@
     'tool-wand': { label: 'Magic wand', key: 'W', anyShift: true, run: () => setTool('wand') },
     'tool-bucket': { label: 'Paint bucket', key: 'G', more: ['K'], anyShift: true, run: () => setTool('bucket') },
     'tool-eraser': { label: 'Eraser', key: 'E', anyShift: true, run: () => setTool('eraser') },
-    pickColor: { label: 'Pick a color', key: 'I', anyShift: true, run: pickColor },
   };
   /** Keys read from their position on the keyboard (KeyboardEvent.code), not the character they type. */
   const KEY_CODES = { '=': ['Equal', 'NumpadAdd'], '-': ['Minus', 'NumpadSubtract'], '0': ['Digit0', 'Numpad0'], '1': ['Digit1', 'Numpad1'], '[': ['BracketLeft'], ']': ['BracketRight'] };
