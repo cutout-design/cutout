@@ -148,9 +148,8 @@ export default async function figmaTests({ ev, wait }) {
   // pool of scratch canvases. Counts the canvases the paste makes.
   await ev(`(() => { window.__canvases = 0; const ce = document.createElement.bind(document); window.__ce = ce;
     document.createElement = (t, ...a) => { if (String(t).toLowerCase() === 'canvas') window.__canvases++; return ce(t, ...a); }; return true; })()`);
-  // (The inside stroke isn't probed: the union fills the whole picture, and an inside stroke where the
-  // shape meets the picture's edge is missing, before and after the pool; a separate issue.)
-  for (const [align, inside, edge] of [['OUTSIDE', [12, 12], [2, 12]], ['INSIDE', [12, 12], null], ['CENTER', [12, 12], [2, 20]]]) {
+  // (The union fills the whole picture for an inside stroke: the stroke must still show along its edges.)
+  for (const [align, inside, edge] of [['OUTSIDE', [12, 12], [2, 12]], ['INSIDE', [12, 12], [2, 20]], ['CENTER', [12, 12], [3, 20]]]) {
     await ev('window.__canvases = 0, true');
     r = await paste(figmaCopy([
       { type: 'BOOLEAN_OPERATION', name: 'Union', w: 60, h: 40, booleanOperation: 'UNION', fillPaints: [BLUE], strokePaints: [RED], strokeWeight: 4, strokeAlign: align },
@@ -164,6 +163,23 @@ export default async function figmaTests({ ev, wait }) {
     check(`...reusing scratch canvases (${made} made)`, made <= 10, `${made} canvases`);
   }
   await ev('document.createElement = window.__ce, true');
+  // An inside stroke where the shape meets the picture's edge, on all four sides, 4 px wide
+  r = await paste(figmaCopy([
+    { type: 'BOOLEAN_OPERATION', name: 'Union', w: 60, h: 40, booleanOperation: 'UNION', fillPaints: [BLUE], strokePaints: [RED], strokeWeight: 4, strokeAlign: 'INSIDE' },
+    { type: 'RECTANGLE', name: 'A', parent: 0, w: 40, h: 40, fillPaints: [BLUE] },
+    { type: 'RECTANGLE', name: 'B', parent: 0, x: 20, y: 0, w: 40, h: 40, fillPaints: [BLUE] },
+  ]), [[1, 20], [30, 1], [58, 20], [30, 38], [6, 20], [30, 6], [53, 20], [30, 33]]);
+  check('an inside stroke shows where the shape meets the picture\'s edge, on every side',
+    r.px.slice(0, 4).every(p => near(p, [255, 0, 0, 255], 40)), r.px.slice(0, 4).map(show).join(' / '));
+  check('...and is 4 px wide, the fill inside it', r.px.slice(4).every(p => near(p, [0, 0, 255, 255], 40)), r.px.slice(4).map(show).join(' / '));
+  // Clipped by a frame: the shape runs past the picture's right edge, so no stroke there
+  r = await paste(figmaCopy([
+    { type: 'FRAME', name: 'Clip', w: 40, h: 40, frameMaskDisabled: false },
+    { type: 'BOOLEAN_OPERATION', name: 'Union', parent: 0, w: 60, h: 40, booleanOperation: 'UNION', fillPaints: [BLUE], strokePaints: [RED], strokeWeight: 4, strokeAlign: 'INSIDE' },
+    { type: 'RECTANGLE', name: 'A', parent: 1, w: 40, h: 40, fillPaints: [BLUE] },
+    { type: 'RECTANGLE', name: 'B', parent: 1, x: 20, y: 0, w: 40, h: 40, fillPaints: [BLUE] },
+  ]), [[38, 20], [1, 20]]);
+  check('clipped by a frame, the shape going on past the edge gets no stroke there', r.layers === 1 && r.w === 40 && near(r.px[0], [0, 0, 255, 255], 40) && near(r.px[1], [255, 0, 0, 255], 40), `${r.w}x${r.h} ${r.px.map(show).join(' / ')}`);
 
   // Hostile copies: limits on what the data unpacks to, array lengths and the picture size. Each ends
   // in the usual refusal, quickly (the paste helper gives up after 5 s).

@@ -1490,14 +1490,29 @@
         if (n.dashPattern && n.dashPattern.length) nope('dashed stroke on a boolean group');
         const s = g.getTransform().a, align = n.strokeAlign || 'CENTER';
         // Scratch canvases from the pool (take / give), like the rest: each is full size
-        const grow = (m, r) => { // union of the shape moved around a circle of radius r (device pixels)
+        // Shrinking grows what's outside the shape. Past a picture edge the group's own box doesn't reach,
+        // there is no shape, so that counts as outside too: else an inside stroke went missing wherever
+        // the shape meets the picture's edge. Where the box runs past the edge (a frame clips it), the
+        // shape may go on, so nothing is assumed there (its stroke is out of the picture anyway).
+        const M = g.getTransform(), bw = (n.size && n.size.x) || 0, bh = (n.size && n.size.y) || 0, W = shapeMask.width, H = shapeMask.height;
+        const bx = [0, bw, 0, bw].map((x, i) => M.a * x + M.c * [0, 0, bh, bh][i] + M.e), by = [0, bw, 0, bw].map((x, i) => M.b * x + M.d * [0, 0, bh, bh][i] + M.f);
+        const shapeEnds = { l: Math.min(...bx) >= -1, t: Math.min(...by) >= -1, r: Math.max(...bx) <= W + 1, b: Math.max(...by) <= H + 1 };
+        const grow = (m, r, ends) => { // union of the shape moved around a circle of radius r (device pixels)
           const out = take(), og = out.getContext('2d'), steps = Math.max(8, Math.ceil(2 * Math.PI * r));
           og.drawImage(m, 0, 0);
-          for (let k = 0; k < steps; k++) { const a = k / steps * 2 * Math.PI; og.drawImage(m, r * Math.cos(a), r * Math.sin(a)); }
+          for (let k = 0; k < steps; k++) {
+            const a = k / steps * 2 * Math.PI, dx = r * Math.cos(a), dy = r * Math.sin(a);
+            og.drawImage(m, dx, dy);
+            if (!ends) continue; // what moves in from past an edge the shape ends at: outside, so filled
+            if (dx > 0 && ends.l) og.fillRect(0, 0, dx, H);
+            if (dx < 0 && ends.r) og.fillRect(W + dx, 0, -dx, H);
+            if (dy > 0 && ends.t) og.fillRect(0, 0, W, dy);
+            if (dy < 0 && ends.b) og.fillRect(0, H + dy, W, -dy);
+          }
           return out;
         };
         const invert = m => { const out = take(), og = out.getContext('2d'); og.fillRect(0, 0, out.width, out.height); og.globalCompositeOperation = 'destination-out'; og.drawImage(m, 0, 0); return out; };
-        const shrink = (m, r) => { const a = invert(m), b = grow(a, r); give(a); const out = invert(b); give(b); return out; };
+        const shrink = (m, r) => { const a = invert(m), b = grow(a, r, shapeEnds); give(a); const out = invert(b); give(b); return out; };
         const minus = (a, b) => { const og = a.getContext('2d'); og.globalCompositeOperation = 'destination-out'; og.drawImage(b, 0, 0); return a; };
         const copy = m => { const a = invert(m), out = invert(a); give(a); return out; };
         const minusGiven = (a, b) => { minus(a, b); give(b); return a; }; // (b is no longer needed)
