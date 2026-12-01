@@ -156,6 +156,21 @@ kbd {
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
+/* Mac app: the window buttons sit in the page (main.js titleBarStyle hiddenInset; theme.js / app.js set
+ * data-titlebar). Empty parts of the top bar move the window; its controls stay clickable.
+ * "inline": the buttons at the left end of the top bar, so it keeps room for them.
+ * "glass": a 28 px see-through strip above the top bar holds them (the window's glass shows through).
+ * Full screen hides the buttons, so both give the room back. */
+.titlestrip { display: none; }
+[data-titlebar] .topbar { -webkit-app-region: drag; }
+[data-titlebar] .topbar > * { -webkit-app-region: no-drag; }
+[data-titlebar] .topbar > .spacer { -webkit-app-region: drag; }
+[data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 80px; }
+[data-titlebar="glass"]:not(.fullscreen) .titlestrip {
+  display: block; position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag;
+}
+[data-titlebar="glass"]:not(.fullscreen) body { background: linear-gradient(transparent 28px, var(--bg) 28px); }
+[data-titlebar="glass"]:not(.fullscreen) #app { padding-top: 28px; }
 .brand { font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; padding: 0 6px 0 8px; margin-right: 4px; }
 .brand svg { width: 14px; height: 14px; color: var(--muted); }
 .brand[hidden] { display: none; } /* a host can switch the Cutout menu off (app.js can('appMenu')) */

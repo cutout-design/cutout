@@ -4067,6 +4067,13 @@
     const keys = { undo: ['z', false], redo: ['z', true], selectAll: ['a', false] }[cmd];
     if (keys) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: keys[0], code: 'Key' + keys[0].toUpperCase(), metaKey: true, shiftKey: keys[1], bubbles: true, cancelable: true }));
   });
+  // Mac app: the window buttons sit in the page (theme.js sets the first look before paint).
+  // A change of look or full screen changes the space above the canvas, so the view is resized.
+  if (Native && Native.onTitleBar) {
+    const relayout = () => window.dispatchEvent(new Event('resize'));
+    Native.onTitleBar(style => { document.documentElement.dataset.titlebar = style; relayout(); });
+    Native.onFullScreen(on => { document.documentElement.classList.toggle('fullscreen', on); relayout(); });
+  }
   for (const type of ['copy', 'cut']) {
     document.addEventListener(type, e => {
       if (isTyping(e.target) || document.querySelector('dialog[open]')) return; // normal text copy

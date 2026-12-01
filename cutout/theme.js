@@ -9,4 +9,7 @@
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   // Edge app windows color their title bar from theme-color — match Cutout's top bar.
   document.querySelector('meta[name="theme-color"]').content = dark ? '#2b2b2b' : '#ffffff';
+  // Mac app: the window buttons sit in the page (main.js passes the look as ?titlebar=). app.js follows changes.
+  var bar = /[?&]titlebar=(inline|glass)/.exec(location.search);
+  if (bar) document.documentElement.dataset.titlebar = bar[1];
 })();

@@ -69,6 +69,30 @@ app.on('open-file', (e, p) => { e.preventDefault(); openPaths([p]); }); // macOS
 
 /* ---------- window */
 let win = null;
+// Mac: no separate title strip with "Cutout" in it (Cutout ▾ already names the app); the window
+// buttons sit in the page. Two looks on trial (Window → Title Bar, remembered as settings.titleBar):
+// 'inline' = the buttons at the left of Cutout's top bar (as Figma and Sketch do);
+// 'glass' = a thin see-through strip above the top bar, holding only the buttons.
+const IS_MAC = process.platform === 'darwin';
+const TITLE_BARS = ['inline', 'glass'];
+const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'inline');
+// Top of the window buttons, so they sit centered in the 44 px top bar or the 28 px strip.
+const buttonSpot = style => (style === 'glass' ? { x: 12, y: 7 } : { x: 16, y: 15 });
+function applyTitleBar(style) {
+  if (!win || !IS_MAC) return;
+  win.setWindowButtonPosition(buttonSpot(style));
+  win.setVibrancy(style === 'glass' ? 'titlebar' : null);
+  // The glass shows only through a see-through window; the inline look keeps the themed color
+  // (it shows while the window resizes, before the page catches up).
+  win.setBackgroundColor(style === 'glass' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
+  win.webContents.send('titlebar:style', style);
+}
+function setTitleBar(style) {
+  settings.titleBar = style;
+  saveSettings();
+  applyTitleBar(style);
+  Menu.setApplicationMenu(buildMacMenu());
+}
 function createWindow() {
   const b = settings.bounds;
   const onScreen = b && screen.getAllDisplays().some(d => {
@@ -84,6 +108,11 @@ function createWindow() {
     icon: path.join(__dirname, 'cutout', 'icons', 'icon.ico'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff',
     autoHideMenuBar: true,
+    ...(IS_MAC ? {
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: buttonSpot(titleBar()),
+      ...(titleBar() === 'glass' ? { vibrancy: 'titlebar', backgroundColor: '#00000000' } : {}),
+    } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -93,7 +122,13 @@ function createWindow() {
     },
   });
   if (onScreen && settings.maximized) win.maximize();
-  win.loadFile(path.join(__dirname, 'cutout', 'index.html'));
+  // The page reads the Mac title bar look before its first paint (theme.js); later changes come by IPC.
+  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar() } } : {});
+  if (IS_MAC) {
+    // Full screen hides the window buttons: the page drops the room it kept for them.
+    win.on('enter-full-screen', () => win.webContents.send('titlebar:fullscreen', true));
+    win.on('leave-full-screen', () => win.webContents.send('titlebar:fullscreen', false));
+  }
   win.once('ready-to-show', () => win.show());
 
   const wc = win.webContents;
@@ -423,7 +458,22 @@ function buildMacMenu() {
         { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: toPage('selectAll') },
       ],
     },
-    { role: 'windowMenu' }, // Minimize, Zoom, Close…
+    {
+      role: 'windowMenu', // Minimize, Zoom, Close…
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        // On trial: pick the look of the title bar (see TITLE_BARS).
+        { label: 'Title Bar', submenu: [
+          { label: 'In the Top Bar', type: 'radio', checked: titleBar() === 'inline', click: () => setTitleBar('inline') },
+          { label: 'Glass Strip', type: 'radio', checked: titleBar() === 'glass', click: () => setTitleBar('glass') },
+        ] },
+        { type: 'separator' },
+        { role: 'front' },
+        { role: 'close' },
+      ],
+    },
     {
       role: 'help', // macOS adds its menu search field here
       submenu: [
