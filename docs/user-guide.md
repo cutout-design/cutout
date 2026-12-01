@@ -197,7 +197,7 @@ The options bar shows the selection size and these actions; right-clicking anywh
 - **Cut to layer** (Ctrl+Shift+J): moves them into a new layer.
 - **Fill**: the menu before it sets what Fill uses.
   - **Color** (Alt+Backspace): the fill color. Without an active layer, it creates a new "Fill" layer.
-  - **Smart** (Shift+Backspace): fills from the surroundings, copying pixels from around the selection, so flat backgrounds, gradients and textures continue through it. It only reuses pixels from the image, never new ones. Big areas take a few seconds; you can keep working meanwhile.
+  - **Smart** (Shift+Backspace): fills from the surroundings, copying pixels from around the selection, so flat backgrounds, gradients and textures continue through it. It only reuses pixels from the image, never new ones. Big areas take a few seconds; you can keep working meanwhile, or press Esc to stop it, which changes nothing.
   - The shortcuts always do the same thing, whatever the menu is set to.
 - **Copy** (Ctrl+C) and **Cut** (Ctrl+X): to the clipboard.
 - **More** menu:
@@ -353,7 +353,7 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 | I | Pick fill color from the screen |
 | Space (hold) | Pan by dragging |
 | [ and ] | Eraser size |
-| Esc | Clear selection, leave pixel editing, close menus. While dragging: cancel the drag |
+| Esc | Clear selection, leave pixel editing, close menus. While dragging: cancel the drag. While a Smart fill runs: stop it |
 | Control+Return | The canvas's right-click menu for what is selected (Control, also on a Mac) |
 | Menu key or Shift+F10 | Windows: the same, with the canvas focused (Tab to it) |
 
