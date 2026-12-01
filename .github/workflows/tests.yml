@@ -1,6 +1,9 @@
 # Runs Cutout's tests (npm test: tests/run.mjs) on every push to main and every pull request, so a
-# change that breaks something shows up right away. Linux, because its build minutes cost the least;
-# Cutout runs there in a virtual screen (xvfb). No build files are stored.
+# change that breaks something shows up right away. On Linux, Windows and Mac: Cutout ships on Windows and
+# Mac, so their key handling, clipboard, Save and update paths get a real run there too, not only the
+# Linux one with a pretend Mac. Linux runs Cutout in a virtual screen (xvfb); Windows and Mac runners have a
+# real desktop. A platform that can't run a check skips it in the suite itself, saying why. No build files
+# are stored.
 name: Tests
 
 on:
@@ -14,14 +17,22 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # one platform failing still shows the others' results
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - name: Run the tests
+      - name: Run the tests (Linux, in a virtual screen)
+        if: runner.os == 'Linux'
         run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm test
+      - name: Run the tests
+        if: runner.os != 'Linux'
+        run: npm test
