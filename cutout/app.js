@@ -1732,6 +1732,13 @@
   /* ---------- layer scale handles */
   const dispRect = l => ({ x: l.x, y: l.y, w: l.dw || l.canvas.width, h: l.dh || l.canvas.height });
   /** The one selected, visible layer that shows scale handles (pointer tool only). */
+  /** A scale as a percentage: one value when width and height scale alike (they differ only by pixel
+   *  rounding: 199 of 300 and 133 of 200 read 66% and 67%), else both. */
+  function scalePct(w, w0, h, h0) {
+    const pw = Math.round((w / w0) * 100), ph = Math.round((h / h0) * 100);
+    if (pw === ph || Math.abs(w - (w0 * h) / h0) <= 1 || Math.abs(h - (h0 * w) / w0) <= 1) return `${Math.round((w0 >= h0 ? w / w0 : h / h0) * 100)}%`;
+    return `${pw}% × ${ph}%`;
+  }
   function scalableLayer() {
     if (state.tool !== 'pointer' || state.selected.size !== 1) return null;
     const l = getLayer([...state.selected][0]);
@@ -1970,8 +1977,7 @@
         const sl = scalableLayer();
         if (sl) {
           const d = dispRect(sl), base = sl.src || sl.canvas;
-          const pct = Math.round((d.w / base.width) * 100), pctH = Math.round((d.h / base.height) * 100);
-          text = `${d.w} × ${d.h}  ·  ${pct === pctH ? pct + '%' : pct + '% × ' + pctH + '%'}`; r = d;
+          text = `${d.w} × ${d.h}  ·  ${scalePct(d.w, base.width, d.h, base.height)}`; r = d;
         }
       }
       if (!r) return;
@@ -3667,8 +3673,7 @@
     const r = dispRect(l), base = l.src || l.canvas;
     const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     set('#lx', r.x); set('#ly', r.y); set('#lw', r.w); set('#lh', r.h);
-    const pw = Math.round((r.w / base.width) * 100), ph = Math.round((r.h / base.height) * 100);
-    $('#lscale').textContent = pw === ph ? `${pw}%` : `${pw}% × ${ph}%`;
+    $('#lscale').textContent = scalePct(r.w, base.width, r.h, base.height);
     $('#btnOrig').disabled = !isScaled(l) && !hostResizable(l) && !l.dw;
     $('#lockRatio').classList.toggle('on', state.opts.lockRatio !== false);
     $('#lockRatio').setAttribute('aria-pressed', String(state.opts.lockRatio !== false));

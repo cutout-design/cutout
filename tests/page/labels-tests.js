@@ -53,6 +53,18 @@ window.labelsTests = async () => {
     ptr('pointerup', l0.x + 50, l0.y + 50); await wait(20);
     check('moving a layer shows a badge under it', !same(moving, plain2), `${plain2} → ${moving}`);
     check('...gone after the drag', !same(moving, spot()));
+
+    // Scaled with its proportions, a layer shows one percentage, not two that differ by rounding
+    await setup(); C.setTool('pointer');
+    S.layers[0].canvas = image(300, 200, '#e02020'); // 300 × 200: 199 × 133 rounds to 66% and 67%
+    S.selected.add(S.layers[0].id); S.active = S.layers[0].id; S.opts.lockRatio = true; C.changed(); await wait(20);
+    const lw = $('#lw'); lw.value = '199'; lw.dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
+    check('scaled with its proportions: one percentage', $('#lscale').textContent === '66%', `${$('#lw').value} × ${$('#lh').value}: ${$('#lscale').textContent}`);
+    $('#lh').value = '60'; $('#lh').dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
+    S.opts.lockRatio = false; C.changed();
+    const lh = $('#lh'); lh.value = '150'; lh.dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
+    check('stretched: both percentages', /^\d+% × \d+%$/.test($('#lscale').textContent), `${$('#lw').value} × ${$('#lh').value}: ${$('#lscale').textContent}`);
+    S.opts.lockRatio = true;
   } catch (e) {
     check('labels tests ran without an error', false, e && e.message);
   } finally {
