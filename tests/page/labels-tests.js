@@ -90,6 +90,15 @@ window.labelsTests = async () => {
     ptr('pointerup', corner.x + 36, corner.y + 24); await wait(20);
     // (the first steps can stay within the handle's snap, so nothing has scaled yet)
     check('no room below: the resize badge stays at the canvas bottom once shown, every step', /^\.{0,3}#+$/.test(seq) && jumped === 0, `${seq}, at the top ${jumped}`);
+    // Mac title bar: theme.js reads the look main.js passes as ?titlebar= (a stray character in its
+    // pattern once left the window buttons over Cutout ▾). Its pattern, tried on the queries main.js sends.
+    const src = await (await fetch('theme.js')).text();
+    const m = /var bar = \/(.+)\/\.exec\(location\.search\)/.exec(src);
+    const re = m && new RegExp(m[1]);
+    const got = q => { const r = re && re.exec(q); return r ? r[1] : null; };
+    check('Mac title bar: theme.js reads ?titlebar=inline and ?titlebar=glass',
+      got('?titlebar=inline') === 'inline' && got('?titlebar=glass') === 'glass' && got('?titlebar=other') === null && got('') === null,
+      m ? m[1] : 'pattern not found');
   } catch (e) {
     check('labels tests ran without an error', false, e && e.message);
   } finally {

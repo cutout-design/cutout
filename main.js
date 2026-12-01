@@ -75,7 +75,7 @@ let win = null;
 // 'glass' = a thin see-through strip above the top bar, holding only the buttons.
 const IS_MAC = process.platform === 'darwin';
 const TITLE_BARS = ['inline', 'glass'];
-const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'inline');
+const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'glass');
 // Top of the window buttons, so they sit centered in the 44 px top bar or the 28 px strip.
 const buttonSpot = style => (style === 'glass' ? { x: 12, y: 7 } : { x: 16, y: 15 });
 function applyTitleBar(style) {
