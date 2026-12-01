@@ -33,7 +33,7 @@ window.cancelFillTests = async () => {
     check('while filling, the message says how to stop', busyMsg === 'Filling… Esc to cancel', busyMsg);
     key('Escape');
     await wait(60);
-    check('...it says the fill was cancelled', toastEl.textContent === 'Smart fill cancelled', toastEl.textContent);
+    check('...it says the fill was canceled', toastEl.textContent === 'Smart fill canceled', toastEl.textContent);
     check('...the selection stays (Esc stopped the fill, not the selection)', !!S.sel && S.sel.w === 560);
     await wait(Math.max(400, full * 1.5));
     check('...and the layer never changes, even after the time the fill would have taken', !filled(l, before));

@@ -1126,7 +1126,7 @@
     try { res = await runPatchFill(id.data, c.w, c.h, mask); }
     finally { clearTimeout(slow); fillBusy = false; }
     if ($('#toast').textContent === FILLING) $('#toast').classList.remove('show');
-    if (res.cancelled) { toast('Smart fill cancelled'); return; }
+    if (res.canceled) { toast('Smart fill canceled'); return; }
     if (!res.ok) { toast('Not enough surroundings to fill from'); return; }
     if (getLayer(l.id) !== l || l.canvas !== before) { toast('The layer changed, so nothing was filled'); return; }
     pushHistory();
