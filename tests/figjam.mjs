@@ -307,6 +307,27 @@ export default async function figjamTests({ root }) {
     check('a connector end pinned to a spot keeps its spot on the image', !!img && c.connectorStart.endpointNodeId === img.id && c.connectorStart.position && img.x + c.connectorStart.position.x === 30 && img.y + c.connectorStart.position.y === 170, JSON.stringify(c.connectorStart)); // (the same canvas point: the image starts 40 px before the box)
   }
   {
+    // a turned object: FigJam keeps a pinned end in the object's own coordinates, so its spot turns with it
+    // (a shape turned 90° at 300, 100: its own point 30, 0 is the canvas point 300, 130)
+    const st = stage(), k = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 200, height: 100, _t: [[0, -1, 300], [1, 0, 100]] }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: k.id, position: { x: 30, y: 0 } }, connectorEnd: { endpointNodeId: 'other', magnet: 'AUTO' } }); st.section.appendChild(c);
+    await run(code, st, [k]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'replace', visible: true, bytes: [7], density: m.k, x: 0, y: 0, w: o.rect.w * m.k, h: o.rect.h * m.k }]);
+    const img = st.calls.created[0], p = c.connectorStart.position;
+    check('a turned object edited: a pinned end keeps the same canvas spot on its image', !!img && c.connectorStart.endpointNodeId === img.id && !!p && Math.abs(img.x + p.x - 300) < 1e-9 && Math.abs(img.y + p.y - 130) < 1e-9, JSON.stringify(c.connectorStart));
+  }
+  {
+    // a turned object deleted: its connector stays loose at the turned side's middle (RIGHT of 200 × 100 is its own 200, 50)
+    const st = stage(), k = st.node('SHAPE_WITH_TEXT', { noRender: true, width: 200, height: 100, _t: [[0, -1, 300], [1, 0, 100]] }); st.section.appendChild(k);
+    const c = st.node('CONNECTOR', { connectorStart: { endpointNodeId: 'other', magnet: 'AUTO' }, connectorEnd: { endpointNodeId: k.id, magnet: 'RIGHT' } }); st.section.appendChild(c);
+    await run(code, st, [k]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }]);
+    const p = c.connectorEnd.position;
+    check('...deleted: its connector stays loose at the turned side', k.removed && !c.connectorEnd.endpointNodeId && !!p && p.x === 250 && p.y === 300, JSON.stringify(c.connectorEnd));
+  }
+  {
     const st = stage(), img = st.image(0, 0, 480, 300), n = st.node('STICKY', { noRender: true }); st.section.appendChild(n);
     await run(code, st, [img, n]);
     const m = st.calls.posted[0];

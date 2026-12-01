@@ -97,26 +97,36 @@ function connectorsOf(nodes, removing = new Set()) {
   }
   return links;
 }
+/** A point in a node's own (unturned) coordinates on the canvas: FigJam keeps a pinned connector end in
+ *  the object's own coordinates (checked in FigJam: on an object turned 30°, the spot turns with it). */
+const onCanvas = (node, p) => apply(node.absoluteTransform, p.x, p.y);
+/** The node a connector end is joined to (n itself, or something inside it). */
+function endNode(l) {
+  if ('findOne' in l.n && l.e.endpointNodeId !== l.n.id) return l.n.findOne(d => d.id === l.e.endpointNodeId) || l.n;
+  return l.n;
+}
 /** Where a connector end is on the canvas, for leaving it loose there: its pinned spot, the middle of
- *  the side it's joined to, or the object's center. */
+ *  the side it's joined to, or the object's center (all turned with the object). */
 function endPoint(l) {
-  let node = l.n;
-  if ('findOne' in l.n && l.e.endpointNodeId !== l.n.id) node = l.n.findOne(d => d.id === l.e.endpointNodeId) || l.n;
-  const b = node.absoluteBoundingBox || { x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2], width: node.width, height: node.height };
-  if (l.e.position) return { x: b.x + l.e.position.x, y: b.y + l.e.position.y };
+  const node = endNode(l);
+  if (l.e.position) return onCanvas(node, l.e.position);
   const side = { TOP: [0.5, 0], BOTTOM: [0.5, 1], LEFT: [0, 0.5], RIGHT: [1, 0.5] }[l.e.magnet] || [0.5, 0.5];
-  return { x: b.x + b.width * side[0], y: b.y + b.height * side[1] };
+  return onCanvas(node, { x: node.width * side[0], y: node.height * side[1] });
 }
 /** Moves the connector ends joined to n (or inside it) to `to`, or leaves them loose (`to` null).
- *  off: where n's box starts inside `to` (an image placed at the render bounds, which take in a shadow). */
-function moveEnds(links, n, to, off = { x: 0, y: 0 }) {
+ *  Called before n is removed (its place is still known). */
+function moveEnds(links, n, to) {
   for (const l of links) {
     if (l.n !== n || l.done) continue;
     l.done = true;
     const set = v => { try { l.c[l.end] = v; return true; } catch (_) { return false; } };
     if (!to) { set({ position: endPoint(l) }); l.loose = true; continue; }
-    // an end pinned to a spot keeps it when the image is the object itself
-    if (l.direct && l.e.position && set({ endpointNodeId: to.id, position: { x: l.e.position.x + off.x, y: l.e.position.y + off.y } })) continue;
+    // an end pinned to a spot keeps it when the image is the object itself: the same canvas point, in
+    // the image's own coordinates (a turned object's spot is turned; the image isn't)
+    if (l.direct && l.e.position) {
+      const p = onCanvas(n, l.e.position), q = apply(inv(six(to.absoluteTransform)), p.x, p.y);
+      if (set({ endpointNodeId: to.id, position: q })) continue;
+    }
     if (!set({ endpointNodeId: to.id, magnet: l.direct && l.e.magnet ? l.e.magnet : 'AUTO' })) set({ endpointNodeId: to.id, magnet: 'AUTO' });
   }
 }
@@ -333,7 +343,6 @@ async function putBackLayers(msg) {
       continue;
     }
     // 'replace': a rendered layer whose pixels changed becomes an image layer in its place
-    const bb = n.absoluteBoundingBox, off = bb ? { x: bb.x - r.x, y: bb.y - r.y } : { x: 0, y: 0 }; // (n's box inside its image)
     const { rect, hash } = imageRect(op.bytes, r, n.name);
     tag(rect, hash, op.density);
     let stand = rect;
@@ -346,7 +355,7 @@ async function putBackLayers(msg) {
       placeAbs(rect, n.parent, r);
     }
     stand.visible = op.visible;
-    moveEnds(links, n, rect, off);
+    moveEnds(links, n, rect);
     n.remove();
     result.set(op.nodeId, stand); counts.updated++;
   }
