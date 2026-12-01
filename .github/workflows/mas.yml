@@ -46,10 +46,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
           cache: npm
@@ -122,13 +122,13 @@ jobs:
       # The version in App Store Connect: renamed or created, build attached, What's New from CHANGELOG.md,
       # released by itself once approved, submitted for review. Needs the API key's App Manager role.
       # The scripts come from the workflow's own commit (main when run by hand): an older tag doesn't have them.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.submit && startsWith(inputs.ref, 'v')
         with:
           ref: ${{ github.sha }}
           path: .channels
           sparse-checkout: scripts/channels
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: inputs.submit && startsWith(inputs.ref, 'v')
         with:
           node-version: lts/*
