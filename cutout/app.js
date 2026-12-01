@@ -333,6 +333,9 @@
     let n = 0;
     const full = c => { if (!seen.has(c) && !live.has(c)) n += c.width * c.height * 4; seen.add(c); };
     for (const s of undoStack.concat(redoStack)) {
+      // the selection it keeps: one byte per pixel of its box (each mask once; the live one is in use)
+      const m = s.sel && s.sel.mask;
+      if (m && !seen.has(m) && !(state.sel && state.sel.mask === m)) { seen.add(m); n += m.byteLength; }
       for (const l of s.layers) {
         // the original pixels a scaled layer keeps for "Original size" (often the biggest image there is)
         if (l.src) full(l.src);

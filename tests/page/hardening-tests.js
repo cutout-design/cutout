@@ -102,6 +102,23 @@ window.hardeningTests = async () => {
       await until(saved, 5000);
       check('an edit made while saving still counts as unsaved', saved() && C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
     }
+
+    /* ---------- 4. The undo budget counts the selections undo keeps */
+    {
+      const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true, ...o }));
+      red = await setup();
+      const paper = S.layers.find(l => l.name === 'Paper');
+      const sel = { x: 10, y: 10, w: 200, h: 100, mask: new Uint8Array(200 * 100).fill(1) };
+      S.sel = sel;
+      S.selected = new Set([paper.id]); S.active = paper.id; C.changed(); key('Delete'); await wait(20);
+      S.sel = sel; // the same selection, on the other layer: two undo steps keep the same mask
+      S.selected = new Set([red().id]); S.active = red().id; C.changed(); key('Delete'); await wait(20);
+      C.compactHistory();
+      const withLive = C.historyBytes();
+      S.sel = null; C.changed(); // the selection is gone: only undo keeps it now
+      const without = C.historyBytes();
+      check('undo memory counts a kept selection, once', without - withLive === sel.mask.byteLength, `${without - withLive} bytes, mask ${sel.mask.byteLength}`);
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }
