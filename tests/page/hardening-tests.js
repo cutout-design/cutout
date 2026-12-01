@@ -136,6 +136,32 @@ window.hardeningTests = async () => {
       C.undo(); await wait(20);
       check('one undo puts it back on top', S.layers[S.layers.length - 1] === red(), S.layers.map(l => l.name).join(','));
     }
+
+    /* ---------- 7. An uncaught error ends a drag and says so once */
+    {
+      red = await setup();
+      const n = steps();
+      clearToast();
+      ptr('pointerdown', 40, 40); ptr('pointermove', 60, 40, { ctrlKey: true }); ptr('pointermove', 90, 40, { ctrlKey: true });
+      const mid = red().x;
+      setTimeout(() => { throw new Error('test: a bug mid-drag'); }); // a real uncaught error
+      await wait(30);
+      check('an uncaught error shows one message', toastText() === 'Something went wrong', toastText());
+      check('...and takes the drag back, as Esc does', mid === 70 && red().x === 20 && steps() === n, `mid ${mid}, now ${red().x}, ${steps() - n} steps`);
+      ptr('pointermove', 140, 40, { ctrlKey: true }); ptr('pointerup', 140, 40); await wait(20);
+      check('...so the mouse no longer moves the layer', red().x === 20, 'x ' + red().x);
+      clearToast();
+      Promise.reject(new Error('test: a failed promise')); await wait(30);
+      check('a second error right after shows no new message', toastText() === '', toastText());
+      ptr('pointerdown', 40, 40); ptr('pointermove', 60, 40, { ctrlKey: true }); ptr('pointerup', 60, 40); await wait(20);
+      check('dragging works again afterwards', red().x === 40 && steps() === n + 1, 'x ' + red().x);
+      await wait(3100); clearToast();
+      window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+      await wait(20);
+      check('Chromium\'s harmless ResizeObserver notice shows nothing', toastText() === '', toastText());
+      Promise.reject(new Error('test: later')); await wait(30);
+      check('an error a few seconds later shows the message again', toastText() === 'Something went wrong', toastText());
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

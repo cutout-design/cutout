@@ -4374,5 +4374,22 @@
   }
 
   // Handy for debugging from the console.
+  /* ---------- last resort: an error nothing else caught (a bug). Any drag in progress is taken back
+   * as Esc does (a half-done drag could leave the document in between), and one message says so,
+   * at most every few seconds (a failing mouse move fires again and again). Nothing is reported or
+   * sent anywhere; the browser's console still shows the error. */
+  let lastFailure = 0;
+  function onUncaught(e) {
+    // Chromium's harmless ResizeObserver notice arrives as an error event too
+    const msg = String((e && (e.message || (e.reason && e.reason.message))) || '');
+    if (/ResizeObserver loop/.test(msg)) return;
+    try { cancelDrag(); } catch (_) { drag = null; dragStep = null; }
+    const now = Date.now();
+    if (now - lastFailure > 3000) toast('Something went wrong');
+    lastFailure = now;
+  }
+  window.addEventListener('error', onUncaught);
+  window.addEventListener('unhandledrejection', onUncaught);
+
   window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent };
 })();
