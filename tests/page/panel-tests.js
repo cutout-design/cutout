@@ -3,7 +3,7 @@
 // (Keyboard use and narrow windows are in tests/a11y.mjs: they need real keys and a resized viewport.)
 window.panelTests = async () => {
   const C = window.Cutout, S = C.state, V = C.view, $ = s => document.querySelector(s);
-  const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const results = [];
   const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 20))));
   const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
   const h = $('#panelResize'), panel = $('#layersPanel'), stage = $('#stage'), vc = $('#view');

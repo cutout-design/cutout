@@ -14,7 +14,9 @@
     "dist": "electron-builder --win --x64",
     "dist:arm64": "electron-builder --win --arm64 -c.nsis.artifactName=Cutout-${version}-arm64.${ext} -c.publish.channel=latest-arm64",
     "dist:store": "electron-builder --win appx --x64 --arm64",
-    "dist:mac": "electron scripts/make-dmg-background.js && electron-builder --mac --arm64"
+    "dist:mac": "electron scripts/make-dmg-background.js && electron-builder --mac --arm64",
+    "lint": "node figma-plugin/build.mjs && eslint .",
+    "typecheck": "node scripts/typecheck.mjs"
   },
   "build": {
     "appId": "app.cutout",
@@ -148,8 +150,13 @@
     }
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
     "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "typescript": "^7.0.2"
   },
   "allowScripts": {
     "electron-winstaller@5.4.0": true

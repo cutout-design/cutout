@@ -1,0 +1,17 @@
+{
+  // TypeScript's checker over the plain JavaScript (no conversion, nothing emitted): npm run typecheck,
+  // run by the tests workflow only. Not strict: Cutout has no type annotations, so strict mode would
+  // flag every untyped argument. scripts/typecheck.mjs compares the result with tests/typecheck-baseline.txt.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["cutout/*.js", "main.js", "preload.js", "types/*.d.ts"]
+}

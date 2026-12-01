@@ -50,7 +50,6 @@ window.clipTests = async () => {
     for (let i = 0; i < 6; i++) key('ArrowRight', { shiftKey: true });
     await wait(20);
     check('moving past the edge keeps the selection\'s shape', sel() === '360,100 80x80', sel());
-    const blue = S.layers[0];
     S.opts.color = '#00ff00';
     key('Backspace', { altKey: true }); await wait(30);
     const L = S.layers[0];

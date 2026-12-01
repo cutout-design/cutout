@@ -81,7 +81,7 @@ window.scanTests = async () => {
     check('clear corners: the paper-white strip along the card top stays', px(r.x + r.w / 2, r.y + 3)[3] === 255 && px(r.x + 90, r.y + 3)[3] === 255);
     check('clear corners: the selection is kept', sel() === `${r.x},${r.y} ${r.w}x${r.h}`, sel());
     { // no light halo left right next to the cleared corner
-      let halo = 0; for (let k = 0; k < 30; k++) { const yy = r.y + Math.round(30 - Math.sqrt(Math.max(0, 900 - (30 - k) ** 2))) - 1; if (yy < r.y) continue; /* only inside the selection */ const [R, G, B, A] = px(r.x + k, yy); if (A > 200 && R >= 248 && G >= 248) halo++; /* paper-colored, not the outline's soft edge */ }
+      let halo = 0; for (let k = 0; k < 30; k++) { const yy = r.y + Math.round(30 - Math.sqrt(Math.max(0, 900 - (30 - k) ** 2))) - 1; if (yy < r.y) continue; /* only inside the selection */ const [R, G, _B, A] = px(r.x + k, yy); if (A > 200 && R >= 248 && G >= 248) halo++; /* paper-colored, not the outline's soft edge */ }
       check('clear corners: no light halo along the rounded edge', halo <= 3, halo + ' light pixels');
     }
     key('z', { ctrlKey: true }); await wait(30);

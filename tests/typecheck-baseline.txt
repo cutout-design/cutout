@@ -1,0 +1,20 @@
+1	cutout/app.js TS2339 Property 'blur' does not exist on type 'Element'.
+2	cutout/app.js TS2339 Property 'blur' does not exist on type 'EventTarget'.
+3	cutout/app.js TS2339 Property 'busy' does not exist on type '() => Promise<void>'.
+2	cutout/app.js TS2339 Property 'classList' does not exist on type 'EventTarget'.
+6	cutout/app.js TS2339 Property 'closest' does not exist on type 'EventTarget'.
+1	cutout/app.js TS2339 Property 'content' does not exist on type 'Element'.
+1	cutout/app.js TS2339 Property 'dataset' does not exist on type 'Element'.
+1	cutout/app.js TS2339 Property 'prepend' does not exist on type 'ChildNode'.
+5	cutout/app.js TS2339 Property 'rd' does not exist on type '{ cx: any; cy: any; at: (a: any, b: any) => any; }'.
+2	cutout/app.js TS2339 Property 'say' does not exist on type '(msg: any) => void'.
+2	cutout/app.js TS2339 Property 'straight' does not exist on type '{ cx: any; cy: any; at: (a: any, b: any) => any; }'.
+3	cutout/app.js TS2339 Property 'timer' does not exist on type '() => void'.
+4	cutout/app.js TS2339 Property 'timer' does not exist on type '(msg: any) => void'.
+2	cutout/app.js TS2365 Operator '+=' cannot be applied to types 'number' and 'boolean'.
+1	cutout/figma.js TS2322 Type 'string' is not assignable to type 'GlobalCompositeOperation'.
+32	cutout/figma.js TS2556 A spread argument must either have a tuple type or be passed to a rest parameter.
+2	cutout/fill.js TS2740 Type 'any[]' is missing the following properties from type 'Int32Array<ArrayBuffer>': BYTES_PER_ELEMENT, buffer, byteLength, byteOffset, and 3 more.
+1	cutout/pixels.js TS2322 Type 'string' is not assignable to type 'PredefinedColorSpace'.
+1	cutout/theme.js TS2339 Property 'content' does not exist on type 'Element'.
+1	main.js TS1108 A 'return' statement can only be used within a function body.

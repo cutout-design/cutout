@@ -1,6 +1,6 @@
 // Figma paste: builds normal Figma copies from scratch (tests/figma-copy.mjs), pastes them into Cutout
 // with a real paste event, and checks the pixels and messages. Run by tests/run.mjs.
-import { figmaCopy, solid, at, canZstd } from './figma-copy.mjs';
+import { figmaCopy, solid, canZstd } from './figma-copy.mjs';
 
 const RED = solid(1, 0, 0), BLUE = solid(0, 0, 1), WHITE = solid(1, 1, 1);
 
