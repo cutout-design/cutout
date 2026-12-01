@@ -19,6 +19,7 @@ const PAGE_SUITES = [ // file → the function it defines; saveTests first (it e
   ['cancel-fill-tests.js', 'cancelFillTests'],
   ['rows-tests.js', 'rowsTests'],
   ['command-tests.js', 'commandTests'],
+  ['scan-core-tests.js', 'scanCoreTests'],
 ];
 const only = process.argv.slice(2);
 const wanted = name => !only.length || only.some(o => name.toLowerCase().includes(o.toLowerCase()));
