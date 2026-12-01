@@ -34,6 +34,12 @@ export default async function figmaTests({ ev, wait }) {
   check('a Figma frame pastes as one layer at its size', r.layers === 1 && r.w === 100 && r.h === 60, `${r.layers} layers, ${r.w}x${r.h}, ${r.toast}`);
   check('...named after the frame', r.name === 'Card', r.name);
   check('...with the frame fill', near(r.px[0], [255, 0, 0, 255]), show(r.px[0]));
+  // "Pasting from Figma…" shows before the drawing starts (a busy window can't show it later), then makes way for the result
+  const said = await ev(`(async () => { const t = document.querySelector('#toast'), seen = []; const mo = new MutationObserver(() => seen.push(t.textContent)); mo.observe(t, { childList: true, characterData: true, subtree: true });
+    const F = window.CutoutFigma, render = F.render; let atStart = null; F.render = (...a) => { atStart = t.textContent; return render(...a); };
+    try { await window.__figmaPaste(${JSON.stringify(JSON.stringify(figmaCopy(card)))}, []); } finally { F.render = render; mo.disconnect(); }
+    return JSON.stringify({ atStart, last: t.textContent }); })()`);
+  check('"Pasting from Figma…" is on screen when the drawing starts, then the result replaces it', JSON.parse(said).atStart === 'Pasting from Figma…' && /^Pasted /.test(JSON.parse(said).last), said);
   check('...and the child rectangle in place', near(r.px[1], [0, 0, 255, 255]) && near(r.px[2], [255, 0, 0, 255]), `${show(r.px[1])} / ${show(r.px[2])}`);
   check('...and says what it pasted', /Pasted 100 × 60/.test(r.toast), r.toast);
 

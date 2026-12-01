@@ -707,11 +707,13 @@
     const failMsg = fmtKeys('Some features aren’t supported. Use Copy as PNG (Ctrl+Shift+C)');
     let figma;
     try { figma = await loadFigma(); } catch (_) { toast(failMsg); return; }
-    const busy = setTimeout(() => toast('Pasting from Figma…'), 400);
+    // Drawing a big board keeps the window busy, so a timer could never show this: it shows at once,
+    // and the drawing waits for the next frame (or 100 ms, if the window draws no frames) so it's on screen
+    toast('Pasting from Figma…');
+    await new Promise(ok => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 100); });
     let result;
     try { result = await figma.render(html, { scale: 1 }); }
     catch (e) { result = null; console.warn('Figma paste:', e); }
-    clearTimeout(busy);
     if (!result || !result.canvas) {
       if (result && result.unsupported && result.unsupported.length) console.warn('Figma paste, not supported:', result.unsupported.join(', '));
       toast(result && result.reason === 'images' ? fmtKeys('Couldn’t load the images. Copy again, or use Copy as PNG (Ctrl+Shift+C)') : failMsg);
