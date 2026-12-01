@@ -101,6 +101,15 @@ window.hardeningTests = async () => {
       C.addImageLayer(image(10, 10, '#00f'), 'During'); // while the file is being written
       await until(saved, 5000);
       check('an edit made while saving still counts as unsaved', saved() && C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
+      // Rapid nudges share one undo step: one made right after a save still counts as a change
+      // (found trying it by hand: nudge, Ctrl+S, nudge again)
+      const nudgeKey = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+      const r = red(); S.sel = null; S.selected = new Set([r.id]); S.active = r.id; C.changed();
+      nudgeKey(); await wait(20);
+      clearToast(); key('s', { ctrlKey: true }); await until(saved, 5000);
+      const clean = !C.isDirty();
+      nudgeKey(); await wait(20);
+      check('a nudge grouped with one made before saving still counts as unsaved', clean && C.isDirty(), `clean after save ${clean}, dirty ${C.isDirty()}`);
     }
 
     /* ---------- 4. The undo budget counts the selections undo keeps */

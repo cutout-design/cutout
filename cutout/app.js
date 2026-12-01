@@ -1785,6 +1785,7 @@
     const key = [...state.selected].join(',');
     const now = performance.now();
     if (key !== lastNudge.key || now - lastNudge.t > 1200) pushHistory(); // group rapid nudges into one undo step
+    else { dirty = true; edits++; } // (still a change: Save may have run since the step began)
     lastNudge.key = key;
     lastNudge.t = now;
     for (const l of state.layers) if (state.selected.has(l.id)) { l.x += dx; l.y += dy; }
