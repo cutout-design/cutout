@@ -3,7 +3,7 @@
 // nothing here is built or shipped.
 declare function cutoutPatchFill(data: Uint8ClampedArray, w: number, h: number, mask: Uint8Array, method?: string): unknown;
 interface Window {
-  CutoutPixels: any; CutoutFigma: any; Cutout: any; CUTOUT_VERSION: string;
+  CutoutPixels: any; CutoutScan: any; CutoutFigma: any; Cutout: any; CUTOUT_VERSION: string;
   cutoutNative?: any; cutoutHost?: any;
   fzstd: any; kiwi: any;
   showSaveFilePicker?: (options?: any) => Promise<any>;
