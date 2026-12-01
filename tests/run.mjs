@@ -75,6 +75,30 @@ try {
       check('...without keeping a replaced layer image in memory', p.replaced && await ev('hardeningGcCheck()'));
       report('hardening (memory)', out);
     } catch (e) { report('hardening (memory)', [`FAIL  the suite stopped: ${e.message}`]); }
+    try { // the desktop app (main.js): permissions and the settings file
+      const out = [], check = (name, ok, info = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+      const p = await ev(`(async () => {
+        const out = {};
+        for (const name of ['camera', 'microphone', 'geolocation', 'notifications', 'clipboard-write']) {
+          try { out[name] = (await navigator.permissions.query({ name })).state; } catch (e) { out[name] = e.name; }
+        }
+        out.ask = await Notification.requestPermission();
+        try { await navigator.mediaDevices.getUserMedia({ video: true }); out.use = 'granted'; } catch (e) { out.use = e.name; }
+        return out;
+      })()`);
+      check('the app refuses permissions it doesn\'t use (camera, microphone, location, notifications)',
+        p.camera === 'denied' && p.microphone === 'denied' && p.geolocation === 'denied' && p.notifications === 'denied' && p.ask === 'denied' && p.use === 'NotAllowedError', JSON.stringify(p));
+      check('...and keeps the clipboard (Copy)', p['clipboard-write'] === 'granted', p['clipboard-write']);
+      const dir = (/CUTOUT_TEST_DIR=(.+)/.exec(appErr) || [])[1]?.trim();
+      const before = await ev(`Cutout.state.opts.theme || 'system'`);
+      await ev(`(() => { const C = Cutout; C.state.opts.theme = 'dark'; C.applyTheme(); return true; })()`); await wait(300);
+      const file = dir && path.join(dir, 'window.json');
+      let saved = null; try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* checked below */ }
+      check('the settings file is written whole (theme saved)', saved && saved.theme === 'dark', dir ? JSON.stringify(saved) : 'no settings folder reported');
+      check('...through a temporary file that is gone afterwards', !!dir && !fs.existsSync(`${file}.tmp`));
+      await ev(`(() => { const C = Cutout; C.state.opts.theme = ${JSON.stringify(before)}; C.applyTheme(); return true; })()`);
+      report('hardening (desktop app)', out);
+    } catch (e) { report('hardening (desktop app)', [`FAIL  the suite stopped: ${e.message}`]); }
   }
   if (wanted('figma')) {
     try {

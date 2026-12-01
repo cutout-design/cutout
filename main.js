@@ -24,7 +24,14 @@ const settingsFile = () => path.join(app.getPath('userData'), 'window.json');
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch (_) { /* first run */ }
 function saveSettings() {
-  try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)); } catch (_) { /* ignore */ }
+  // To a temporary file, then renamed over the old one: a crash or power loss mid-write never leaves
+  // a broken file (the next start would quietly go back to defaults).
+  const file = settingsFile(), tmp = `${file}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(settings));
+    try { fs.renameSync(tmp, file); }
+    catch (_) { fs.writeFileSync(file, JSON.stringify(settings)); fs.rmSync(tmp, { force: true }); } // held by another program for a moment
+  } catch (_) { /* ignore */ }
 }
 
 /* ---------- files passed on the command line / Open with / second launch */
@@ -413,6 +420,13 @@ function buildMacMenu() {
 }
 Menu.setApplicationMenu(process.platform === 'darwin' ? buildMacMenu() : null);
 app.whenReady().then(async () => {
+  // Permissions: Electron says yes to every one unless told otherwise. Cutout needs only the clipboard:
+  // writing an image (Copy, through the async clipboard API: refused, Copy fails) and reading it (refused,
+  // pasting back what was just copied failed most of the time in the tests). Camera, microphone,
+  // location, notifications and the rest are refused, asked or only checked.
+  const allowed = new Set(['clipboard-sanitized-write', 'clipboard-read']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
   if (THEMES.includes(settings.theme)) nativeTheme.themeSource = settings.theme; // title bar right from the start
   // Mac About window: just "Cutout" and "Version x.y.z" (no build number in parentheses, no copyright).
   if (process.platform === 'darwin') {

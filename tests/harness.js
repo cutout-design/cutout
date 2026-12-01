@@ -9,6 +9,7 @@ const fs = require('fs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cutout-test-'));
 app.setPath('userData', dir);
+process.stderr.write(`CUTOUT_TEST_DIR=${dir}\n`); // (run.mjs checks the settings file there)
 dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(dir, 'out.png') });
 app.on('will-quit', () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* in use */ } });
 // The Mac menu bar (main.js buildMacMenu) is outside the page, where the tests can't click it. A test asks
