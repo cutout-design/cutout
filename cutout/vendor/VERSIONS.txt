@@ -1,0 +1,18 @@
+Third-party code copied into this folder, and the upstream version each copy came from.
+Nothing updates these automatically (Dependabot only sees package.json). To check for fixes,
+compare the version below with the latest on npm and read the project's changelog.
+
+fzstd.js
+  Upstream: fzstd 0.1.1, https://github.com/101arrowz/fzstd (npm: fzstd), MIT, Arjun Barrett.
+  Source: the npm package's umd/index.js, unchanged, with the license header added on top.
+  Checked 2026-11-30: everything after the header is byte for byte the same as umd/index.js
+  in fzstd@0.1.1 from npm. 0.1.1 is also the latest published version on that date.
+
+kiwi.js
+  Upstream: kiwi-schema 0.5.0, https://github.com/evanw/kiwi (npm: kiwi-schema), MIT, Evan Wallace.
+  Source: not a file from the npm package. It is a minified bundle of only two functions,
+  decodeBinarySchema and compileSchema, made from kiwi-schema 0.5.0 when Figma paste was added;
+  the version comes from its header. The exact bundling command wasn't recorded, so the bytes
+  can't be re-derived; to update, bundle those two exports from the new version the same way.
+  Cutout uses only decodeBinarySchema (figma.js decodes messages itself, see CLAUDE.md).
+  0.5.0 is also the latest published version on 2026-11-30.
