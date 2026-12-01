@@ -46,7 +46,8 @@ const DEFS = [
     ['strokeWeight', 'float'], ['strokeAlign', 'StrokeAlign'], ['cornerRadius', 'float'], ['effects', 'Effect', true],
     ['frameMaskDisabled', 'bool'], ['textData', 'TextData'], ['futureFeature', 'string']]],
   ['Blob', 'MESSAGE', [['bytes', 'byte', true]]],
-  ['Message', 'MESSAGE', [['nodeChanges', 'NodeChange', true], ['blobs', 'Blob', true]]],
+  ['Empty', 'STRUCT', []], // (takes no bytes: hostile-copy tests only)
+  ['Message', 'MESSAGE', [['nodeChanges', 'NodeChange', true], ['blobs', 'Blob', true], ['empties', 'Empty', true]]],
 ];
 const byName = new Map(DEFS.map(([name, kind, fields], i) => [name, { name, kind, fields, index: i }]));
 
@@ -106,8 +107,17 @@ export function figmaCopy(nodes, { zstd = false, imageHashes = {} } = {}) {
       size: { x: w, y: h }, transform: at(x, y), ...rest };
   })];
   const mw = new Writer(); encodeValue(mw, 'Message', { nodeChanges: changes, blobs: [] });
+  return pack(zstd ? zlib.zstdCompressSync(mw.u8) : zlib.deflateRawSync(mw.u8), imageHashes);
+}
+/** A copy whose message is given as raw Kiwi bytes (for damaged or hostile copies), or already packed:
+ *  packed: true takes `bytes` as the message chunk as is. */
+export function figmaCopyRaw(bytes, { zstd = false, packed = false } = {}) {
+  return pack(packed ? bytes : zstd ? zlib.zstdCompressSync(bytes) : zlib.deflateRawSync(bytes), {});
+}
+/** The varUint bytes of a Message with only the given field tag and an array length (no elements). */
+export function arrayHeader(tag, length) { const w = new Writer(); w.varUint(tag); w.varUint(length); w.byte(0); return w.u8; }
+function pack(message, imageHashes) {
   const schema = zlib.deflateRawSync(encodeSchema());
-  const message = zstd ? zlib.zstdCompressSync(mw.u8) : zlib.deflateRawSync(mw.u8);
   const head = Buffer.alloc(12); head.write('fig-kiwi', 0, 'latin1'); head.writeUInt32LE(48, 8);
   const len = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   const bin = Buffer.concat([head, len(schema.length), schema, len(message.length), message]);

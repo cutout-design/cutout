@@ -19,12 +19,72 @@
 
   /* ---------- decoding the clipboard */
   const b64 = s => Uint8Array.from(atob(s.replace(/[^A-Za-z0-9+/=]/g, '')), c => c.charCodeAt(0));
-  async function inflateRaw(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  /* Limits on what a copy unpacks to. Real copies are far below them (the largest of the private test
+   * copies: schema 77 KB, message 3.2 MB); a crafted copy could otherwise unpack without bound. */
+  const MAX_SCHEMA = 4 * 1024 * 1024, MAX_MESSAGE = 128 * 1024 * 1024;
+  const tooBig = () => new Error('Figma data too large');
+  // The largest picture a copy may draw (unchanged: a real FigJam board in the test copies draws at
+  // 12,464 × 8,928, 111 million pixels), and how much memory its kept scratch layers may hold (draw)
+  const MAX_PIXELS = 16384 * 16384 / 2, POOL_BYTES = 512 * 1024 * 1024;
+  /** Joins chunks, refusing more than max bytes in all. */
+  function joined(chunks, max) {
+    let total = 0;
+    for (const ch of chunks) total += ch.length;
+    if (total > max) throw tooBig();
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const ch of chunks) { out.set(ch, o); o += ch.length; }
+    return out;
+  }
+  async function inflateRaw(bytes, max) {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), chunks = [];
+    for (let total = 0; ;) {
+      const { done, value } = await reader.read();
+      if (done) return joined(chunks, max);
+      total += value.length;
+      if (total > max) { reader.cancel().catch(() => {}); throw tooBig(); } // stop unpacking right away
+      chunks.push(value);
+    }
   }
   const isZstd = b => b.length > 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
-  const unpack = b => (isZstd(b) ? window.fzstd.decompress(b) : inflateRaw(b));
+  /** Zstandard: each frame header names a window (memory fzstd sets aside, up to 2 GB) and often the
+   *  unpacked size. Walks the frames without unpacking and refuses any that would pass max, then
+   *  unpacks block by block, counting. */
+  function unzstd(b, max) {
+    const u32 = o => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+    for (let o = 0; o < b.length;) {
+      if (o + 8 > b.length) throw new Error('Damaged Figma data');
+      const magic = u32(o);
+      if ((magic & 0xfffffff0) === 0x184d2a50) { o += 8 + u32(o + 4); continue; } // skippable frame
+      if (magic !== 0xfd2fb528) throw new Error('Damaged Figma data');
+      const fhd = b[o + 4], single = fhd >> 5 & 1, fcsFlag = fhd >> 6, didFlag = fhd & 3;
+      let p = o + 5, win = 0;
+      if (!single) { const wd = b[p++], base = 2 ** (10 + (wd >> 3)); win = base + base / 8 * (wd & 7); }
+      p += [0, 1, 2, 4][didFlag];
+      const fcsBytes = [single ? 1 : 0, 2, 4, 8][fcsFlag];
+      let size = 0;
+      for (let i = fcsBytes - 1; i >= 0; i--) size = size * 256 + b[p + i];
+      if (fcsBytes === 2) size += 256;
+      p += fcsBytes;
+      if (win > max || size > max) throw tooBig();
+      for (let last = 0; !last;) { // blocks: 3-byte header, then its data (an RLE block stores 1 byte)
+        if (p + 3 > b.length) throw new Error('Damaged Figma data');
+        const h = b[p] | b[p + 1] << 8 | b[p + 2] << 16, type = h >> 1 & 3;
+        last = h & 1; p += 3 + (type === 1 ? 1 : h >>> 3);
+      }
+      o = p + (fhd >> 2 & 1 ? 4 : 0); // content checksum
+    }
+    const chunks = [];
+    let total = 0;
+    const d = new window.fzstd.Decompress(chunk => {
+      total += chunk.length;
+      if (total > max) throw tooBig();
+      chunks.push(chunk);
+    });
+    d.push(b, true);
+    return joined(chunks, max);
+  }
+  const unpack = (b, max) => (isZstd(b) ? unzstd(b, max) : inflateRaw(b, max));
 
   async function decode(html) {
     const metaM = /\(figmeta\)([\s\S]*?)\(\/figmeta\)/.exec(html), dataM = /\(figma\)([\s\S]*?)\(\/figma\)/.exec(html);
@@ -35,7 +95,7 @@
     const dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength), chunks = [];
     for (let o = 12; o + 4 <= bin.length;) { const n = dv.getUint32(o, true); o += 4; chunks.push(bin.subarray(o, o + n)); o += n; }
     if (chunks.length < 2) throw new Error('Incomplete Figma data');
-    const msg = kiwiDecode(window.kiwi.decodeBinarySchema(await unpack(chunks[0])), await unpack(chunks[1]));
+    const msg = kiwiDecode(window.kiwi.decodeBinarySchema(await unpack(chunks[0], MAX_SCHEMA)), await unpack(chunks[1], MAX_MESSAGE));
     return { meta, msg };
   }
 
@@ -81,10 +141,24 @@
       const d = defs.get(type); if (!d) throw new Error(`Invalid type ${type}`);
       return d.kind === 'ENUM' ? enums.get(type).get(varUint()) : object(d);
     };
+    // An array's length comes from the data. Every element takes at least one byte, except a struct
+    // whose fields all take none: so a length past the bytes left is damaged (or crafted) data, which
+    // would otherwise make a huge array or loop billions of times.
+    const sizeless = new Map();
+    const takesNoBytes = type => {
+      if (!sizeless.has(type)) {
+        sizeless.set(type, false); // (a type that contains itself takes bytes)
+        const d = defs.get(type);
+        sizeless.set(type, !!d && d.kind === 'STRUCT' && d.fields.every(f => !f.isArray && takesNoBytes(f.type)));
+      }
+      return sizeless.get(type);
+    };
     const field = f => {
       if (!f.isArray) return value(f.type);
       if (f.type === 'byte') return byteArray();
-      const len = varUint(), out = Array(len);
+      const len = varUint();
+      if (len > (takesNoBytes(f.type) ? 65536 : n - o)) throw new Error('Read array out of bounds');
+      const out = Array(len);
       for (let i = 0; i < len; i++) out[i] = value(f.type);
       return out;
     };
@@ -280,7 +354,9 @@
     // Figma rounds the edges to the nearest pixel (a half-pixel stroke edge at .5 goes up)
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     const W = Math.max(1, Math.round((x1 - x0) * scale)), H = Math.max(1, Math.round((y1 - y0) * scale));
-    if (W * H > 16384 * 16384 / 2) return { reason: 'size', unsupported: ['very large copy'] };
+    // At most 134 million pixels (537 MB a canvas): the drawing, its scratch layers and the copy the
+    // app makes are all this size, so the pool below keeps only as many as fit in POOL_BYTES.
+    if (W * H > MAX_PIXELS) return { reason: 'size', unsupported: ['very large copy'] };
     const makeCanvas = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; return cv; };
     const c = makeCanvas();
     let g = c.getContext('2d');
@@ -290,7 +366,9 @@
      * they're recycled: take() hands out a cleared one, give() returns it once nothing uses it. */
     const pool = [];
     const take = () => { const cv = pool.pop(); if (!cv) return makeCanvas(); cv.getContext('2d').reset(); return cv; };
-    const give = (...cvs) => { for (const cv of cvs) if (cv && cv !== c && !pool.includes(cv) && pool.length < 6) pool.push(cv); };
+    // At most 6 kept for reuse, and no more than 512 MB of them (1 for a big FigJam board)
+    const keep = Math.max(1, Math.min(6, Math.floor(POOL_BYTES / (W * H * 4))));
+    const give = (...cvs) => { for (const cv of cvs) if (cv && cv !== c && !pool.includes(cv) && pool.length < keep) pool.push(cv); };
     // Run fn drawing into a cleared full-size layer (same transform), return the layer canvas.
     function offscreen(fn) {
       const main = g, layer = take();

@@ -1,6 +1,7 @@
 // Figma paste: builds normal Figma copies from scratch (tests/figma-copy.mjs), pastes them into Cutout
 // with a real paste event, and checks the pixels and messages. Run by tests/run.mjs.
-import { figmaCopy, solid, canZstd } from './figma-copy.mjs';
+import zlib from 'node:zlib';
+import { figmaCopy, figmaCopyRaw, arrayHeader, solid, canZstd } from './figma-copy.mjs';
 
 const RED = solid(1, 0, 0), BLUE = solid(0, 0, 1), WHITE = solid(1, 1, 1);
 
@@ -123,6 +124,23 @@ export default async function figmaTests({ ev, wait }) {
 
   r = await paste('<span data-buffer="<!--(figma)ZmlnLWtpd2kAAAAAAAAA(/figma)-->"></span>');
   check('damaged Figma data is refused without an error', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}`);
+
+  // Hostile copies: limits on what the data unpacks to, array lengths and the picture size. Each ends
+  // in the usual refusal, quickly (the paste helper gives up after 5 s).
+  const timed = async html => { const t = Date.now(); const res = await paste(html); return { ...res, ms: Date.now() - t }; };
+  const zeros = Buffer.alloc(200 * 1024 * 1024); // 200 MB of zeros packs into a few hundred KB
+  r = await timed(figmaCopyRaw(zlib.deflateRawSync(zeros), { packed: true }));
+  check('a copy that unpacks to 200 MB (deflate) is refused', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}, ${r.ms} ms`);
+  if (canZstd) {
+    r = await timed(figmaCopyRaw(zlib.zstdCompressSync(zeros), { packed: true }));
+    check('...and with zstd (size refused from the frame header)', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}, ${r.ms} ms`);
+  }
+  r = await timed(figmaCopyRaw(arrayHeader(3, 4000000000))); // 4 billion elements that take no bytes
+  check('an array of 4 billion empty items is refused', r.layers === 0 && /Copy as PNG/.test(r.toast) && r.ms < 4000, `${r.layers} layers, ${r.toast}, ${r.ms} ms`);
+  r = await timed(figmaCopyRaw(arrayHeader(1, 1000000000))); // a billion layers in a few bytes
+  check('an array longer than the data is refused', r.layers === 0 && /Copy as PNG/.test(r.toast) && r.ms < 4000, `${r.layers} layers, ${r.toast}, ${r.ms} ms`);
+  r = await timed(figmaCopy([{ type: 'RECTANGLE', name: 'Huge', w: 12000, h: 12000, fillPaints: [RED] }]));
+  check('a picture over 134 million pixels is refused', r.layers === 0 && /Copy as PNG/.test(r.toast), `${r.layers} layers, ${r.toast}`);
 
   r = await paste(figmaCopy([{ type: 'RECTANGLE', name: 'Hidden', w: 20, h: 20, fillPaints: [RED], visible: false }]));
   check('a copy with nothing visible pastes nothing', r.layers === 0 && r.toast !== '', `${r.layers} layers, ${r.toast}`);
