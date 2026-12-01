@@ -28,9 +28,9 @@
   })();
   function setColorSpace(cs) { workingSpace = cs === 'display-p3' && canP3 ? 'display-p3' : 'srgb'; }
   const colorSpace = () => workingSpace;
-  /** True when a w × h canvas is past what browsers can draw on: Chromium's limits are 32,767 px a
+  /** True when a w × h canvas is past what browsers can draw on: Chromium's limits are 65,535 px a
    *  side and 268,435,456 px in all (16,384²). Past them a canvas is still made, but stays blank. */
-  const MAX_SIDE = 32767, MAX_AREA = 268435456;
+  const MAX_SIDE = 65535, MAX_AREA = 268435456; // (measured in Electron 45: 65,535 × 2,000 draws, 65,536 × 2,000 not)
   const tooLarge = (w, h) => Math.round(w) > MAX_SIDE || Math.round(h) > MAX_SIDE || Math.round(w) * Math.round(h) > MAX_AREA;
   /** The error thrown for an image too large to open (`e.tooLarge` is true). */
   const tooLargeError = () => Object.assign(new Error('Image too large'), { tooLarge: true });

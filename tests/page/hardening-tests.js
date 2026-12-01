@@ -34,12 +34,27 @@ window.hardeningTests = async () => {
     await until(() => toastText());
     check('a dropped image past the canvas limit is refused with a message', toastText() === 'Too large to open', toastText());
     check('...and the document is unchanged', S.layers.length === before.layers && steps() === before.steps && S.artboard.w === before.w, `${S.layers.length} layers, ${steps()} steps`);
-    // One side past 32,767 px, small area
+    // One side past 65,535 px, small area
     clearToast();
-    dt = new DataTransfer(); dt.items.add(svgFile(40000, 10, 'long.svg'));
+    dt = new DataTransfer(); dt.items.add(svgFile(70000, 10, 'long.svg'));
     document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
     await until(() => toastText());
-    check('an image wider than 32,767 px is refused too', toastText() === 'Too large to open' && S.layers.length === before.layers, toastText());
+    check('an image wider than 65,535 px is refused too', toastText() === 'Too large to open' && S.layers.length === before.layers, toastText());
+    // A long full-page screenshot (1,200 × 40,000 PNG) still opens, its pixels drawn
+    {
+      clearToast();
+      const tall = C.makeCanvas(1200, 40000), tg = C.ctx2d(tall);
+      tg.fillStyle = '#ff0000'; tg.fillRect(0, 39990, 1200, 10);
+      const png = await new Promise(r => tall.toBlob(r, 'image/png'));
+      const n0 = S.layers.length;
+      dt = new DataTransfer(); dt.items.add(new File([png], 'page.png', { type: 'image/png' }));
+      document.querySelector('#stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+      await until(() => S.layers.length > n0 || toastText(), 10000);
+      const t = S.layers.length > n0 ? S.layers[S.layers.length - 1] : null;
+      const px = t && Array.from(C.ctx2d(t.canvas).getImageData(600, 39995, 1, 1).data);
+      check('a 1,200 × 40,000 screenshot opens, drawn to its bottom', !!t && t.canvas.width === 1200 && t.canvas.height === 40000 && px[0] === 255 && px[3] === 255, t ? `${t.canvas.width} × ${t.canvas.height}, bottom ${px}` : toastText());
+      if (t) { C.undo(); await wait(20); }
+    }
     // Paste: an image file on the clipboard
     clearToast();
     dt = new DataTransfer(); dt.items.add(svgFile(20000, 20000));
