@@ -1762,245 +1762,277 @@
     renderQueued = true;
     requestAnimationFrame(render);
   }
+  /** Draws the view: each part below in this order, from the picture up to the marks over it. */
   function render() {
     renderQueued = false;
     const g = vg, W = vc.width, H = vc.height, s = view.s;
     const ox = Math.round(view.ox), oy = Math.round(view.oy), A = state.artboard;
     const X = x => Math.round(ox + x * s), Y = y => Math.round(oy + y * s);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.setLineDash([]);
-    g.fillStyle = colors.stage;
-    g.fillRect(0, 0, W, H);
-
     const ax = X(0), ay = Y(0), aw = X(A.w) - ax, ah = Y(A.h) - ay;
-    if (A.bg) g.fillStyle = A.bg;
-    else { checker.setTransform(new DOMMatrix().translate(ax, ay)); g.fillStyle = checker; }
-    g.fillRect(ax, ay, aw, ah);
+    const lw = Math.max(1, Math.round(dpr));
+    drawPicture();
+    drawOffCanvas();
+    drawPixelGrid();
+    drawGuides();
+    drawLayerOutlines();
+    drawSpacingHandles();
+    drawScaleHandles();
+    drawArtboardLabel();
+    drawDragPreview();
+    drawBrush();
+    drawWandReadout();
+    drawAnts();
+    showZoom();
 
-    g.imageSmoothingEnabled = s < 1;
-    g.imageSmoothingQuality = 'high';
-    for (const l of state.layers) {
-      if (!l.visible) continue;
-      const x = X(l.x), y = Y(l.y), r = dispRect(l);
-      if (l.dw) { // live scale preview: draw the original pixels smoothly at the new size
-        g.save();
-        g.imageSmoothingEnabled = true;
-        g.drawImage(l.src || l.canvas, x, y, X(l.x + r.w) - x, Y(l.y + r.h) - y);
-        g.restore();
-      } else {
-        // Exact (unrounded) position and size, so every layer samples the same pixel grid: rounding
-        // each layer's edges on its own left a 1 px seam between a cut-out hole and the piece put
-        // back in it at zooms like 150%. drawImage doesn't soften the edges of a fractional rect.
-        g.drawImage(l.canvas, ox + l.x * s, oy + l.y * s, r.w * s, r.h * s);
-      }
-    }
+    // The stage, the artboard's background (color or checkerboard) and every visible layer.
+    function drawPicture() {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.setLineDash([]);
+      g.fillStyle = colors.stage;
+      g.fillRect(0, 0, W, H);
 
-    // Dim everything outside the artboard (still visible, clearly "off canvas").
-    g.fillStyle = colors.dim;
-    g.beginPath();
-    g.rect(0, 0, W, H);
-    g.rect(ax, ay, aw, ah);
-    g.fill('evenodd');
-    g.strokeStyle = colors.edge;
-    g.lineWidth = 1;
-    g.strokeRect(ax - 0.5, ay - 0.5, aw + 1, ah + 1);
+      if (A.bg) g.fillStyle = A.bg;
+      else { checker.setTransform(new DOMMatrix().translate(ax, ay)); g.fillStyle = checker; }
+      g.fillRect(ax, ay, aw, ah);
 
-    // Pixel grid when zoomed in far enough.
-    if (s / dpr >= 8) {
-      const x0 = Math.floor(-ox / s), x1 = Math.ceil((W - ox) / s), y0 = Math.floor(-oy / s), y1 = Math.ceil((H - oy) / s);
-      g.beginPath();
-      for (let x = x0; x <= x1; x++) { const px = X(x) + 0.5; g.moveTo(px, 0); g.lineTo(px, H); }
-      for (let y = y0; y <= y1; y++) { const py = Y(y) + 0.5; g.moveTo(0, py); g.lineTo(W, py); }
-      g.strokeStyle = colors.grid;
-      g.lineWidth = 1;
-      g.stroke();
-    }
-
-    // Smart guides (while dragging a layer that snapped to something).
-    if (guides.length && drag) {
-      g.strokeStyle = GUIDE_COLOR;
-      g.lineWidth = Math.max(1, Math.round(dpr));
-      g.beginPath();
-      for (const gd of guides) {
-        if (gd.type === 'gap') continue;
-        if (gd.axis === 'x') { const gx = X(gd.v) + 0.5; g.moveTo(gx, Y(gd.a)); g.lineTo(gx, Y(gd.b)); }
-        else { const gy = Y(gd.v) + 0.5; g.moveTo(X(gd.a), gy); g.lineTo(X(gd.b), gy); }
-      }
-      g.stroke();
-      // Equal-spacing markers: measure line with end ticks + the gap in px.
-      const tick = Math.round(4 * dpr);
-      g.font = `600 ${Math.round(10 * dpr)}px "Segoe UI", system-ui, sans-serif`;
-      g.textBaseline = 'middle';
-      for (const gd of guides) {
-        if (gd.type !== 'gap') continue;
-        g.strokeStyle = GAP_COLOR;
-        g.beginPath();
-        let mx, my;
-        if (gd.axis === 'x') {
-          const y0 = Y(gd.at) + 0.5, x0 = X(gd.a), x1 = X(gd.b);
-          g.moveTo(x0, y0); g.lineTo(x1, y0);
-          g.moveTo(x0 + 0.5, y0 - tick); g.lineTo(x0 + 0.5, y0 + tick);
-          g.moveTo(x1 - 0.5, y0 - tick); g.lineTo(x1 - 0.5, y0 + tick);
-          mx = (x0 + x1) / 2; my = y0 + tick + 9 * dpr;
+      g.imageSmoothingEnabled = s < 1;
+      g.imageSmoothingQuality = 'high';
+      for (const l of state.layers) {
+        if (!l.visible) continue;
+        const x = X(l.x), y = Y(l.y), r = dispRect(l);
+        if (l.dw) { // live scale preview: draw the original pixels smoothly at the new size
+          g.save();
+          g.imageSmoothingEnabled = true;
+          g.drawImage(l.src || l.canvas, x, y, X(l.x + r.w) - x, Y(l.y + r.h) - y);
+          g.restore();
         } else {
-          const x0 = X(gd.at) + 0.5, y0 = Y(gd.a), y1 = Y(gd.b);
-          g.moveTo(x0, y0); g.lineTo(x0, y1);
-          g.moveTo(x0 - tick, y0 + 0.5); g.lineTo(x0 + tick, y0 + 0.5);
-          g.moveTo(x0 - tick, y1 - 0.5); g.lineTo(x0 + tick, y1 - 0.5);
-          mx = x0 + tick + 14 * dpr; my = (y0 + y1) / 2;
+          // Exact (unrounded) position and size, so every layer samples the same pixel grid: rounding
+          // each layer's edges on its own left a 1 px seam between a cut-out hole and the piece put
+          // back in it at zooms like 150%. drawImage doesn't soften the edges of a fractional rect.
+          g.drawImage(l.canvas, ox + l.x * s, oy + l.y * s, r.w * s, r.h * s);
+        }
+      }
+    }
+    // Dim everything outside the artboard (still visible, clearly "off canvas").
+    function drawOffCanvas() {
+      g.fillStyle = colors.dim;
+      g.beginPath();
+      g.rect(0, 0, W, H);
+      g.rect(ax, ay, aw, ah);
+      g.fill('evenodd');
+      g.strokeStyle = colors.edge;
+      g.lineWidth = 1;
+      g.strokeRect(ax - 0.5, ay - 0.5, aw + 1, ah + 1);
+    }
+    // Pixel grid when zoomed in far enough.
+    function drawPixelGrid() {
+      if (s / dpr >= 8) {
+        const x0 = Math.floor(-ox / s), x1 = Math.ceil((W - ox) / s), y0 = Math.floor(-oy / s), y1 = Math.ceil((H - oy) / s);
+        g.beginPath();
+        for (let x = x0; x <= x1; x++) { const px = X(x) + 0.5; g.moveTo(px, 0); g.lineTo(px, H); }
+        for (let y = y0; y <= y1; y++) { const py = Y(y) + 0.5; g.moveTo(0, py); g.lineTo(W, py); }
+        g.strokeStyle = colors.grid;
+        g.lineWidth = 1;
+        g.stroke();
+      }
+    }
+    // Smart guides (while dragging a layer that snapped to something).
+    function drawGuides() {
+      if (guides.length && drag) {
+        g.strokeStyle = GUIDE_COLOR;
+        g.lineWidth = Math.max(1, Math.round(dpr));
+        g.beginPath();
+        for (const gd of guides) {
+          if (gd.type === 'gap') continue;
+          if (gd.axis === 'x') { const gx = X(gd.v) + 0.5; g.moveTo(gx, Y(gd.a)); g.lineTo(gx, Y(gd.b)); }
+          else { const gy = Y(gd.v) + 0.5; g.moveTo(X(gd.a), gy); g.lineTo(X(gd.b), gy); }
         }
         g.stroke();
-        const text = String(gd.label), tw = g.measureText(text).width, ph = Math.round(15 * dpr), pw = tw + 8 * dpr;
-        g.fillStyle = GAP_COLOR;
-        g.beginPath(); g.roundRect(Math.round(mx - pw / 2), Math.round(my - ph / 2), pw, ph, 3 * dpr); g.fill();
-        g.fillStyle = '#fff';
-        g.fillText(text, Math.round(mx - tw / 2), Math.round(my) + 0.5);
-      }
-    }
-
-    // Layer outlines.
-    const lw = Math.max(1, Math.round(dpr));
-    const outline = (l, width) => {
-      const r = dispRect(l), x = X(l.x), y = Y(l.y), w = X(l.x + r.w) - x, h = Y(l.y + r.h) - y;
-      g.lineWidth = width;
-      g.strokeRect(x - width / 2, y - width / 2, w + width, h + width);
-    };
-    g.strokeStyle = colors.accent;
-    if (state.tool === 'pointer' && hoverId != null && !state.selected.has(hoverId) && !drag) {
-      const h = getLayer(hoverId);
-      if (h && h.visible) outline(h, lw);
-    }
-    for (const id of state.selected) {
-      const l = getLayer(id);
-      if (l && l.visible) outline(l, lw * (id === state.active ? 2 : 1));
-    }
-
-    // Spacing handles: a pink pill in each gap of a selected row/column.
-    if (!drag || drag.kind === 'gapDrag') {
-      for (const h of gapHandles()) {
-        g.fillStyle = GAP_COLOR;
-        g.strokeStyle = '#fff';
-        g.lineWidth = Math.max(1, dpr);
-        g.beginPath();
-        g.roundRect(Math.round(h.x), Math.round(h.y), h.w, h.h, Math.min(h.w, h.h) / 2);
-        g.fill();
-        g.stroke();
-      }
-    }
-
-    // Scale handles on a single selected layer, plus a size readout while scaling.
-    const sl = scalableLayer();
-    if (sl && (!drag || drag.kind === 'scale')) {
-      const r = layerScreenRect(sl), hs = Math.round(7 * dpr);
-      g.strokeStyle = colors.accent;
-      g.lineWidth = lw;
-      for (const [hx, hy] of handlePoints(r.x, r.y, r.w, r.h)) {
-        g.fillStyle = '#fff';
-        g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
-        g.strokeRect(Math.round(hx - hs / 2) + 0.5, Math.round(hy - hs / 2) + 0.5, hs - 1, hs - 1);
-      }
-      if (drag && drag.kind === 'scale' && drag.moved) {
-        const d = dispRect(sl), base = sl.src || sl.canvas;
-        const pct = Math.round((d.w / base.width) * 100), pctH = Math.round((d.h / base.height) * 100);
-        const text = `${d.w} × ${d.h}  ·  ${pct === pctH ? pct + '%' : pct + '% × ' + pctH + '%'}`;
-        g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+        // Equal-spacing markers: measure line with end ticks + the gap in px.
+        const tick = Math.round(4 * dpr);
+        g.font = `600 ${Math.round(10 * dpr)}px "Segoe UI", system-ui, sans-serif`;
         g.textBaseline = 'middle';
-        const tw = g.measureText(text).width, bw = tw + 14 * dpr, bh = 20 * dpr;
-        const bx = Math.round(r.x + r.w / 2 - bw / 2), by = Math.round(r.y + r.h + 10 * dpr);
-        g.fillStyle = colors.accent;
-        g.fillRect(bx, by, bw, bh);
-        g.fillStyle = '#fff';
-        g.fillText(text, bx + 7 * dpr, by + bh / 2);
+        for (const gd of guides) {
+          if (gd.type !== 'gap') continue;
+          g.strokeStyle = GAP_COLOR;
+          g.beginPath();
+          let mx, my;
+          if (gd.axis === 'x') {
+            const y0 = Y(gd.at) + 0.5, x0 = X(gd.a), x1 = X(gd.b);
+            g.moveTo(x0, y0); g.lineTo(x1, y0);
+            g.moveTo(x0 + 0.5, y0 - tick); g.lineTo(x0 + 0.5, y0 + tick);
+            g.moveTo(x1 - 0.5, y0 - tick); g.lineTo(x1 - 0.5, y0 + tick);
+            mx = (x0 + x1) / 2; my = y0 + tick + 9 * dpr;
+          } else {
+            const x0 = X(gd.at) + 0.5, y0 = Y(gd.a), y1 = Y(gd.b);
+            g.moveTo(x0, y0); g.lineTo(x0, y1);
+            g.moveTo(x0 - tick, y0 + 0.5); g.lineTo(x0 + tick, y0 + 0.5);
+            g.moveTo(x0 - tick, y1 - 0.5); g.lineTo(x0 + tick, y1 - 0.5);
+            mx = x0 + tick + 14 * dpr; my = (y0 + y1) / 2;
+          }
+          g.stroke();
+          const text = String(gd.label), tw = g.measureText(text).width, ph = Math.round(15 * dpr), pw = tw + 8 * dpr;
+          g.fillStyle = GAP_COLOR;
+          g.beginPath(); g.roundRect(Math.round(mx - pw / 2), Math.round(my - ph / 2), pw, ph, 3 * dpr); g.fill();
+          g.fillStyle = '#fff';
+          g.fillText(text, Math.round(mx - tw / 2), Math.round(my) + 0.5);
+        }
       }
     }
-
-    // Artboard label (click it to select the artboard) + selection handles.
-    const abSelected = artboardSel && state.tool === 'pointer';
-    g.font = `${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
-    g.textBaseline = 'bottom';
-    const label = `Artboard  ${A.w} × ${A.h}`, tw = g.measureText(label).width;
-    labelRect = { x: ax, y: ay - Math.round(20 * dpr), w: tw, h: Math.round(18 * dpr) };
-    g.fillStyle = abSelected ? colors.accent : colors.muted;
-    g.fillText(label, ax, ay - Math.round(5 * dpr));
-    if (abSelected) {
+    // Layer outlines.
+    function drawLayerOutlines() {
+      const outline = (l, width) => {
+        const r = dispRect(l), x = X(l.x), y = Y(l.y), w = X(l.x + r.w) - x, h = Y(l.y + r.h) - y;
+        g.lineWidth = width;
+        g.strokeRect(x - width / 2, y - width / 2, w + width, h + width);
+      };
       g.strokeStyle = colors.accent;
-      g.lineWidth = lw;
-      g.strokeRect(ax - lw / 2, ay - lw / 2, aw + lw, ah + lw);
-      const hs = Math.round(7 * dpr);
-      for (const [hx, hy] of handlePoints(ax, ay, aw, ah)) {
-        g.fillStyle = '#fff';
-        g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
-        g.strokeRect(Math.round(hx - hs / 2) + 0.5, Math.round(hy - hs / 2) + 0.5, hs - 1, hs - 1);
+      if (state.tool === 'pointer' && hoverId != null && !state.selected.has(hoverId) && !drag) {
+        const h = getLayer(hoverId);
+        if (h && h.visible) outline(h, lw);
+      }
+      for (const id of state.selected) {
+        const l = getLayer(id);
+        if (l && l.visible) outline(l, lw * (id === state.active ? 2 : 1));
       }
     }
-
-    // Drag previews.
-    if (drag && (drag.kind === 'marquee' || drag.kind === 'rubber')) {
-      const r = drag.kind === 'marquee' ? marqueeRect(drag) : dragRect(drag);
-      const x = X(r.x), y = Y(r.y), w = X(r.x + r.w) - x, h = Y(r.y + r.h) - y;
-      if (drag.kind === 'rubber') {
-        g.fillStyle = 'rgba(0,115,231,0.08)';
-        g.fillRect(x, y, w, h);
+    // Spacing handles: a pink pill in each gap of a selected row/column.
+    function drawSpacingHandles() {
+      if (!drag || drag.kind === 'gapDrag') {
+        for (const h of gapHandles()) {
+          g.fillStyle = GAP_COLOR;
+          g.strokeStyle = '#fff';
+          g.lineWidth = Math.max(1, dpr);
+          g.beginPath();
+          g.roundRect(Math.round(h.x), Math.round(h.y), h.w, h.h, Math.min(h.w, h.h) / 2);
+          g.fill();
+          g.stroke();
+        }
+      }
+    }
+    // Scale handles on a single selected layer, plus a size readout while scaling.
+    function drawScaleHandles() {
+      const sl = scalableLayer();
+      if (sl && (!drag || drag.kind === 'scale')) {
+        const r = layerScreenRect(sl), hs = Math.round(7 * dpr);
         g.strokeStyle = colors.accent;
         g.lineWidth = lw;
-        g.strokeRect(x + 0.5, y + 0.5, w, h);
-      } else {
-        g.lineWidth = lw;
-        g.strokeStyle = '#fff';
-        g.strokeRect(x + 0.5, y + 0.5, w, h);
-        g.setLineDash([4 * dpr, 4 * dpr]);
-        g.strokeStyle = '#000';
-        g.strokeRect(x + 0.5, y + 0.5, w, h);
-        g.setLineDash([]);
+        for (const [hx, hy] of handlePoints(r.x, r.y, r.w, r.h)) {
+          g.fillStyle = '#fff';
+          g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
+          g.strokeRect(Math.round(hx - hs / 2) + 0.5, Math.round(hy - hs / 2) + 0.5, hs - 1, hs - 1);
+        }
+        if (drag && drag.kind === 'scale' && drag.moved) {
+          const d = dispRect(sl), base = sl.src || sl.canvas;
+          const pct = Math.round((d.w / base.width) * 100), pctH = Math.round((d.h / base.height) * 100);
+          const text = `${d.w} × ${d.h}  ·  ${pct === pctH ? pct + '%' : pct + '% × ' + pctH + '%'}`;
+          g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+          g.textBaseline = 'middle';
+          const tw = g.measureText(text).width, bw = tw + 14 * dpr, bh = 20 * dpr;
+          const bx = Math.round(r.x + r.w / 2 - bw / 2), by = Math.round(r.y + r.h + 10 * dpr);
+          g.fillStyle = colors.accent;
+          g.fillRect(bx, by, bw, bh);
+          g.fillStyle = '#fff';
+          g.fillText(text, bx + 7 * dpr, by + bh / 2);
+        }
       }
     }
-
+    // Artboard label (click it to select the artboard) + selection handles.
+    function drawArtboardLabel() {
+      const abSelected = artboardSel && state.tool === 'pointer';
+      g.font = `${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+      g.textBaseline = 'bottom';
+      const label = `Artboard  ${A.w} × ${A.h}`, tw = g.measureText(label).width;
+      labelRect = { x: ax, y: ay - Math.round(20 * dpr), w: tw, h: Math.round(18 * dpr) };
+      g.fillStyle = abSelected ? colors.accent : colors.muted;
+      g.fillText(label, ax, ay - Math.round(5 * dpr));
+      if (abSelected) {
+        g.strokeStyle = colors.accent;
+        g.lineWidth = lw;
+        g.strokeRect(ax - lw / 2, ay - lw / 2, aw + lw, ah + lw);
+        const hs = Math.round(7 * dpr);
+        for (const [hx, hy] of handlePoints(ax, ay, aw, ah)) {
+          g.fillStyle = '#fff';
+          g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
+          g.strokeRect(Math.round(hx - hs / 2) + 0.5, Math.round(hy - hs / 2) + 0.5, hs - 1, hs - 1);
+        }
+      }
+    }
+    // Drag previews.
+    function drawDragPreview() {
+      if (drag && (drag.kind === 'marquee' || drag.kind === 'rubber')) {
+        const r = drag.kind === 'marquee' ? marqueeRect(drag) : dragRect(drag);
+        const x = X(r.x), y = Y(r.y), w = X(r.x + r.w) - x, h = Y(r.y + r.h) - y;
+        if (drag.kind === 'rubber') {
+          g.fillStyle = 'rgba(0,115,231,0.08)';
+          g.fillRect(x, y, w, h);
+          g.strokeStyle = colors.accent;
+          g.lineWidth = lw;
+          g.strokeRect(x + 0.5, y + 0.5, w, h);
+        } else {
+          g.lineWidth = lw;
+          g.strokeStyle = '#fff';
+          g.strokeRect(x + 0.5, y + 0.5, w, h);
+          g.setLineDash([4 * dpr, 4 * dpr]);
+          g.strokeStyle = '#000';
+          g.strokeRect(x + 0.5, y + 0.5, w, h);
+          g.setLineDash([]);
+        }
+      }
+    }
     // Eraser brush outline (white + dark ring so it shows on any color).
-    if (state.tool === 'eraser' && lastMouse && !spaceDown) {
-      const r = Math.max(1.5 * dpr, (state.opts.eraserSize / 2) * s);
-      g.lineWidth = Math.max(1, dpr);
-      g.beginPath(); g.arc(lastMouse.x, lastMouse.y, r, 0, Math.PI * 2);
-      g.strokeStyle = 'rgba(255,255,255,0.9)'; g.stroke();
-      g.beginPath(); g.arc(lastMouse.x, lastMouse.y, r + g.lineWidth, 0, Math.PI * 2);
-      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.stroke();
+    function drawBrush() {
+      if (state.tool === 'eraser' && lastMouse && !spaceDown) {
+        const r = Math.max(1.5 * dpr, (state.opts.eraserSize / 2) * s);
+        g.lineWidth = Math.max(1, dpr);
+        g.beginPath(); g.arc(lastMouse.x, lastMouse.y, r, 0, Math.PI * 2);
+        g.strokeStyle = 'rgba(255,255,255,0.9)'; g.stroke();
+        g.beginPath(); g.arc(lastMouse.x, lastMouse.y, r + g.lineWidth, 0, Math.PI * 2);
+        g.strokeStyle = 'rgba(0,0,0,0.55)'; g.stroke();
+      }
     }
-
     // Wand tolerance drag readout.
-    if (drag && drag.kind === 'wandDrag' && drag.moved) {
-      const r = drag.dist * dpr;
-      g.lineWidth = lw;
-      g.strokeStyle = colors.accent;
-      g.fillStyle = 'rgba(0,115,231,0.06)';
-      g.beginPath();
-      g.arc(drag.sp.x, drag.sp.y, r, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      const text = `Tolerance ${state.opts.wandTol}`;
-      g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
-      g.textBaseline = 'middle';
-      const tw = g.measureText(text).width, bx = drag.sp.x + 12 * dpr, by = drag.sp.y - 22 * dpr;
-      g.fillStyle = colors.accent;
-      g.fillRect(bx, by - 9 * dpr, tw + 12 * dpr, 18 * dpr);
-      g.fillStyle = '#fff';
-      g.fillText(text, bx + 6 * dpr, by);
+    function drawWandReadout() {
+      if (drag && drag.kind === 'wandDrag' && drag.moved) {
+        const r = drag.dist * dpr;
+        g.lineWidth = lw;
+        g.strokeStyle = colors.accent;
+        g.fillStyle = 'rgba(0,115,231,0.06)';
+        g.beginPath();
+        g.arc(drag.sp.x, drag.sp.y, r, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        const text = `Tolerance ${state.opts.wandTol}`;
+        g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+        g.textBaseline = 'middle';
+        const tw = g.measureText(text).width, bx = drag.sp.x + 12 * dpr, by = drag.sp.y - 22 * dpr;
+        g.fillStyle = colors.accent;
+        g.fillRect(bx, by - 9 * dpr, tw + 12 * dpr, 18 * dpr);
+        g.fillStyle = '#fff';
+        g.fillText(text, bx + 6 * dpr, by);
+      }
     }
-
     // Marching ants.
-    if (state.sel) {
-      const p = getSelPath();
-      g.setTransform(s, 0, 0, s, ox, oy);
-      g.lineWidth = lw / s;
-      g.strokeStyle = '#fff';
-      g.stroke(p);
-      g.setLineDash([4 * dpr / s, 4 * dpr / s]);
-      g.lineDashOffset = -ants * dpr / s;
-      g.strokeStyle = '#000';
-      g.stroke(p);
-      g.setLineDash([]);
-      g.setTransform(1, 0, 0, 1, 0, 0);
+    function drawAnts() {
+      if (state.sel) {
+        const p = getSelPath();
+        g.setTransform(s, 0, 0, s, ox, oy);
+        g.lineWidth = lw / s;
+        g.strokeStyle = '#fff';
+        g.stroke(p);
+        g.setLineDash([4 * dpr / s, 4 * dpr / s]);
+        g.lineDashOffset = -ants * dpr / s;
+        g.strokeStyle = '#000';
+        g.stroke(p);
+        g.setLineDash([]);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+      }
     }
-    const zl = $('#zoomLabel'), zt = `${Math.round((s / dpr) * 100)}%`;
-    if (zl.textContent !== zt) { zl.textContent = zt; zl.setAttribute('aria-label', `Zoom ${zt}. Set to 100%`); }
+    // The zoom percentage in the status bar.
+    function showZoom() {
+      const zl = $('#zoomLabel'), zt = `${Math.round((s / dpr) * 100)}%`;
+      if (zl.textContent !== zt) { zl.textContent = zt; zl.setAttribute('aria-label', `Zoom ${zt}. Set to 100%`); }
+    }
   }
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   // (with reduced motion the ants stand still; the dashed outline still shows the selection)
@@ -2560,190 +2592,203 @@
       return;
     }
     if (drag.kind === 'erase') { eraseTo(drag, d); return; }
-    switch (drag.kind) {
-      case 'gapDrag': {
-        const delta = (drag.axis === 'x' ? p.x - drag.sp.x : p.y - drag.sp.y) / view.s;
-        const v = Math.max(0, Math.round(drag.g0 + delta));
-        if (!drag.moved && v !== drag.g0) { dragHistory(); drag.moved = true; }
-        if (!drag.moved) break;
-        const run = selectionRun();
-        if (run) { setRunGap(run, v); guides = runGapGuides(selectionRun() || run); }
-        updateChrome();
-        requestRender();
-        break;
-      }
-      case 'scale': {
-        const l = getLayer(drag.id);
-        if (!l) break;
-        const o = drag.orig, hd = drag.handle, corner = hd.length === 2;
-        const k = e.altKey ? 2 : 1; // Alt: scale from the center
-        const dx = ((p.x - drag.sp.x) / view.s) * k, dy = ((p.y - drag.sp.y) / view.s) * k;
-        let w = o.w, h = o.h;
-        if (hd.includes('e')) w = o.w + dx;
-        if (hd.includes('w')) w = o.w - dx;
-        if (hd.includes('s')) h = o.h + dy;
-        if (hd.includes('n')) h = o.h - dy;
-        if (corner && !e.shiftKey) {
-          // Corners keep proportions (Shift = free). Follow whichever axis moved more.
-          const f = Math.abs(w / o.w - 1) > Math.abs(h / o.h - 1) ? w / o.w : h / o.h;
-          w = o.w * f;
-          h = o.h * f;
-        } else if (!corner && e.shiftKey) {
-          // Shift on a side keeps proportions, growing evenly on the other axis.
-          if (hd === 'e' || hd === 'w') h = o.h * (w / o.w); else w = o.w * (h / o.h);
-        }
-        w = Math.max(1, Math.round(w));
-        h = Math.max(1, Math.round(h));
-        let x, y;
-        if (e.altKey) {
-          x = o.x + (o.w - w) / 2;
-          y = o.y + (o.h - h) / 2;
-        } else {
-          x = hd.includes('w') ? o.x + o.w - w : hd.includes('e') ? o.x : o.x + (o.w - w) / 2;
-          y = hd.includes('n') ? o.y + o.h - h : hd.includes('s') ? o.y : o.y + (o.h - h) / 2;
-        }
-        // Smart guides: snap the edge(s) being dragged to other layers and the artboard.
-        guides = [];
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && drag.snap) { // Ctrl (⌘ on Mac) turns snapping off
-          const thr = SNAP_PX * dpr / view.s, horiz = hd.includes('e') || hd.includes('w'), vert = hd.includes('n') || hd.includes('s');
-          const sx = horiz ? bestSnap([hd.includes('e') ? x + w : x], drag.snap.xs, thr) : null;
-          let sy = vert ? bestSnap([hd.includes('s') ? y + h : y], drag.snap.ys, thr) : null;
-          const prop = (corner && !e.shiftKey) || (!corner && e.shiftKey);
-          if (prop && sx && sy) sy = null; // proportional: one axis drives the other
-          if (sx) {
-            if (hd.includes('e')) w = Math.max(1, Math.round(w + sx.delta));
-            else { w = Math.max(1, Math.round(w - sx.delta)); x = o.x + o.w - w; }
-            if (prop) { h = Math.max(1, Math.round(o.h * (w / o.w))); y = hd.includes('n') ? o.y + o.h - h : hd.includes('s') ? o.y : o.y + (o.h - h) / 2; }
-          }
-          if (sy) {
-            if (hd.includes('s')) h = Math.max(1, Math.round(h + sy.delta));
-            else { h = Math.max(1, Math.round(h - sy.delta)); y = o.y + o.h - h; }
-            if (prop) { w = Math.max(1, Math.round(o.w * (h / o.h))); x = hd.includes('w') ? o.x + o.w - w : hd.includes('e') ? o.x : o.x + (o.w - w) / 2; }
-          }
-          const fin = { x: Math.round(x), y: Math.round(y), w, h };
-          if (sx) guides.push(guideFor('x', sx, fin));
-          if (sy) guides.push(guideFor('y', sy, fin));
-        }
-        if (!drag.moved && (w !== o.w || h !== o.h)) { dragHistory(); drag.moved = true; }
-        if (!drag.moved) break;
-        l.x = Math.round(x);
-        l.y = Math.round(y);
-        l.dw = w;
-        l.dh = h;
-        updateLayerFields();
-        requestRender();
-        break;
-      }
-      case 'wandDrag': {
-        // Sketch-style: hold and drag away from the click to set tolerance live.
-        const dist = Math.hypot(p.x - drag.sp.x, p.y - drag.sp.y) / dpr;
-        if (!drag.moved && dist < 4) break;
-        drag.moved = true;
-        drag.dist = dist;
-        setWandTolerance(Math.round(clamp(dist, 0, 255)));
-        requestRender();
-        break;
-      }
-      case 'abResize': {
-        const o = drag.orig, hd = drag.handle;
-        const dx = Math.round((p.x - drag.sp.x) / view.s), dy = Math.round((p.y - drag.sp.y) / view.s);
-        let x0 = 0, y0 = 0, x1 = o.w, y1 = o.h;
-        if (hd.includes('w')) x0 = Math.min(dx, o.w - 1);
-        if (hd.includes('e')) x1 = Math.max(o.w + dx, 1);
-        if (hd.includes('n')) y0 = Math.min(dy, o.h - 1);
-        if (hd.includes('s')) y1 = Math.max(o.h + dy, 1);
-        if (!drag.moved && (x0 || y0 || x1 !== o.w || y1 !== o.h)) { dragHistory(); drag.moved = true; }
-        if (!drag.moved) break;
-        // The artboard always starts at 0,0 – moving its left/top edge shifts the content instead.
-        state.artboard.w = x1 - x0;
-        state.artboard.h = y1 - y0;
-        for (const it of drag.layers) { it.l.x = it.x - x0; it.l.y = it.y - y0; }
-        if (o.sel) state.sel = { ...o.sel, x: o.sel.x - x0, y: o.sel.y - y0 };
-        if (!('origin' in drag)) drag.origin = state.artboard.origin; // as the drag began
-        shiftOrigin(x0, y0, drag.origin);
-        userView();
-        view.ox = o.ox + x0 * view.s;
-        view.oy = o.oy + y0 * view.s;
-        updateArtboardFields();
-        requestRender();
-        break;
-      }
-      case 'pan':
-        userView();
-        view.ox = drag.ox + (p.x - drag.sx);
-        view.oy = drag.oy + (p.y - drag.sy);
-        requestRender();
-        break;
-      case 'move': {
-        let dx = Math.round(d.x - drag.start.x), dy = Math.round(d.y - drag.start.y);
-        let lockX = false, lockY = false;
-        if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) { dy = 0; lockY = true; } else { dx = 0; lockX = true; } } // axis lock
-        if (!drag.moved && (dx || dy)) {
-          if (!drag.pushed) dragHistory();
-          drag.moved = true;
-        }
-        if (drag.moved) {
-          // Smart guides: snap the moving box's edges/center to other layers and the artboard.
-          guides = [];
-          if (!e.ctrlKey && !e.metaKey && drag.snap) { // Ctrl (⌘ on Mac) turns snapping off
-            const box = { x: drag.box.x + dx, y: drag.box.y + dy, w: drag.box.w, h: drag.box.h };
-            const thr = SNAP_PX * dpr / view.s;
-            let sx = lockX ? null : bestSnap([box.x, box.x + box.w / 2, box.x + box.w], drag.snap.xs, thr);
-            let sy = lockY ? null : bestSnap([box.y, box.y + box.h / 2, box.y + box.h], drag.snap.ys, thr);
-            // Equal spacing competes with edge alignment on each axis; the closer one wins.
-            let gx = lockX ? null : spacingSnap('x', box, drag.rects, drag.gaps.x, thr);
-            let gy = lockY ? null : spacingSnap('y', box, drag.rects, drag.gaps.y, thr);
-            if (gx && sx && Math.abs(sx.delta) <= Math.abs(gx.delta)) gx = null; else if (gx) sx = null;
-            if (gy && sy && Math.abs(sy.delta) <= Math.abs(gy.delta)) gy = null; else if (gy) sy = null;
-            const ax = sx || gx, ay = sy || gy;
-            if (ax) dx = Math.round(dx + ax.delta);
-            if (ay) dy = Math.round(dy + ay.delta);
-            const fin = { x: drag.box.x + dx, y: drag.box.y + dy, w: drag.box.w, h: drag.box.h };
-            if (sx) guides.push(guideFor('x', sx, fin));
-            if (sy) guides.push(guideFor('y', sy, fin));
-            if (gx) guides.push(...gapGuides('x', gx, fin));
-            if (gy) guides.push(...gapGuides('y', gy, fin));
-          }
-          for (const o of drag.orig) { const l = getLayer(o.id); if (l) { l.x = o.x + dx; l.y = o.y + dy; } }
-          requestRender();
-        }
-        break;
-      }
-      case 'marquee': {
-        let cx = Math.round(d.x), cy = Math.round(d.y);
-        const { mqW, mqH } = state.opts;
-        if (drag.style === 'size') {
-          drag.start = { x: cx, y: cy };
-          drag.cur = { x: cx + mqW, y: cy + mqH };
-        } else {
-          let rw = 0, rh = 0;
-          if (drag.style === 'ratio') { rw = mqW; rh = mqH; }
-          else if (e.shiftKey && drag.mode === 'replace') { rw = 1; rh = 1; } // Shift while dragging = square
-          if (rw && rh) {
-            const dx = cx - drag.start.x, dy = cy - drag.start.y;
-            const k = Math.max(Math.abs(dx) / rw, Math.abs(dy) / rh);
-            cx = drag.start.x + Math.sign(dx || 1) * Math.round(k * rw);
-            cy = drag.start.y + Math.sign(dy || 1) * Math.round(k * rh);
-          }
-          drag.cur = { x: cx, y: cy };
-        }
-        const r = marqueeRect(drag);
-        $('#selSize').textContent = `${r.w} × ${r.h}`;
-        requestRender();
-        break;
-      }
-      case 'rubber': {
-        drag.cur = d;
-        if (Math.hypot(p.x - drag.sp.x, p.y - drag.sp.y) > 3 * dpr) drag.moved = true;
-        if (!drag.moved) break;
-        const r = dragRect(drag), next = new Set(drag.base);
-        for (const l of state.layers) if (l.visible && rectIntersect(layerRect(l), r)) next.add(l.id);
-        state.selected = next;
-        state.active = [...next].pop() ?? null;
-        requestRender();
-        break;
-      }
+    const move = DRAG_MOVES[drag.kind];
+    if (move) move(e, p, d);
+  }
+  /** What a pointer move does during each kind of drag (the eraser has eraseTo). Each gets the event,
+   *  the pointer in device pixels (p) and in document pixels (d). */
+  const DRAG_MOVES = {
+    gapDrag: moveGapDrag,
+    scale: moveScale,
+    wandDrag: moveWandTolerance,
+    abResize: moveArtboardResize,
+    pan: movePan,
+    move: moveLayers,
+    marquee: moveMarquee,
+    rubber: moveRubberBand,
+  };
+  /** A spacing handle: every gap in the selected row or column follows. */
+  function moveGapDrag(e, p, d) {
+    const delta = (drag.axis === 'x' ? p.x - drag.sp.x : p.y - drag.sp.y) / view.s;
+    const v = Math.max(0, Math.round(drag.g0 + delta));
+    if (!drag.moved && v !== drag.g0) { dragHistory(); drag.moved = true; }
+    if (!drag.moved) return;
+    const run = selectionRun();
+    if (run) { setRunGap(run, v); guides = runGapGuides(selectionRun() || run); }
+    updateChrome();
+    requestRender();
+  }
+  /** A scale handle on a layer (Shift: proportions on a side, free at a corner; Alt: from the center), snapping its moving edges. */
+  function moveScale(e, p, d) {
+    const l = getLayer(drag.id);
+    if (!l) return;
+    const o = drag.orig, hd = drag.handle, corner = hd.length === 2;
+    const k = e.altKey ? 2 : 1; // Alt: scale from the center
+    const dx = ((p.x - drag.sp.x) / view.s) * k, dy = ((p.y - drag.sp.y) / view.s) * k;
+    let w = o.w, h = o.h;
+    if (hd.includes('e')) w = o.w + dx;
+    if (hd.includes('w')) w = o.w - dx;
+    if (hd.includes('s')) h = o.h + dy;
+    if (hd.includes('n')) h = o.h - dy;
+    if (corner && !e.shiftKey) {
+      // Corners keep proportions (Shift = free). Follow whichever axis moved more.
+      const f = Math.abs(w / o.w - 1) > Math.abs(h / o.h - 1) ? w / o.w : h / o.h;
+      w = o.w * f;
+      h = o.h * f;
+    } else if (!corner && e.shiftKey) {
+      // Shift on a side keeps proportions, growing evenly on the other axis.
+      if (hd === 'e' || hd === 'w') h = o.h * (w / o.w); else w = o.w * (h / o.h);
     }
+    w = Math.max(1, Math.round(w));
+    h = Math.max(1, Math.round(h));
+    let x, y;
+    if (e.altKey) {
+      x = o.x + (o.w - w) / 2;
+      y = o.y + (o.h - h) / 2;
+    } else {
+      x = hd.includes('w') ? o.x + o.w - w : hd.includes('e') ? o.x : o.x + (o.w - w) / 2;
+      y = hd.includes('n') ? o.y + o.h - h : hd.includes('s') ? o.y : o.y + (o.h - h) / 2;
+    }
+    // Smart guides: snap the edge(s) being dragged to other layers and the artboard.
+    guides = [];
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && drag.snap) { // Ctrl (⌘ on Mac) turns snapping off
+      const thr = SNAP_PX * dpr / view.s, horiz = hd.includes('e') || hd.includes('w'), vert = hd.includes('n') || hd.includes('s');
+      const sx = horiz ? bestSnap([hd.includes('e') ? x + w : x], drag.snap.xs, thr) : null;
+      let sy = vert ? bestSnap([hd.includes('s') ? y + h : y], drag.snap.ys, thr) : null;
+      const prop = (corner && !e.shiftKey) || (!corner && e.shiftKey);
+      if (prop && sx && sy) sy = null; // proportional: one axis drives the other
+      if (sx) {
+        if (hd.includes('e')) w = Math.max(1, Math.round(w + sx.delta));
+        else { w = Math.max(1, Math.round(w - sx.delta)); x = o.x + o.w - w; }
+        if (prop) { h = Math.max(1, Math.round(o.h * (w / o.w))); y = hd.includes('n') ? o.y + o.h - h : hd.includes('s') ? o.y : o.y + (o.h - h) / 2; }
+      }
+      if (sy) {
+        if (hd.includes('s')) h = Math.max(1, Math.round(h + sy.delta));
+        else { h = Math.max(1, Math.round(h - sy.delta)); y = o.y + o.h - h; }
+        if (prop) { w = Math.max(1, Math.round(o.w * (h / o.h))); x = hd.includes('w') ? o.x + o.w - w : hd.includes('e') ? o.x : o.x + (o.w - w) / 2; }
+      }
+      const fin = { x: Math.round(x), y: Math.round(y), w, h };
+      if (sx) guides.push(guideFor('x', sx, fin));
+      if (sy) guides.push(guideFor('y', sy, fin));
+    }
+    if (!drag.moved && (w !== o.w || h !== o.h)) { dragHistory(); drag.moved = true; }
+    if (!drag.moved) return;
+    l.x = Math.round(x);
+    l.y = Math.round(y);
+    l.dw = w;
+    l.dh = h;
+    updateLayerFields();
+    requestRender();
+  }
+  /** The wand dragged after a click: the distance sets the tolerance live. */
+  function moveWandTolerance(e, p, d) {
+    // Sketch-style: hold and drag away from the click to set tolerance live.
+    const dist = Math.hypot(p.x - drag.sp.x, p.y - drag.sp.y) / dpr;
+    if (!drag.moved && dist < 4) return;
+    drag.moved = true;
+    drag.dist = dist;
+    setWandTolerance(Math.round(clamp(dist, 0, 255)));
+    requestRender();
+  }
+  /** An artboard edge or corner. */
+  function moveArtboardResize(e, p, d) {
+    const o = drag.orig, hd = drag.handle;
+    const dx = Math.round((p.x - drag.sp.x) / view.s), dy = Math.round((p.y - drag.sp.y) / view.s);
+    let x0 = 0, y0 = 0, x1 = o.w, y1 = o.h;
+    if (hd.includes('w')) x0 = Math.min(dx, o.w - 1);
+    if (hd.includes('e')) x1 = Math.max(o.w + dx, 1);
+    if (hd.includes('n')) y0 = Math.min(dy, o.h - 1);
+    if (hd.includes('s')) y1 = Math.max(o.h + dy, 1);
+    if (!drag.moved && (x0 || y0 || x1 !== o.w || y1 !== o.h)) { dragHistory(); drag.moved = true; }
+    if (!drag.moved) return;
+    // The artboard always starts at 0,0 – moving its left/top edge shifts the content instead.
+    state.artboard.w = x1 - x0;
+    state.artboard.h = y1 - y0;
+    for (const it of drag.layers) { it.l.x = it.x - x0; it.l.y = it.y - y0; }
+    if (o.sel) state.sel = { ...o.sel, x: o.sel.x - x0, y: o.sel.y - y0 };
+    if (!('origin' in drag)) drag.origin = state.artboard.origin; // as the drag began
+    shiftOrigin(x0, y0, drag.origin);
+    userView();
+    view.ox = o.ox + x0 * view.s;
+    view.oy = o.oy + y0 * view.s;
+    updateArtboardFields();
+    requestRender();
+  }
+  /** Space held, or the middle button: the view follows. */
+  function movePan(e, p, d) {
+      userView();
+      view.ox = drag.ox + (p.x - drag.sx);
+      view.oy = drag.oy + (p.y - drag.sy);
+      requestRender();
+  }
+  /** Layers moved (Shift: one direction), snapping to edges, centers and equal spacing. */
+  function moveLayers(e, p, d) {
+    let dx = Math.round(d.x - drag.start.x), dy = Math.round(d.y - drag.start.y);
+    let lockX = false, lockY = false;
+    if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) { dy = 0; lockY = true; } else { dx = 0; lockX = true; } } // axis lock
+    if (!drag.moved && (dx || dy)) {
+      if (!drag.pushed) dragHistory();
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      // Smart guides: snap the moving box's edges/center to other layers and the artboard.
+      guides = [];
+      if (!e.ctrlKey && !e.metaKey && drag.snap) { // Ctrl (⌘ on Mac) turns snapping off
+        const box = { x: drag.box.x + dx, y: drag.box.y + dy, w: drag.box.w, h: drag.box.h };
+        const thr = SNAP_PX * dpr / view.s;
+        let sx = lockX ? null : bestSnap([box.x, box.x + box.w / 2, box.x + box.w], drag.snap.xs, thr);
+        let sy = lockY ? null : bestSnap([box.y, box.y + box.h / 2, box.y + box.h], drag.snap.ys, thr);
+        // Equal spacing competes with edge alignment on each axis; the closer one wins.
+        let gx = lockX ? null : spacingSnap('x', box, drag.rects, drag.gaps.x, thr);
+        let gy = lockY ? null : spacingSnap('y', box, drag.rects, drag.gaps.y, thr);
+        if (gx && sx && Math.abs(sx.delta) <= Math.abs(gx.delta)) gx = null; else if (gx) sx = null;
+        if (gy && sy && Math.abs(sy.delta) <= Math.abs(gy.delta)) gy = null; else if (gy) sy = null;
+        const ax = sx || gx, ay = sy || gy;
+        if (ax) dx = Math.round(dx + ax.delta);
+        if (ay) dy = Math.round(dy + ay.delta);
+        const fin = { x: drag.box.x + dx, y: drag.box.y + dy, w: drag.box.w, h: drag.box.h };
+        if (sx) guides.push(guideFor('x', sx, fin));
+        if (sy) guides.push(guideFor('y', sy, fin));
+        if (gx) guides.push(...gapGuides('x', gx, fin));
+        if (gy) guides.push(...gapGuides('y', gy, fin));
+      }
+      for (const o of drag.orig) { const l = getLayer(o.id); if (l) { l.x = o.x + dx; l.y = o.y + dy; } }
+      requestRender();
+    }
+  }
+  /** A marquee being drawn (Free, Aspect ratio, Exact size; Shift: a square). */
+  function moveMarquee(e, p, d) {
+    let cx = Math.round(d.x), cy = Math.round(d.y);
+    const { mqW, mqH } = state.opts;
+    if (drag.style === 'size') {
+      drag.start = { x: cx, y: cy };
+      drag.cur = { x: cx + mqW, y: cy + mqH };
+    } else {
+      let rw = 0, rh = 0;
+      if (drag.style === 'ratio') { rw = mqW; rh = mqH; }
+      else if (e.shiftKey && drag.mode === 'replace') { rw = 1; rh = 1; } // Shift while dragging = square
+      if (rw && rh) {
+        const dx = cx - drag.start.x, dy = cy - drag.start.y;
+        const k = Math.max(Math.abs(dx) / rw, Math.abs(dy) / rh);
+        cx = drag.start.x + Math.sign(dx || 1) * Math.round(k * rw);
+        cy = drag.start.y + Math.sign(dy || 1) * Math.round(k * rh);
+      }
+      drag.cur = { x: cx, y: cy };
+    }
+    const r = marqueeRect(drag);
+    $('#selSize').textContent = `${r.w} × ${r.h}`;
+    requestRender();
+  }
+  /** A box dragged on empty canvas: it selects the layers it touches. */
+  function moveRubberBand(e, p, d) {
+    drag.cur = d;
+    if (Math.hypot(p.x - drag.sp.x, p.y - drag.sp.y) > 3 * dpr) drag.moved = true;
+    if (!drag.moved) return;
+    const r = dragRect(drag), next = new Set(drag.base);
+    for (const l of state.layers) if (l.visible && rectIntersect(layerRect(l), r)) next.add(l.id);
+    state.selected = next;
+    state.active = [...next].pop() ?? null;
+    requestRender();
   }
 
   /* ---------- auto-scroll: a marquee, a layer move or a rubber band dragged to the edge of the view
