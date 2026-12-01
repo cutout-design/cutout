@@ -18,6 +18,12 @@ window.commandTests = async () => {
     return e.defaultPrevented;
   };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Shortcuts as the app shows them: on a Mac, the Mac way (⌘C, ⇧⌘S, ⌥⌫), by the same rule as app.js fmtKeys
+  const IS_MAC = /mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+  const MAC_KEYS = { Backspace: '⌫', Delete: '⌦', Enter: '↩', Escape: '⎋' };
+  const fmt = t => (!IS_MAC || !t ? t : t.replace(/\b(?:(?:Ctrl|Alt|Shift)\+)+[^\s),]+/g, m => { const parts = m.split('+'), k = parts.pop(), mods = new Set(parts); return (mods.has('Alt') ? '⌥' : '') + (mods.has('Shift') ? '⇧' : '') + (mods.has('Ctrl') ? '⌘' : '') + (MAC_KEYS[k] || k); }).replace(/\bAlt\b/g, 'Option'));
+  /** A menu item as written below ('Copy|Ctrl+C', 'Flatten|Ctrl+E (off)'), with its key shown as the app shows it */
+  const shown = x => { const m = /^(.*?)\|(.*?)( \(off\))?$/.exec(x); return m ? `${m[1]}|${fmt(m[2])}${m[3] || ''}` : x; };
   const setup = async () => {
     S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
     C.addImageLayer(image(400, 300, '#ffffff'), 'Paper'); await wait(20);
@@ -39,11 +45,11 @@ window.commandTests = async () => {
     let want = ['Copy|Ctrl+C', 'Cut|Ctrl+X', 'Duplicate', 'Rename|F2', 'Delete|Del', '-', 'Original size (off)', 'Flatten|Ctrl+E (off)', '-',
       'Flip horizontal|Shift+H', 'Flip vertical|Shift+V', 'Rotate 90° right', 'Rotate 90° left', 'Straighten', '-', 'Shrink to content', 'Clear corners', '-',
       'Save layer as…', 'Fit artboard to layer', '-', 'Bring to front|Ctrl+Shift+]', 'Bring forward|Ctrl+]', 'Send backward|Ctrl+[', 'Send to back|Ctrl+Shift+[', '-', 'Hide'];
-    check('layer menu, one layer', same(got, want), got.join(' / '));
+    check('layer menu, one layer', same(got, want.map(shown)), got.join(' / '));
     pick([red.id, blue.id]);
     got = await ctx(50, 50);
     check('layer menu, two layers: Rename and the one-layer items are off, Flatten on',
-      got.includes('Rename|F2 (off)') && got.includes('Flatten|Ctrl+E') && got.includes('Save layer as… (off)') && got.includes('Fit artboard to layer (off)'), got.join(' / '));
+      got.includes(shown('Rename|F2 (off)')) && got.includes(shown('Flatten|Ctrl+E')) && got.includes('Save layer as… (off)') && got.includes('Fit artboard to layer (off)'), got.join(' / '));
     red.visible = false; pick([red.id]);
     S.active = red.id; C.changed();
     vc.focus(); key('Enter', { ctrlKey: true }); await wait(20); got = menuNow(); closeMenu(); await wait(10);
@@ -54,10 +60,10 @@ window.commandTests = async () => {
     got = await ctx(300, 250);
     want = ['Copy|Ctrl+C', 'Cut|Ctrl+X', 'Copy to new layer|Ctrl+J', 'Cut to new layer|Ctrl+Shift+J', '-', 'Delete pixels|Del', 'Fill with color|Alt+Backspace', 'Smart fill|Shift+Backspace',
       'Invert selection|Ctrl+Shift+I', 'Shrink to content', 'Straighten', 'Clear corners', '-', 'Save selection as…', 'Trim to selection', '-', 'Deselect|Ctrl+D'];
-    check('selection menu', same(got, want), got.join(' / '));
+    check('selection menu', same(got, want.map(shown)), got.join(' / '));
     $('#selMore').click(); await wait(20); got = menuNow(); closeMenu(); await wait(10);
     want = ['Invert selection|Ctrl+Shift+I', 'Shrink to content', 'Straighten', 'Clear corners', 'Save selection as…', 'Trim to selection', '-', 'Deselect|Ctrl+D'];
-    check('More menu', same(got, want), got.join(' / '));
+    check('More menu', same(got, want.map(shown)), got.join(' / '));
 
     pick([]);
     S.layers[0].x = 0; C.changed();
@@ -67,10 +73,10 @@ window.commandTests = async () => {
     S.layers[0].x = 200; pick([]);
     got = await ctx(50, 50);
     want = ['Copy artboard|Ctrl+C', ...paste, '-', 'Save|Ctrl+S', 'Save as…|Ctrl+Shift+S', '-', 'Canvas size…|Ctrl+Alt+C', 'Image size…|Ctrl+Alt+I', 'Trim to content|Ctrl+Alt+T', 'Fit to layers|Ctrl+Alt+F'];
-    check('artboard menu', same(got, want), got.join(' / '));
+    check('artboard menu', same(got, want.map(shown)), got.join(' / '));
     got = await ctx(-200, -200);
     want = [...paste, 'Open…|Ctrl+O', '-', 'Zoom to fit|Ctrl+0', 'Canvas size…|Ctrl+Alt+C'];
-    check('menu outside the artboard', same(got, want), got.join(' / '));
+    check('menu outside the artboard', same(got, want.map(shown)), got.join(' / '));
 
     /* ---- tooltips say the shortcut the table has */
     const cmds = C.commands || {};
@@ -82,13 +88,13 @@ window.commandTests = async () => {
       if (!c) { off.push(`${b.dataset.cmd}: no such command`); continue; }
       if (b.id === 'btnFill') continue; // its tooltip follows the Color / Smart setting (checked below)
       const k = tipKey(b);
-      if (k && k !== (c.keyLabel || c.key)) off.push(`${b.dataset.cmd}: tooltip ${k}, table ${c.keyLabel || c.key}`);
+      if (k && k !== fmt(c.keyLabel || c.key)) off.push(`${b.dataset.cmd}: tooltip ${k}, table ${c.keyLabel || c.key}`);
     }
-    for (const b of document.querySelectorAll('[data-tool]')) { const c = cmds['tool-' + b.dataset.tool]; if (!c || tipKey(b) !== c.key) off.push(`tool ${b.dataset.tool}`); }
-    for (const b of document.querySelectorAll('[data-align]')) { const c = cmds['align-' + b.dataset.align]; if (!c || tipKey(b) !== c.key) off.push(`align ${b.dataset.align}`); }
-    for (const b of document.querySelectorAll('[data-distribute]')) { const c = cmds['distribute-' + b.dataset.distribute]; if (!c || tipKey(b) !== c.key) off.push(`distribute ${b.dataset.distribute}`); }
+    for (const b of document.querySelectorAll('[data-tool]')) { const c = cmds['tool-' + b.dataset.tool]; if (!c || tipKey(b) !== fmt(c.key)) off.push(`tool ${b.dataset.tool}`); }
+    for (const b of document.querySelectorAll('[data-align]')) { const c = cmds['align-' + b.dataset.align]; if (!c || tipKey(b) !== fmt(c.key)) off.push(`align ${b.dataset.align}`); }
+    for (const b of document.querySelectorAll('[data-distribute]')) { const c = cmds['distribute-' + b.dataset.distribute]; if (!c || tipKey(b) !== fmt(c.key)) off.push(`distribute ${b.dataset.distribute}`); }
     check('every button runs a command, and its tooltip shows that command\'s shortcut', !off.length, off.join('; '));
-    check('the Fill button shows Fill with color\'s or Smart fill\'s shortcut', [cmds.fillColor && cmds.fillColor.key, cmds.smartFill && cmds.smartFill.key].includes(tipKey($('#btnFill'))), $('#btnFill').title);
+    check('the Fill button shows Fill with color\'s or Smart fill\'s shortcut', [cmds.fillColor && fmt(cmds.fillColor.key), cmds.smartFill && fmt(cmds.smartFill.key)].includes(tipKey($('#btnFill'))), $('#btnFill').title);
     const twice = {};
     for (const [id, c] of Object.entries(cmds)) for (const k of [c.key, ...(c.more || [])].filter(Boolean)) (twice[k] = twice[k] || []).push(id);
     const clash = Object.entries(twice).filter(([k, ids]) => ids.length > 1 && !(k === 'Del' && same(ids.sort(), ['deleteLayers', 'selDelete'])));
