@@ -14,6 +14,8 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - When you paste a big Figma board, Pasting from Figma… now shows right away. Before, it could appear only after the paste was done.
 - Dragging a layer row that isn't selected selects it, as in Figma. Before, it was selected only by a click.
 - With the artboard options showing, the eyedropper (I) sets the artboard's background color. Before, it always set the fill color, which shows only with the Paint bucket or a pixel selection.
+- Mac: at 125% zoom, no thin line shows between a cut-out piece and the layer it came from.
+- Figma paste: an inside stroke on a boolean group now shows where the shape meets the edge of the pasted picture. Before, it was missing there.
 
 ## 2.1.0 (2026-11-28)
 
