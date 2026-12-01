@@ -93,7 +93,7 @@ window.labelsTests = async () => {
     // Mac title bar: theme.js reads the look main.js passes as ?titlebar= (a stray character in its
     // pattern once left the window buttons over Cutout ▾). Its pattern, tried on the queries main.js sends.
     const src = await (await fetch('theme.js')).text();
-    const m = /var bar = \/(.+)\/\.exec\(location\.search\)/.exec(src);
+    const m = /var bar = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src);
     const re = m && new RegExp(m[1]);
     const got = q => { const r = re && re.exec(q); return r ? r[1] : null; };
     check('Mac title bar: theme.js reads ?titlebar=inline and ?titlebar=glass',
