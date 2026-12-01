@@ -141,8 +141,17 @@ function createWindow() {
 }
 
 /* ---------- IPC (see preload.js) */
+// Every call must come from Cutout's own page: the top frame of the main window (never a frame
+// inside it, another window, or a page that window was made to show). Anything else is refused.
+const fromCutout = e => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && e.senderFrame === win.webContents.mainFrame;
+function handle(channel, fn) {
+  ipcMain.handle(channel, (e, ...args) => { if (!fromCutout(e)) throw new Error('Not allowed'); return fn(e, ...args); });
+}
+function listen(channel, fn) {
+  ipcMain.on(channel, (e, ...args) => { if (fromCutout(e)) fn(e, ...args); });
+}
 // Electron 45+ clipboard: W3C-style read() → ClipboardItem[] with getType(mime) → Blob.
-ipcMain.handle('clipboard:read', async () => {
+handle('clipboard:read', async () => {
   const items = await clipboard.read();
   const bytes = async (item, type) => Buffer.from(await (await item.getType(type)).arrayBuffer());
   for (const item of items) {
@@ -159,7 +168,7 @@ ipcMain.handle('clipboard:read', async () => {
 });
 
 const savePaths = new Set(); // only files the user picked in a Save dialog can be written
-ipcMain.handle('file:save-dialog', async (_e, suggestedName) => {
+handle('file:save-dialog', async (_e, suggestedName) => {
   const png = { name: 'PNG image', extensions: ['png'] };
   const jpg = { name: 'JPEG image', extensions: ['jpg', 'jpeg'] };
   const dir = settings.saveDir && fs.existsSync(settings.saveDir) ? settings.saveDir : app.getPath('desktop');
@@ -176,7 +185,7 @@ ipcMain.handle('file:save-dialog', async (_e, suggestedName) => {
   savePaths.add(r.filePath);
   return r.filePath;
 });
-ipcMain.handle('file:write', async (_e, filePath, bytes) => {
+handle('file:write', async (_e, filePath, bytes) => {
   if (!savePaths.has(filePath)) throw new Error('Not a chosen save location');
   const data = Buffer.from(bytes);
   // Mac App Store build (sandboxed): the Save panel grants this one file, not its folder, so a temp file
@@ -199,14 +208,14 @@ ipcMain.handle('file:write', async (_e, filePath, bytes) => {
   }
 });
 
-ipcMain.on('theme:set', (_e, pref) => {
+listen('theme:set', (_e, pref) => {
   if (!THEMES.includes(pref) || nativeTheme.themeSource === pref) return;
   nativeTheme.themeSource = pref;
   settings.theme = pref;
   saveSettings();
 });
 
-ipcMain.handle('files:startup', () => {
+handle('files:startup', () => {
   rendererReady = true;
   scheduleUpdateChecks();
   const list = pendingFiles.map(readEntry).filter(Boolean);
@@ -214,11 +223,11 @@ ipcMain.handle('files:startup', () => {
   return list;
 });
 
-ipcMain.handle('app:version', () => app.getVersion());
+handle('app:version', () => app.getVersion());
 
 // Drag a layer out as a real PNG file: write it to a temp folder and hand it to the OS drag.
 const dragDirs = [];
-ipcMain.on('drag:start', (e, name, bytes) => {
+listen('drag:start', (e, name, bytes) => {
   try {
     // Earlier drags have been dropped by now: remove their files instead of keeping every one
     // until quit (a few recent ones stay, in case an app is still reading its drop).
@@ -323,9 +332,9 @@ function installUpdate() {
   // 10 to 20 seconds, which looked like Cutout had quit). It starts the new version when done.
   if (update.ready && updater) updater.quitAndInstall(false, true);
 }
-ipcMain.handle('update:supported', () => updatesOn);
-ipcMain.handle('update:check', () => checkForUpdate(true));
-ipcMain.handle('update:download', async () => {
+handle('update:supported', () => updatesOn);
+handle('update:check', () => checkForUpdate(true));
+handle('update:download', async () => {
   const u = getUpdater();
   if (!u || !update.version) return { status: 'error' };
   if (update.ready) return { status: 'ready', version: update.ready };
@@ -357,14 +366,14 @@ ipcMain.handle('update:download', async () => {
     update.downloading = null;
   }
 });
-ipcMain.on('update:skip', () => {
+listen('update:skip', () => {
   if (!update.version) return;
   settings.skipVersion = update.version;
   saveSettings();
 });
 // Restart to Update: close the window first, so unsaved changes still get their question. If the
 // user keeps the window open, nothing happens now (the update still installs on quit).
-ipcMain.on('update:restart', () => {
+listen('update:restart', () => {
   if (!update.ready) return;
   if (!win) { installUpdate(); return; }
   installOnClose = true;

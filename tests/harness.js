@@ -26,3 +26,20 @@ app.on('web-contents-created', (_e, wc) => wc.on('console-message', (e, _level, 
   if (item) item.click();
 }));
 require('../main.js');
+
+// Another window with Cutout's preload (as a stray or injected page would have) must be refused by
+// main.js's IPC handlers: it asks for the version and the clipboard, and reports what it got.
+app.whenReady().then(async () => {
+  const { BrowserWindow } = require('electron');
+  for (let i = 0; i < 100 && !BrowserWindow.getAllWindows().length; i++) await new Promise(r => setTimeout(r, 100));
+  const other = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, sandbox: true } });
+  try {
+    await other.loadURL('data:text/html,<title>other</title>');
+    const r = await other.webContents.executeJavaScript(`Promise.all([
+      window.cutoutNative.getVersion().then(v => 'answered ' + v, () => 'refused'),
+      window.cutoutNative.readClipboard().then(() => 'answered', () => 'refused'),
+    ]).then(a => a.join(','))`);
+    process.stderr.write(`CUTOUT_TEST_OTHER_WINDOW=${r}\n`);
+  } catch (e) { process.stderr.write(`CUTOUT_TEST_OTHER_WINDOW=error ${e.message}\n`); }
+  other.destroy();
+});

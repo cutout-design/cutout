@@ -97,6 +97,11 @@ try {
       check('the settings file is written whole (theme saved)', saved && saved.theme === 'dark', dir ? JSON.stringify(saved) : 'no settings folder reported');
       check('...through a temporary file that is gone afterwards', !!dir && !fs.existsSync(`${file}.tmp`));
       await ev(`(() => { const C = Cutout; C.state.opts.theme = ${JSON.stringify(before)}; C.applyTheme(); return true; })()`);
+      // main.js answers only Cutout's own window (tests/harness.js asks from another one)
+      for (let i = 0; i < 50 && !/CUTOUT_TEST_OTHER_WINDOW=/.test(appErr); i++) await wait(100);
+      const other = (/CUTOUT_TEST_OTHER_WINDOW=(.*)/.exec(appErr) || [])[1]?.trim();
+      check('the app refuses calls from any other window', other === 'refused,refused', other || 'no report');
+      check('...and answers its own', /^\d+\.\d+\.\d+/.test(await ev('cutoutNative.getVersion()')));
       report('hardening (desktop app)', out);
     } catch (e) { report('hardening (desktop app)', [`FAIL  the suite stopped: ${e.message}`]); }
   }
