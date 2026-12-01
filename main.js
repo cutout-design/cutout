@@ -218,6 +218,11 @@ listen('theme:set', (_e, pref) => {
 handle('files:startup', () => {
   rendererReady = true;
   scheduleUpdateChecks();
+  if (update.waiting) { // found while no window was open: offer it now (the page listens already)
+    const r = update.waiting;
+    update.waiting = null;
+    setTimeout(() => { if (win && rendererReady && !update.ready && !update.downloading) win.webContents.send('update:available', r); }, 0);
+  }
   const list = pendingFiles.map(readEntry).filter(Boolean);
   pendingFiles = [];
   return list;
@@ -262,7 +267,7 @@ const fromStore = !!(process.windowsStore || process.mas);
 const updatesOn = (app.isPackaged && process.platform !== 'linux' && !fromStore) || !!testFeed;
 let updater = null;
 let installOnClose = false, moveOnClose = false;
-const update = { version: null, ready: null, downloading: null, timer: null };
+const update = { version: null, ready: null, downloading: null, timer: null, waiting: null };
 function getUpdater() {
   if (updater || !updatesOn) return updater;
   updater = require('electron-updater').autoUpdater;
@@ -293,7 +298,9 @@ function scheduleUpdateChecks() {
   const auto = async () => {
     if (update.ready || update.downloading || Date.now() - (settings.lastUpdateCheck || 0) < DAY) return;
     const r = await checkForUpdate(false);
-    if (r && win && rendererReady) win.webContents.send('update:available', r);
+    if (!r) return;
+    // Mac, no window open: keep the result for the next window (the day's check is used up)
+    if (win && rendererReady) win.webContents.send('update:available', r); else update.waiting = r;
   };
   setTimeout(auto, testFeed ? 1000 : 5000); // once launch has settled
   update.timer = setInterval(auto, 60 * 60 * 1000); // hourly: has a day passed?
