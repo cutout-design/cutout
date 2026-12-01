@@ -252,6 +252,42 @@ window.hardeningTests = async () => {
       check('...moving it with the button down does', C.dragOutPrepared() === red().canvas);
       p('pointerup', row()); await wait(20);
     }
+
+    /* ---------- Dragging a row that isn't selected selects it (found trying it by hand).
+     * The layer is fresh, so its PNG isn't prepared and no system drag starts. */
+    {
+      red = await setup();
+      const paper = S.layers.find(l => l.name === 'Paper');
+      S.selected = new Set([paper.id]); S.active = paper.id; C.changed(); await wait(20);
+      const row = document.querySelector(`.layer[data-id="${red().id}"]`);
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+      check('dragging an unselected row selects it right away', S.selected.size === 1 && S.selected.has(red().id) && row.classList.contains('selected') && row.isConnected, [...S.selected].join(','));
+      row.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+      await wait(20);
+      const after = document.querySelector(`.layer[data-id="${red().id}"]`);
+      check('...and stays selected after the drag', S.active === red().id && after.classList.contains('selected'));
+    }
+
+    /* ---------- The eyedropper (I) picks into the color control the options bar shows
+     * (a stand-in for the system eyedropper, which needs a real click) */
+    {
+      const real = window.EyeDropper;
+      window.EyeDropper = class { open() { return Promise.resolve({ sRGBHex: '#123456' }); } };
+      const pressI = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', code: 'KeyI', bubbles: true, cancelable: true }));
+      try {
+        await setup();
+        S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed(); await wait(20);
+        const n = steps(), bg0 = S.artboard.bg;
+        clearToast(); pressI(); await wait(30);
+        check('with the artboard options showing, I sets the background', S.artboard.bg === '#123456' && steps() === n + 1 && toastText() === 'Background #123456', `${bg0} → ${S.artboard.bg}, ${toastText()}`);
+        C.undo(); await wait(20);
+        check('...in one undo step', S.artboard.bg === bg0, String(S.artboard.bg));
+        C.setTool('bucket'); C.changed(); await wait(20);
+        clearToast(); pressI(); await wait(30);
+        check('with the Paint bucket, I sets the fill color, not the background', S.artboard.bg === bg0 && toastText() === 'Fill color #123456', `${S.artboard.bg}, ${toastText()}`);
+        C.setTool('pointer');
+      } finally { window.EyeDropper = real; }
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

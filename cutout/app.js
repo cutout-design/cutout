@@ -3387,13 +3387,23 @@
     }
   }, { passive: false });
 
-  /** I key: the system eyedropper (with magnifier) — picks from anywhere on screen. */
+  /** I key: the system eyedropper (with magnifier) — picks from anywhere on screen. The color goes to
+   *  the color control the options bar shows: the fill color (Paint bucket, a pixel selection), or
+   *  else the artboard's background (artboard options; turns Transparent off, one undo step). */
   function pickFromScreen() {
-    if (!window.EyeDropper) { const i = $$('.fill-color').find(x => x.offsetParent); if (i) i.click(); return; }
+    const fill = $$('.fill-color').find(x => x.offsetParent);
+    const toBackground = !fill && !!$('#abBgSwatch').offsetParent;
+    if (!window.EyeDropper) { const i = fill || (toBackground && $('#abBg')); if (i) i.click(); return; }
     new window.EyeDropper().open().then(r => {
-      setFillColor(r.sRGBHex);
+      const hex = r.sRGBHex.toLowerCase();
+      if (toBackground) {
+        if (state.artboard.bg !== hex) { pushHistory(); state.artboard.bg = hex; changed(); }
+        toast(`Background ${hex.toUpperCase()}`);
+        return;
+      }
+      setFillColor(hex);
       savePrefs();
-      toast(`Fill color ${r.sRGBHex.toUpperCase()}`);
+      toast(`Fill color ${hex.toUpperCase()}`);
     }, () => { /* cancelled */ });
   }
 
@@ -4274,6 +4284,7 @@
   let nativeDragId = null;
   document.addEventListener('pointerdown', () => { nativeDragId = null; }, true);
   let rowPress = null; // { l, x, y } while a layer row is pressed
+  let dragSelected = false; // a drag selected its row: the full update (changed) waits for the drag's end
   layersEl.addEventListener('pointerdown', e => {
     const li = e.target.closest('.layer'), l = li && getLayer(+li.dataset.id);
     rowPress = l && e.button === 0 ? { l, x: e.clientX, y: e.clientY } : null;
@@ -4290,6 +4301,14 @@
     if (!li) return;
     dragLayerId = +li.dataset.id;
     const l = getLayer(dragLayerId);
+    // Dragging a row that isn't selected selects it, as in Figma (selection otherwise comes on click,
+    // which a drag never sends). Only the rows' marks change now: rebuilding the list (changed())
+    // mid-drag would replace the dragged row and end the drag, so that waits for the drag's end.
+    if (l && !state.selected.has(l.id)) {
+      selectOnly(l.id);
+      for (const r of $$('.layer', layersEl)) { const on = +r.dataset.id === l.id; r.classList.toggle('selected', on); r.classList.toggle('active', on); }
+      dragSelected = true;
+    }
     e.dataTransfer.effectAllowed = 'copyMove';
     // (Firefox starts a drag only with some data: with drag-out off, reordering still needs this)
     if (!can('dragOut')) e.dataTransfer.setData('application/x-cutout-layer', String(dragLayerId));
@@ -4303,6 +4322,7 @@
         e.preventDefault();
         nativeDragId = dragLayerId;
         Platform.startDragOut(`${name}.png`, ready.bytes, dragIcon(l.canvas));
+        if (dragSelected) { dragSelected = false; changed(); } // (the system drag doesn't need the row)
         return;
       }
       // A self-contained data URL (made once per drag): for apps like Figma that take images dragged
@@ -4342,7 +4362,7 @@
     }
     dragLayerId = nativeDragId = null;
   });
-  layersEl.addEventListener('dragend', () => { dragLayerId = null; clearDropMarks(); });
+  layersEl.addEventListener('dragend', () => { dragLayerId = null; clearDropMarks(); if (dragSelected) { dragSelected = false; changed(); } });
 
   /* ======================================================================
    * Boot
