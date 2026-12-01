@@ -1,7 +1,7 @@
 // Snapping and spacing guides (cutout/snap.js) and number-field math (cutout/expr.js): the files on
 // their own, then snapping while dragging layers in the app. Run: await snapTests()
 window.snapTests = async () => {
-  const Snap = window.CutoutSnap, Expr = window.CutoutExpr, C = window.Cutout, S = C.state, vc = document.querySelector('#view'), $ = s => document.querySelector(s);
+  const Snap = window.CutoutSnap, Expr = window.CutoutExpr, C = window.Cutout, S = C.state, vc = document.querySelector('#view');
   const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
   const R = (x, y, w, h) => ({ x, y, w, h });
