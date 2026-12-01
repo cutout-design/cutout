@@ -12,7 +12,9 @@ window.hardeningTests = async () => {
   const clearToast = () => { document.querySelector('#toast').textContent = ''; };
   const until = async (fn, ms = 3000) => { for (let t = 0; t < ms && !fn(); t += 20) await wait(20); return fn(); };
   const setup = async () => {
-    S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
+    // An empty document with no undo history (earlier suites can fill it to its 150-step limit, and
+    // these checks count steps)
+    C.openLayersDocument(400, 300, []); S.sel = null; C.setTool('pointer'); C.changed();
     C.addImageLayer(image(400, 300, '#ffffff'), 'Paper'); await wait(20);
     C.addImageLayer(image(60, 60, '#ff0000'), 'Red', { x: 20, y: 20 }); await wait(20);
     return () => S.layers.find(l => l.name === 'Red');
