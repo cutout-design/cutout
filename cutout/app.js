@@ -1763,6 +1763,17 @@
     requestAnimationFrame(render);
   }
   /** Draws the view: each part below in this order, from the picture up to the marks over it. */
+  /** A layer canvas as a pattern for drawing the view (drawPicture). A pattern holds the canvas as it
+   *  was when made, so one is kept per canvas (canvases don't change once made), except while an
+   *  eraser stroke paints into its layer's canvas: then a fresh one each frame. */
+  const patterns = new WeakMap();
+  function layerPattern(c) {
+    const live = drag && drag.kind === 'erase', kept = live ? null : patterns.get(c);
+    if (kept && kept.g === vg) return kept.p; // (made for the view canvas in use: P3 documents draw on another)
+    const p = vg.createPattern(c, 'no-repeat');
+    if (!live) patterns.set(c, { g: vg, p });
+    return p;
+  }
   function render() {
     renderQueued = false;
     const g = vg, W = vc.width, H = vc.height, s = view.s;
@@ -1805,11 +1816,25 @@
           g.imageSmoothingEnabled = true;
           g.drawImage(l.src || l.canvas, x, y, X(l.x + r.w) - x, Y(l.y + r.h) - y);
           g.restore();
+        } else if (s < 1) {
+          g.drawImage(l.canvas, ox + l.x * s, oy + l.y * s, r.w * s, r.h * s); // (smooth, shrinking)
         } else {
-          // Exact (unrounded) position and size, so every layer samples the same pixel grid: rounding
-          // each layer's edges on its own left a 1 px seam between a cut-out hole and the piece put
-          // back in it at zooms like 150%. drawImage doesn't soften the edges of a fractional rect.
-          g.drawImage(l.canvas, ox + l.x * s, oy + l.y * s, r.w * s, r.h * s);
+          // Every layer samples the same pixel grid: a device pixel shows the layer pixel under its
+          // center. Rounding each layer's edges on its own left a 1 px seam between a cut-out hole and
+          // the piece put back in it at zooms like 150%, and drawing at the exact fractional rect left
+          // one on the Mac at 125% (Chromium softens a fractional edge there, so hole and piece each
+          // cover the shared pixel only partly). So: the layer as a pattern, filled into the device
+          // pixels whose centers fall on it (a whole-pixel rect: no edge is ever partial).
+          const a = ox + l.x * s, b = oy + l.y * s, x0 = Math.ceil(a - 0.5), y0 = Math.ceil(b - 0.5);
+          const x1 = Math.ceil(a + r.w * s - 0.5), y1 = Math.ceil(b + r.h * s - 0.5);
+          if (x1 > x0 && y1 > y0) {
+            const p = layerPattern(l.canvas);
+            // (a pixel center exactly between two layer pixels takes the right / lower one, as the rect
+            // above counts it; graphics cards may round that tie the other way, hence the 0.01 px nudge)
+            p.setTransform(new DOMMatrix([s, 0, 0, s, a - 0.01, b - 0.01]));
+            g.fillStyle = p;
+            g.fillRect(x0, y0, x1 - x0, y1 - y0);
+          }
         }
       }
     }
