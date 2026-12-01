@@ -3693,6 +3693,7 @@
    * Not here, since they aren't commands with a name: Space (pan), Esc, the arrow keys (nudge,
    * Ctrl+arrow grows the selection), [ and ] (eraser size), Control+Return (the canvas menu). */
   const oneLayer = () => state.selected.size === 1;
+  const theLayer = () => (oneLayer() ? getLayer([...state.selected][0]) : null); // the one selected layer
   const anyLayer = () => state.selected.size > 0;
   const CMDS = {
     // File and clipboard
@@ -3718,8 +3719,8 @@
     flipV: { label: 'Flip vertical', key: 'Shift+V', run: () => transformLayers('v') },
     rotateRight: { label: 'Rotate 90° right', run: () => transformLayers('cw') },
     rotateLeft: { label: 'Rotate 90° left', run: () => transformLayers('ccw') },
-    saveLayerAs: { label: 'Save layer as…', inMenus: () => can('saveFile'), enabled: oneLayer, run: () => { const l = activeLayer(); saveCanvasAs(l.canvas, l.name); } },
-    fitArtboardToLayer: { label: 'Fit artboard to layer', enabled: oneLayer, run: () => setArtboardRect(layerRect(activeLayer())) },
+    saveLayerAs: { label: 'Save layer as…', inMenus: () => can('saveFile'), enabled: oneLayer, run: () => { const l = theLayer(); if (l) saveCanvasAs(l.canvas, l.name); } },
+    fitArtboardToLayer: { label: 'Fit artboard to layer', enabled: oneLayer, run: () => { const l = theLayer(); if (l) setArtboardRect(layerRect(l)); } },
     bringToFront: { label: 'Bring to front', key: 'Ctrl+Shift+]', run: () => arrange('top') },
     bringForward: { label: 'Bring forward', key: 'Ctrl+]', run: () => arrange('up') },
     sendBackward: { label: 'Send backward', key: 'Ctrl+[', run: () => arrange('down') },
@@ -3811,7 +3812,7 @@
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-cmd]');
-    if (b && !b.disabled && CMDS[b.dataset.cmd]) { CMDS[b.dataset.cmd].run(); return; }
+    if (b && !b.disabled && Object.hasOwn(CMDS, b.dataset.cmd)) { CMDS[b.dataset.cmd].run(); return; }
     const t = e.target.closest('#tools [data-tool]');
     if (t) setTool(t.dataset.tool);
   });
