@@ -215,6 +215,14 @@ export default async function a11yTests({ send, ev, wait }) {
   st = await ev(`JSON.stringify({ input: !!document.querySelector('#layers .layer .name input'), focused: document.activeElement.tagName, value: document.activeElement.value })`);
   check('double-clicking a layer name starts renaming it', JSON.parse(st).input && JSON.parse(st).focused === 'INPUT', st);
   await key('Escape'); await wait(60);
+  // A real click on an unselected row selects it and leaves it marked as clicked (pointer-focus), so
+  // Space, the arrows and Esc keep panning, nudging and deselecting
+  await ev(`(() => { const S = window.Cutout.state; S.selected.clear(); S.active = null; window.Cutout.changed(); document.activeElement.blur(); })()`); await wait(60);
+  const ur = JSON.parse(await ev(`JSON.stringify((() => { const r = document.querySelectorAll('#layers .layer')[1].getBoundingClientRect(); return { x: r.left + 60, y: r.top + r.height / 2 }; })())`));
+  await click(ur.x, ur.y);
+  st = await ev(`JSON.stringify({ cls: document.activeElement.className, sel: window.Cutout.state.selected.size })`);
+  check('a clicked row is selected and stays marked as clicked', JSON.parse(st).sel === 1 && /\bselected\b/.test(JSON.parse(st).cls) && /\bpointer-focus\b/.test(JSON.parse(st).cls), st);
+  await ev(`document.activeElement.blur()`);
   // 10. Reduced motion
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await wait(100);
   const td = await ev(`getComputedStyle(document.querySelector('#toast')).transitionDuration`);

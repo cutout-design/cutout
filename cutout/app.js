@@ -4159,7 +4159,11 @@
       rowsById.set(l.id, r);
     }
     const sel = state.selected.has(l.id), set = (k, v, fn) => { if (r.text[k] !== v) { r.text[k] = v; fn(v); } };
-    set('class', 'layer' + (sel ? ' selected' : '') + (l.id === state.active ? ' active' : '') + (l.visible ? '' : ' off'), v => { r.li.className = v; });
+    // (toggled one by one: the row also carries pointer-focus, which tells a clicked row from one reached with Tab)
+    r.li.classList.add('layer');
+    r.li.classList.toggle('selected', sel);
+    r.li.classList.toggle('active', l.id === state.active);
+    r.li.classList.toggle('off', !l.visible);
     set('title', `${l.canvas.width} × ${l.canvas.height} at ${l.x}, ${l.y}`, v => { r.li.title = v; });
     set('label', l.name + (sel ? ', selected' : '') + (l.visible ? '' : ', hidden'), v => r.li.setAttribute('aria-label', v));
     set('name', l.name, v => { r.name.textContent = v; });
