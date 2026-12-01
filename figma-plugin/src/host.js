@@ -222,27 +222,52 @@
   }
   /** A FigJam object's whole picture (c) placed by its picture cropped to its box (bc): on a canvas the
    *  size of the place planned for it (l.rect, the box plus a margin), with the box where it is. The box
-   *  picture is searched for inside the whole one (all four channels, on a grid of samples; an exact
-   *  match ends the search); if it doesn't fit inside, the whole picture is centered on the box. */
+   *  picture is searched for inside the whole one in two rounds: every position against a few hundred
+   *  points, most of them along the box picture's edges (inside a flat-colored object nearly every
+   *  position looks right; its edges, against the shadow or outline outside, tell them apart), then the
+   *  best few against a grid of up to 20,000 points (all four channels; an exact match ends it). If it
+   *  doesn't fit inside, the whole picture is centered on the box. */
   function placeInBox(c, bc, l, k) {
     const W = Math.round(l.rect.w * k), H = Math.round(l.rect.h * k), bx = (l.box.x - l.rect.x) * k, by = (l.box.y - l.rect.y) * k;
     let off = { x: (c.width - bc.width) / 2, y: (c.height - bc.height) / 2 };
-    if (bc.width <= c.width && bc.height <= c.height && (bc.width < c.width || bc.height < c.height)) {
-      const a = P.getData(bc).data, b = P.getData(c).data, aw = bc.width, bw = c.width;
-      const step = Math.max(1, Math.floor(Math.sqrt(bc.width * bc.height / 20000)));
-      let best = Infinity;
-      search: for (let oy = 0; oy <= c.height - bc.height; oy++) for (let ox = 0; ox <= c.width - aw; ox++) {
-        let sum = 0;
-        for (let y = 0; y < bc.height && sum < best; y += step) for (let x = 0; x < aw; x += step) {
-          const i = (y * aw + x) * 4, j = ((y + oy) * bw + x + ox) * 4;
-          sum += Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) + Math.abs(a[i + 3] - b[j + 3]);
-        }
-        if (sum < best) { best = sum; off = { x: ox, y: oy }; if (!sum) break search; }
-      }
-    } else if (bc.width === c.width && bc.height === c.height) off = { x: 0, y: 0 };
+    if (bc.width <= c.width && bc.height <= c.height && (bc.width < c.width || bc.height < c.height)) off = findInside(bc, c);
+    else if (bc.width === c.width && bc.height === c.height) off = { x: 0, y: 0 };
     const t = P.makeCanvas(W, H); // (the same color space as c: the numbers stay)
     P.ctx2d(t).drawImage(c, Math.round(bx - off.x), Math.round(by - off.y));
     return t;
+  }
+  /** Where picture bc sits inside picture c (bc no bigger): its top left in c. See placeInBox. */
+  function findInside(bc, c) {
+    const a = P.getData(bc).data, b = P.getData(c).data, aw = bc.width, ah = bc.height, bw = c.width;
+    const diff = (pts, ox, oy, stop) => {
+      let sum = 0;
+      for (let n = 0; n < pts.length && sum < stop; n++) {
+        const i = pts[n], x = (i >> 2) % aw, y = ((i >> 2) - x) / aw, j = ((y + oy) * bw + x + ox) * 4;
+        sum += Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) + Math.abs(a[i + 3] - b[j + 3]);
+      }
+      return sum;
+    };
+    const at = (x, y) => (y * aw + x) * 4;
+    // round 1: the box picture's edges (3 px deep, about 400 points) and a 12 × 12 grid inside
+    const quick = [], e = Math.max(1, Math.round((aw + ah) * 2 / 400));
+    for (let d = 0; d < Math.min(3, aw, ah); d++) {
+      for (let x = 0; x < aw; x += e) quick.push(at(x, d), at(x, ah - 1 - d));
+      for (let y = 0; y < ah; y += e) quick.push(at(d, y), at(aw - 1 - d, y));
+    }
+    for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) quick.push(at(Math.floor((gx + 0.5) * aw / 12), Math.floor((gy + 0.5) * ah / 12)));
+    const KEEP = 12, best = []; // the best few positions so far, lowest first
+    for (let oy = 0; oy <= c.height - ah; oy++) for (let ox = 0; ox <= c.width - aw; ox++) {
+      const worst = best.length < KEEP ? Infinity : best[best.length - 1].v, v = diff(quick, ox, oy, worst);
+      if (v >= worst) continue;
+      let i = best.length; while (i > 0 && best[i - 1].v > v) i--;
+      best.splice(i, 0, { x: ox, y: oy, v }); if (best.length > KEEP) best.pop();
+    }
+    // round 2: those against a grid of up to 20,000 points
+    const step = Math.max(1, Math.floor(Math.sqrt(aw * ah / 20000))), full = [];
+    for (let y = 0; y < ah; y += step) for (let x = 0; x < aw; x += step) full.push(at(x, y));
+    let found = best[0] || { x: 0, y: 0 }, low = Infinity;
+    for (const p of best) { const v = diff(full, p.x, p.y, low); if (v < low) { low = v; found = p; if (!v) break; } }
+    return { x: found.x, y: found.y };
   }
   /** True if two canvases hold the same pixels (an undo can rebuild an equal canvas). */
   function samePixels(a, b) {
@@ -349,7 +374,7 @@
     send({ type: 'doneLayers', k, union: M.union, parentId: M.parentId, topIndex: M.topIndex, ops, added, order });
   }
 
-  window.CutoutHost = { done, get from() { return from; }, get multi() { return multi; } };
+  window.CutoutHost = { done, findInside, get from() { return from; }, get multi() { return multi; } }; // (findInside: for the tests)
 
   /* ---------- resizing the window from any edge or corner (Figma's plugin windows have none);
    * moves the window too when the left or top edge is dragged (code.js). Same minimum there. */

@@ -147,6 +147,22 @@ window.pluginTests = async () => {
     check('a FigJam object pictured twice: placed where its box picture is found, nothing else around it', boxOk && !!opb && opb.opened.rect.x === 15 && opb.opened.rect.y === 9 && opb.opened.rect.w === 30 && opb.opened.rect.h === 25 && !opb.opened.boxBytes,
       `layer ${bl.canvas.width} × ${bl.canvas.height}, artboard ${S.artboard.w} × ${S.artboard.h}, ${P_at(bl.canvas, 12, 20)}; ${opb ? JSON.stringify(opb.opened.rect) : sent.map(m => m.type).join()}`);
 
+    // ...quickly, even for big flat-colored objects (nearly every position looks right inside them): a
+    // 1600 × 900 table at 2× with an 8 px outline, and a sticky whose shadow sits 20 px left and 4 px above
+    const flatPair = (bw, bh, ox, oy, extraW, extraH, inner) => {
+      const c = document.createElement('canvas'); c.width = bw + extraW; c.height = bh + extraH;
+      const g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = 'rgb(120,120,130)'; g.fillRect(ox - 4, oy - 4, bw + 8, bh + 8); g.fillStyle = inner; g.fillRect(ox, oy, bw, bh);
+      const b = document.createElement('canvas'); b.width = bw; b.height = bh; b.getContext('2d').drawImage(c, -ox, -oy);
+      return { c, b };
+    };
+    const timed = [];
+    for (const [bw, bh, ox, oy, ew, eh] of [[3200, 1800, 8, 8, 16, 16], [480, 480, 20, 4, 40, 40], [1600, 1200, 30, 2, 60, 70]]) {
+      const { c, b } = flatPair(bw, bh, ox, oy, ew, eh, 'rgb(255,255,255)');
+      const t0 = performance.now(), got = window.CutoutHost.findInside(b, c), ms = Math.round(performance.now() - t0);
+      timed.push({ ok: got.x === ox && got.y === oy, ms, s: `${bw}×${bh}: ${got.x},${got.y} in ${ms} ms` });
+    }
+    check('...found in big flat-colored objects too, each in well under a second', timed.every(t => t.ok && t.ms < 400), timed.map(t => t.s).join(' / '));
+
     // A photo is already pixels: Flatten stays off for it alone
     await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 120, h: 80 }, parentId: '0:1', layers: [{ nodeId: '3:9', name: 'Photo', kind: 'image', bytes: await png(240, 160, picture(240, 160)), rect: { x: 0, y: 0, w: 120, h: 80 }, index: 0, px: { width: 240, height: 160 }, tagged: false, density: 2, w: 120, h: 80 }], profile: 'SRGB' });
     selectAll(); await wait(20);
