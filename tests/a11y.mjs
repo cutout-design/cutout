@@ -122,7 +122,9 @@ export default async function a11yTests({ send, ev, wait }) {
   // fixed time read the previous message): each copy must empty it and then say the message.
   const ann = await ev(`(async () => { const a = document.querySelector('#announce'), r = [a.textContent];
     const mo = new MutationObserver(() => r.push(a.textContent)); mo.observe(a, { childList: true, characterData: true, subtree: true });
-    for (let i = 0; i < 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true })); await new Promise(z => setTimeout(z, 400)); }
+    const said = () => r.filter((t, i) => i > 0 && t && !r[i - 1]).length;
+    for (let i = 0; i < 2; i++) { const n = said(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true }));
+      for (let t = 0; t < 3000 && said() === n; t += 50) await new Promise(z => setTimeout(z, 50)); await new Promise(z => setTimeout(z, 100)); }
     mo.disconnect(); return r; })()`);
   const said = ann.filter((t, i) => i > 0 && t && !ann[i - 1]).length;
   check('messages reach the screen reader each time (emptied, then said)', said === 2 && ann.at(-1), ann.join(' / '));
