@@ -4,11 +4,11 @@ What's new in each version of Cutout. The section for a version becomes its rele
 
 ## Unreleased
 
-- Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it.
-- Smart fill rebuilds rounded corners, thin borders and divider lines in screenshots by copying matching parts of the screenshot. Removing a notification that covered the bottom of two cards left a notch in one card's corner and a lump in the other; now the corners, borders and the gap between the cards come back.
+- Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it. <!-- download -->
+- Smart fill rebuilds rounded corners, thin borders and divider lines in screenshots, so removing something that covers the edge of a card no longer leaves a notch or a lump.
 - Windows: Flatten says Flattened when it merges layers. With a single layer selected, Ctrl+E says Already an image instead of asking for two or more layers.
 - Mac: Flatten says Flattened when it merges layers. With a single layer selected, ⌘E says Already an image instead of asking for two or more layers.
-- An image too large to edit (over about 268 million pixels, or wider or taller than 65,535 pixels) is refused with a message, and so is scaling a layer past that size. Before, it became a blank layer.
+- An image too large to edit (over about 268 million pixels, or 65,535 pixels on a side) is refused with a message, as is scaling a layer past that size. Before, it became a blank layer.
 - A change made while Cutout is still writing a saved file counts as unsaved, so closing asks about it. Before, it could be lost without a question.
 - Esc stops a Smart fill that is still running. Nothing changes, and the message says Smart fill canceled.
 - When you paste a big Figma board, Pasting from Figma… now shows right away. Before, it could appear only after the paste was done.
@@ -16,8 +16,8 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Mac: at 125% zoom, no thin line shows between a cut-out piece and the layer it came from.
 - The status bar no longer shows the position and color under the pointer all the time.
 - The I shortcut for the eyedropper is gone. Every color swatch opens a picker with its own eyedropper, which picks from anywhere on screen.
-- Drawing a marquee shows its size in a label under it, and moving layers shows their position, the same way scaling a layer shows its size.
-- Figma paste: an inside stroke on a boolean group now shows where the shape meets the edge of the pasted picture. Before, it was missing there.
+- Drawing a marquee shows its size in a label under it, and moving layers shows their position, as scaling a layer shows its size.
+- Figma paste: an inside stroke on a boolean group now shows where the shape meets the edge of the pasted picture.
 
 ## 2.1.0 (2026-11-28)
 

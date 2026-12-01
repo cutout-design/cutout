@@ -96,13 +96,13 @@ try {
         p.camera === 'denied' && p.microphone === 'denied' && p.geolocation === 'denied' && p.notifications === 'denied' && p.ask === 'denied' && p.use !== 'granted', JSON.stringify(p)); // (the camera's error name depends on the machine: none attached gives another)
       check('...and keeps the clipboard (Copy)', p['clipboard-write'] === 'granted', p['clipboard-write']);
       const dir = (/CUTOUT_TEST_DIR=(.+)/.exec(appErr) || [])[1]?.trim();
-      const before = await ev(`Cutout.state.opts.theme || 'system'`);
-      await ev(`(() => { const C = Cutout; C.state.opts.theme = 'dark'; C.applyTheme(); return true; })()`); await wait(300);
+      // (the theme to put back stays in the page, so no value is pasted into evaluated code)
+      await ev(`(() => { const C = Cutout; window.__themeBefore = C.state.opts.theme || 'system'; C.state.opts.theme = 'dark'; C.applyTheme(); return true; })()`); await wait(300);
       const file = dir && path.join(dir, 'window.json');
       let saved = null; try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* checked below */ }
       check('the settings file is written whole (theme saved)', saved && saved.theme === 'dark', dir ? JSON.stringify(saved) : 'no settings folder reported');
       check('...through a temporary file that is gone afterwards', !!dir && !fs.existsSync(`${file}.tmp`));
-      await ev(`(() => { const C = Cutout; C.state.opts.theme = ${JSON.stringify(before)}; C.applyTheme(); return true; })()`);
+      await ev(`(() => { const C = Cutout; C.state.opts.theme = window.__themeBefore; delete window.__themeBefore; C.applyTheme(); return true; })()`);
       // main.js answers only Cutout's own window (tests/harness.js asks from another one)
       for (let i = 0; i < 50 && !/CUTOUT_TEST_OTHER_WINDOW=/.test(appErr); i++) await wait(100);
       const other = (/CUTOUT_TEST_OTHER_WINDOW=(.*)/.exec(appErr) || [])[1]?.trim();
