@@ -1,0 +1,65 @@
+// The Layers list updates its rows in place (one element per layer). Run: await rowsTests()
+window.rowsTests = async () => {
+  const C = window.Cutout, S = C.state, list = document.querySelector('#layers');
+  const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+  const image = (w, h, color) => { const c = C.makeCanvas(w, h), g = C.ctx2d(c); g.fillStyle = color; g.fillRect(0, 0, w, h); return c; };
+  const row = name => [...list.querySelectorAll('.layer')].find(li => li.querySelector('.name').textContent === name);
+  const names = () => [...list.querySelectorAll('.layer .name')].map(n => n.textContent).join(' ');
+  const thumbPx = li => { const t = li.querySelector('.thumb'), d = t.getContext('2d').getImageData(t.width >> 1, t.height >> 1, 1, 1).data; return [d[0], d[1], d[2]].join(); };
+  const key = (k, o = {}) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: o.code || k, bubbles: true, cancelable: true, ...o }));
+  const pick = l => { S.selected = new Set([l.id]); S.active = l.id; C.changed(); };
+  const layer = name => S.layers.find(l => l.name === name);
+  try {
+    S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
+    check('empty: "No layers yet"', list.children.length === 1 && list.textContent === 'No layers yet');
+    C.addImageLayer(image(80, 60, '#ff0000'), 'Red'); C.addImageLayer(image(80, 60, '#0000ff'), 'Blue', { x: 100, y: 0 }); C.addImageLayer(image(80, 60, '#00aa00'), 'Green', { x: 200, y: 0 }); await wait(20);
+    check('rows top first', names() === 'Green Blue Red', names());
+    const red = row('Red'), blue = row('Blue');
+    pick(layer('Red'));
+    check('selecting a layer keeps its row element, marked selected', row('Red') === red && red.classList.contains('selected') && red.classList.contains('active') && red.getAttribute('aria-label') === 'Red, selected');
+    check('...and the others lose the mark', !blue.classList.contains('selected') && blue.getAttribute('aria-label') === 'Blue');
+    layer('Red').visible = false; C.changed();
+    check('hiding: same row, eye says Show, label says hidden', row('Red') === red && red.classList.contains('off') && red.querySelector('.eye').getAttribute('aria-label') === 'Show Red' && red.getAttribute('aria-label') === 'Red, selected, hidden');
+    layer('Red').visible = true; C.changed();
+    red.querySelector('.eye').click(); await wait(10);
+    check('the eye button hides through the same row', !layer('Red').visible && row('Red') === red && red.querySelector('.eye').title === 'Show');
+    C.undo(); await wait(10);
+    check('undo brings it back, rows kept', layer('Red').visible && row('Red') === red && row('Blue') === blue, names());
+    pick(layer('Red'));
+    key('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }); await wait(10);
+    check('Bring to front moves the row, the same elements', names() === 'Red Green Blue' && row('Red') === red && row('Blue') === blue, names());
+    const before = thumbPx(blue);
+    layer('Blue').canvas = image(80, 60, '#ffff00'); C.changed();
+    check('new pixels: the preview is redrawn in the same row', row('Blue') === blue && before === '0,0,255' && thumbPx(blue) === '255,255,0', before + ' → ' + thumbPx(blue));
+    pick(layer('Blue'));
+    key('F2'); await wait(10);
+    let input = blue.querySelector('.name input');
+    check('F2 opens the name field in the row', !!input && document.activeElement === input && !blue.draggable);
+    input.value = 'Sky'; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await wait(10);
+    check('Esc: the name is back, no field left', !blue.querySelector('.name input') && blue.querySelector('.name').textContent === 'Blue' && blue.draggable, blue.querySelector('.name').innerHTML);
+    key('F2'); await wait(10);
+    input = blue.querySelector('.name input'); input.value = 'Blue';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await wait(10);
+    check('Enter with the same name: no field left either', !blue.querySelector('.name input') && blue.querySelector('.name').textContent === 'Blue');
+    key('F2'); await wait(10);
+    input = blue.querySelector('.name input'); input.value = 'Sky';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await wait(10);
+    check('a new name shows in the same row, its labels too', row('Sky') === blue && blue.getAttribute('aria-label') === 'Sky, selected' && blue.querySelector('.eye').getAttribute('aria-label') === 'Hide Sky');
+    key('Delete'); await wait(10);
+    check('deleting a layer removes its row only', names() === 'Red Green' && row('Red') === red && !list.contains(blue), names());
+    C.undo(); await wait(10);
+    check('undo puts a row back for it', names() === 'Red Green Sky', names());
+    red.focus(); red.classList.remove('pointer-focus');
+    pick(layer('Red'));
+    key('{', { code: 'BracketLeft', ctrlKey: true, shiftKey: true }); await wait(10);
+    check('a focused row keeps focus when it moves', document.activeElement === row('Red') && names() === 'Green Sky Red', names());
+    document.activeElement.blur();
+    S.layers.length = 0; C.changed();
+    check('all gone: "No layers yet" again', list.children.length === 1 && list.textContent === 'No layers yet');
+  } catch (e) { check('the suite ran to the end', false, e.message); }
+  S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
+  // Tab starts from the top again for the next suite (Chromium goes on from the last focused spot)
+  document.body.tabIndex = -1; document.body.focus(); document.body.blur(); document.body.removeAttribute('tabindex');
+  return results;
+};

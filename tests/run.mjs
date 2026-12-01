@@ -17,6 +17,7 @@ const PAGE_SUITES = [ // file → the function it defines; saveTests first (it e
   ['seam-tests.js', 'seamTests'], ['layer-sel-tests.js', 'layerSelTests'], ['review-tests.js', 'reviewTests'],
   ['more-tests.js', 'moreTests'], ['autoscroll-tests.js', 'autoScrollTests'], ['pixels-tests.js', 'pixelsTests'], ['panel-tests.js', 'panelTests'], ['wide-color-tests.js', 'wideColorTests'], ['hardening-tests.js', 'hardeningTests'],
   ['cancel-fill-tests.js', 'cancelFillTests'],
+  ['rows-tests.js', 'rowsTests'],
 ];
 const only = process.argv.slice(2);
 const wanted = name => !only.length || only.some(o => name.toLowerCase().includes(o.toLowerCase()));

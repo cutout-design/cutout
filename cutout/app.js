@@ -4139,43 +4139,71 @@
   const EYE_ON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M6.6 3.7A6 6 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a11 11 0 0 1-1.9 2.4M10.6 11.9A6 6 0 0 1 8 12.5C4 12.5 1.5 8 1.5 8a11 11 0 0 1 2.6-3"/></svg>';
   const layersEl = $('#layers');
-  function renderLayers() {
-    if (renaming) return;
-    // Keep keyboard focus on the same row (or its eye button) when the list is rebuilt
-    const fa = document.activeElement, fRow = fa && layersEl.contains(fa) ? fa.closest('.layer') : null;
-    const focusId = fRow ? fRow.dataset.id : null, focusEye = !!(fa && fa.classList && fa.classList.contains('eye'));
-    const focusByPointer = !!(fa && fa.classList && fa.classList.contains('pointer-focus'));
-    layersEl.textContent = '';
-    if (!state.layers.length) {
+  /* The Layers list keeps one row element per layer and updates it in place: a change touches only
+   * what changed (selected, hidden, the name, the preview), and rows move only when the order does.
+   * So a row under the mouse or the keyboard stays the same element between clicks and key presses. */
+  const rowsById = new Map(); // layer id → { li, name, eye, thumb, master, text } (what the row shows now)
+  function layerRow(l) {
+    let r = rowsById.get(l.id);
+    if (!r) {
       const li = document.createElement('li');
-      li.className = 'none';
-      li.textContent = 'No layers yet';
-      layersEl.appendChild(li);
-      return;
-    }
-    for (let i = state.layers.length - 1; i >= 0; i--) {
-      const l = state.layers[i], li = document.createElement('li');
-      li.className = 'layer' + (state.selected.has(l.id) ? ' selected' : '') + (l.id === state.active ? ' active' : '') + (l.visible ? '' : ' off');
       li.dataset.id = l.id;
       li.draggable = true;
       li.tabIndex = 0;
-      li.title = `${l.canvas.width} × ${l.canvas.height} at ${l.x}, ${l.y}`;
-      li.setAttribute('aria-label', l.name + (state.selected.has(l.id) ? ', selected' : '') + (l.visible ? '' : ', hidden'));
       const name = document.createElement('span');
       name.className = 'name';
-      name.textContent = l.name;
       const eye = document.createElement('button');
       eye.className = 'eye';
-      eye.title = l.visible ? 'Hide' : 'Show';
-      eye.setAttribute('aria-label', `${l.visible ? 'Hide' : 'Show'} ${l.name}`);
-      eye.innerHTML = l.visible ? EYE_ON : EYE_OFF;
-      li.append(thumbFor(l.canvas), name, eye);
-      layersEl.appendChild(li);
+      r = { li, name, eye, thumb: null, master: null, text: {} };
+      li.append(name, eye);
+      rowsById.set(l.id, r);
     }
-    if (focusId != null) {
-      const row = layersEl.querySelector(`.layer[data-id="${focusId}"]`);
-      const target = row && (focusEye ? row.querySelector('.eye') : row);
-      // (the new row keeps how the old one got focus: a clicked row stays "clicked" after a nudge)
+    const sel = state.selected.has(l.id), set = (k, v, fn) => { if (r.text[k] !== v) { r.text[k] = v; fn(v); } };
+    set('class', 'layer' + (sel ? ' selected' : '') + (l.id === state.active ? ' active' : '') + (l.visible ? '' : ' off'), v => { r.li.className = v; });
+    set('title', `${l.canvas.width} × ${l.canvas.height} at ${l.x}, ${l.y}`, v => { r.li.title = v; });
+    set('label', l.name + (sel ? ', selected' : '') + (l.visible ? '' : ', hidden'), v => r.li.setAttribute('aria-label', v));
+    set('name', l.name, v => { r.name.textContent = v; });
+    set('eye', l.visible ? 'Hide' : 'Show', v => { r.eye.title = v; r.eye.innerHTML = l.visible ? EYE_ON : EYE_OFF; });
+    set('eyeLabel', `${l.visible ? 'Hide' : 'Show'} ${l.name}`, v => r.eye.setAttribute('aria-label', v));
+    r.li.draggable = true; // (rename turns it off while the field is open)
+    // The preview: redrawn when its cached picture changes (new pixels, a theme change, an eraser stroke)
+    const master = thumbMaster(l.canvas);
+    if (r.master !== master) {
+      const t = thumbFor(l.canvas);
+      if (r.thumb) r.thumb.replaceWith(t); else r.li.prepend(t);
+      r.thumb = t; r.master = master;
+    }
+    return r.li;
+  }
+  function renderLayers() {
+    if (renaming) return;
+    // Keep keyboard focus on the same row (or its eye button) if the row has to move
+    const fa = document.activeElement, fRow = fa && layersEl.contains(fa) ? fa.closest('.layer') : null;
+    const focusId = fRow ? fRow.dataset.id : null, focusEye = !!(fa && fa.classList && fa.classList.contains('eye'));
+    const focusByPointer = !!(fa && fa.classList && fa.classList.contains('pointer-focus'));
+    if (!state.layers.length) {
+      rowsById.clear();
+      if (!layersEl.querySelector('.none')) {
+        layersEl.textContent = '';
+        const li = document.createElement('li');
+        li.className = 'none';
+        li.textContent = 'No layers yet';
+        layersEl.appendChild(li);
+      }
+      return;
+    }
+    const want = [];
+    for (let i = state.layers.length - 1; i >= 0; i--) want.push(layerRow(state.layers[i])); // top first
+    const live = new Set(state.layers.map(l => l.id));
+    for (const id of rowsById.keys()) if (!live.has(id)) rowsById.delete(id);
+    const now = [...layersEl.children];
+    if (now.length !== want.length || now.some((el, i) => el !== want[i])) {
+      for (const el of now) if (!want.includes(el)) el.remove();
+      want.forEach((el, i) => { if (layersEl.children[i] !== el) layersEl.insertBefore(el, layersEl.children[i] || null); });
+    }
+    if (focusId != null && !layersEl.contains(document.activeElement)) {
+      const row = rowsById.get(+focusId), target = row && (focusEye ? row.eye : row.li);
+      // (the row keeps how it got focus: a clicked row stays "clicked" after a nudge)
       if (target) { target.focus(); target.classList.toggle('pointer-focus', focusByPointer); }
     }
   }
@@ -4222,8 +4250,8 @@
     showMenu(layerMenu(), e.clientX, e.clientY);
   });
   // Rename: double-click the row, F2, or right-click → Rename. (The double-click is the click
-  // handler's second click, e.detail 2: the first click rebuilds the list, and with the row replaced
-  // between the clicks Chromium sends no dblclick at all.)
+  // handler's second click, e.detail 2. That dates from when every click rebuilt the list and
+  // Chromium then sent no dblclick; rows now stay the same element, and it still works.)
   function startRename(id) {
     const l = getLayer(id);
     const li = l && layersEl.querySelector(`.layer[data-id="${id}"]`);
@@ -4241,6 +4269,7 @@
     const done = commit => {
       if (!renaming) return;
       renaming = false;
+      const row = rowsById.get(l.id); if (row) delete row.text.name; // the name span holds the field: write the name again
       const v = input.value.trim();
       if (commit && v && v !== l.name) { pushHistory(); l.name = v; }
       changed();
