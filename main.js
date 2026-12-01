@@ -232,7 +232,7 @@ handle('app:version', () => app.getVersion());
 
 // Drag a layer out as a real PNG file: write it to a temp folder and hand it to the OS drag.
 const dragDirs = [];
-listen('drag:start', (e, name, bytes) => {
+listen('drag:start', async (e, name, bytes, iconBytes) => {
   try {
     // Earlier drags have been dropped by now: remove their files instead of keeping every one
     // until quit (a few recent ones stay, in case an app is still reading its drop).
@@ -240,12 +240,12 @@ listen('drag:start', (e, name, bytes) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cutout-drag-'));
     dragDirs.push(dir);
     const file = path.join(dir, String(name || 'layer.png').replace(/[\\/:*?"<>|]/g, '-'));
-    const buf = Buffer.from(bytes);
-    fs.writeFileSync(file, buf);
-    let icon = nativeImage.createFromBuffer(buf);
+    // Written without blocking the app (a big layer is tens of MB); the icon comes small from the
+    // page, so nothing here decodes or scales the whole image.
+    await fs.promises.writeFile(file, Buffer.from(bytes));
+    let icon = iconBytes ? nativeImage.createFromBuffer(Buffer.from(iconBytes)) : nativeImage.createEmpty();
     const s = icon.getSize();
-    if (icon.isEmpty()) icon = nativeImage.createFromPath(path.join(__dirname, 'cutout', 'icons', 'icon-48.png'));
-    else if (s.width > 96 || s.height > 96) icon = icon.resize(s.width >= s.height ? { width: 96 } : { height: 96 });
+    if (icon.isEmpty() || s.width > 96 || s.height > 96) icon = nativeImage.createFromPath(path.join(__dirname, 'cutout', 'icons', 'icon-48.png'));
     e.sender.startDrag({ file, icon });
   } catch (_) { /* ignore: the drag simply doesn't start */ }
 });

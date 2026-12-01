@@ -34,6 +34,6 @@ contextBridge.exposeInMainWorld('cutoutNative', {
   skipUpdate: () => ipcRenderer.send('update:skip'),
   /** Restart to Update: closes the window (asking about unsaved changes), installs, starts again. */
   restartToUpdate: () => ipcRenderer.send('update:restart'),
-  /** Starts an OS drag of a PNG file. Call from dragstart (after preventDefault). */
-  startDrag: (name, bytes) => ipcRenderer.send('drag:start', name, bytes),
+  /** Starts an OS drag of a PNG file; icon: a small PNG of it for the pointer (at most 96 px). */
+  startDrag: (name, bytes, icon) => ipcRenderer.send('drag:start', name, bytes, icon),
 });

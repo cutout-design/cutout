@@ -236,6 +236,22 @@ window.hardeningTests = async () => {
       await wait(20);
       check('...and undo goes all the way back exactly', hash(l().canvas) === original);
     }
+
+    /* ---------- Layer rows: the PNG for dragging out is made only once a pressed row moves.
+     * (No dragstart here: in the desktop app it would start a real system drag.) */
+    {
+      red = await setup();
+      const row = () => document.querySelector(`.layer[data-id="${red().id}"]`);
+      const at = el => { const r = el.getBoundingClientRect(); return { clientX: r.left + 20, clientY: r.top + r.height / 2 }; };
+      const p = (type, el, o = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, ...at(el), ...o }));
+      const before = C.dragOutPrepared();
+      p('pointerdown', row()); p('pointerup', row()); await wait(20);
+      check('pressing a layer row doesn\'t prepare a PNG', C.dragOutPrepared() === before && before !== red().canvas);
+      const r0 = at(row());
+      p('pointerdown', row()); p('pointermove', row(), { clientX: r0.clientX + 6, clientY: r0.clientY + 1 }); await wait(20);
+      check('...moving it with the button down does', C.dragOutPrepared() === red().canvas);
+      p('pointerup', row()); await wait(20);
+    }
   } catch (e) {
     check('the suite ran without an error', false, e && e.stack || String(e));
   }

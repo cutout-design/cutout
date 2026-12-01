@@ -164,7 +164,7 @@
     /** Desktop app on Mac: Edit menu commands (undo / redo / selectAll) for the page. */
     onMenuCommand(cb) { if (Native && Native.onMenuCommand) Native.onMenuCommand(cb); },
     /** Desktop app: drag a PNG out as a real file. Call from dragstart with bytes prepared earlier. */
-    startDragOut(name, pngBytes) { if (Native) Native.startDrag(name, pngBytes); },
+    startDragOut(name, pngBytes, iconBytes) { if (Native) Native.startDrag(name, pngBytes, iconBytes); },
     /** Installed desktop app: updates from GitHub Releases (see main.js). The browser version is
      *  always the latest, so it has none. → Promise<boolean> */
     updateSupported: Native && Native.updateSupported ? Native.updateSupported().catch(() => false) : Promise.resolve(false),
@@ -4244,25 +4244,49 @@
   let dragLayerId = null;
   const clearDropMarks = () => $$('.layer', layersEl).forEach(x => x.classList.remove('drop-above', 'drop-below'));
   // Drag a row out of the window → drops the layer as a PNG file (folder, Desktop, other apps).
-  // The file is prepared on mouse-down so it's ready by the time the drag starts.
-  // Only the row last pressed is prepared, and its blob URL is released when another is: keeping one
+  // The PNG is prepared as soon as a pressed row starts to move (not on every press: a big layer takes
+  // a quarter second and tens of MB to encode, usually for a click that only selects it).
+  // Only the last row prepared is kept, and its blob URL is released when another is: keeping one
   // per canvas would hold a PNG of every version of every layer in memory until the app closes.
-  let dragOut = null; // { canvas, url, bytes }
+  let dragOut = null; // { canvas, url, bytes, done: Promise<prep | null> }
+  function prepareDragOut(l) {
+    if (dragOut && dragOut.canvas === l.canvas) return dragOut.done;
+    if (dragOut && dragOut.url) URL.revokeObjectURL(dragOut.url);
+    const prep = dragOut = { canvas: l.canvas, url: null, bytes: null };
+    prep.done = canvasToBlob(forOutput(prep.canvas), 'image/png').then(async b => {
+      if (dragOut !== prep) return null; // another row was prepared meanwhile
+      prep.url = URL.createObjectURL(b);
+      if (Platform.isNative) prep.bytes = new Uint8Array(await b.arrayBuffer());
+      return dragOut === prep ? prep : null;
+    }).catch(() => null);
+    return prep.done;
+  }
+  /** A small picture of the layer (at most 96 px) for the desktop app's drag icon, as PNG bytes. */
+  function dragIcon(canvas) {
+    const k = Math.min(1, 96 / Math.max(canvas.width, canvas.height));
+    const c = makeCanvas(Math.max(1, Math.round(canvas.width * k)), Math.max(1, Math.round(canvas.height * k)), 'srgb');
+    const g = ctx2d(c); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, c.width, c.height);
+    const s = atob(c.toDataURL('image/png').split(',')[1]);
+    return Uint8Array.from(s, ch => ch.charCodeAt(0));
+  }
   // Desktop app: the drag is a real OS file drag, so it comes back into the window as a file drag.
   // nativeDragId marks it as our own layer: reorder in the Layers panel, ignore on the canvas.
   let nativeDragId = null;
   document.addEventListener('pointerdown', () => { nativeDragId = null; }, true);
+  let rowPress = null; // { l, x, y } while a layer row is pressed
+  let buttonHeld = false; // (a desktop drag waiting for its PNG starts only if the button still is)
   layersEl.addEventListener('pointerdown', e => {
     const li = e.target.closest('.layer'), l = li && getLayer(+li.dataset.id);
-    if (!l || (dragOut && dragOut.canvas === l.canvas)) return;
-    if (dragOut && dragOut.url) URL.revokeObjectURL(dragOut.url);
-    const prep = dragOut = { canvas: l.canvas, url: null, bytes: null };
-    canvasToBlob(forOutput(prep.canvas), 'image/png').then(b => {
-      if (dragOut !== prep) return; // another row was pressed meanwhile
-      prep.url = URL.createObjectURL(b);
-      if (Platform.isNative) b.arrayBuffer().then(buf => { if (dragOut === prep) prep.bytes = new Uint8Array(buf); });
-    }, () => {});
+    rowPress = l && e.button === 0 ? { l, x: e.clientX, y: e.clientY } : null;
+    buttonHeld = !!rowPress;
   });
+  layersEl.addEventListener('pointermove', e => {
+    if (!rowPress || !(e.buttons & 1) || !can('dragOut')) return;
+    if (Math.abs(e.clientX - rowPress.x) + Math.abs(e.clientY - rowPress.y) < 2) return;
+    prepareDragOut(rowPress.l);
+    rowPress = null;
+  });
+  for (const type of ['pointerup', 'mouseup', 'pointercancel']) window.addEventListener(type, () => { rowPress = null; if (type !== 'pointercancel') buttonHeld = false; }, true);
   layersEl.addEventListener('dragstart', e => {
     const li = e.target.closest('.layer');
     if (!li) return;
@@ -4274,11 +4298,16 @@
     if (l && can('dragOut')) {
       const name = (l.name || 'layer').replace(/[\\/:*?"<>|]/g, '-');
       const ready = dragOut && dragOut.canvas === l.canvas ? dragOut : null;
-      const bytes = Platform.isNative && ready && ready.bytes;
-      if (bytes) {
+      if (Platform.isNative) {
+        // A real file drag, started by the app once the PNG is ready (usually it already is). If the
+        // button was let go meanwhile, no drag: started then, Windows would drop the file at once
+        // wherever the pointer is.
         e.preventDefault();
         nativeDragId = dragLayerId;
-        Platform.startDragOut(`${name}.png`, bytes);
+        const icon = dragIcon(l.canvas), id = dragLayerId;
+        const go = prep => { if (prep && prep.bytes && buttonHeld && nativeDragId === id) Platform.startDragOut(`${name}.png`, prep.bytes, icon); };
+        if (ready && ready.bytes) go(ready);
+        else prepareDragOut(l).then(go);
         return;
       }
       // A self-contained data URL (made once per drag): for apps like Figma that take images dragged
@@ -4411,5 +4440,5 @@
   window.addEventListener('error', onUncaught);
   window.addEventListener('unhandledrejection', onUncaught);
 
-  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent, dragOutPrepared: () => (dragOut ? dragOut.canvas : null) };
 })();
