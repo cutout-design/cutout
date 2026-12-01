@@ -142,3 +142,31 @@ window.hardeningTests = async () => {
   S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.changed();
   return results;
 };
+
+/* ---------- 6. Shrink to content doesn't keep replaced images alive. Two halves around a garbage
+ * collection that run.mjs asks the browser for (HeapProfiler.collectGarbage). */
+window.hardeningGcPrepare = async () => {
+  const C = window.Cutout, S = C.state, wait = ms => new Promise(r => setTimeout(r, ms));
+  const image = (w, h, color) => { const c = C.makeCanvas(w, h), g = C.ctx2d(c); g.fillStyle = color; g.fillRect(0, 0, w, h); return c; };
+  const key = (k, o = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, bubbles: true, cancelable: true, ...o }));
+  S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; C.setTool('pointer'); C.changed();
+  C.addImageLayer(image(400, 300, '#ffffff'), 'Paper'); await wait(20);
+  C.addImageLayer(image(60, 60, '#ff0000'), 'Red', { x: 20, y: 20 }); await wait(20);
+  const paper = S.layers.find(l => l.name === 'Paper');
+  window.__oldPaper = new WeakRef(paper.canvas);
+  C.shrinkToContent(); await wait(20); // remembers the layers' canvases for "already fits"
+  const fitted = !!S.sel;
+  C.shrinkToContent(); await wait(20);
+  const fits = /already fits/.test(document.querySelector('#toast').textContent);
+  // Replace the paper's canvas (flip), then let undo shrink the old one to a patch
+  S.sel = null; S.selected = new Set([paper.id]); S.active = paper.id; C.changed();
+  key('H', { shiftKey: true }); await wait(20);
+  C.compactHistory();
+  return { fitted, fits, replaced: S.layers.find(l => l.name === 'Paper').canvas !== window.__oldPaper.deref() };
+};
+window.hardeningGcCheck = () => {
+  const r = window.__oldPaper.deref() === undefined;
+  delete window.__oldPaper;
+  const S = window.Cutout.state; S.layers.length = 0; S.selected.clear(); S.active = null; S.sel = null; window.Cutout.changed();
+  return r;
+};

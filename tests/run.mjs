@@ -66,6 +66,16 @@ try {
       report(fn, await ev(`${fn}()`));
     } catch (e) { report(fn, [`FAIL  the suite stopped: ${e.message}`]); }
   }
+  if (wanted('hardening')) { // memory: needs a garbage collection between two page steps
+    try {
+      const out = [], check = (name, ok, info = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
+      const p = await ev('hardeningGcPrepare()');
+      check('Shrink to content still knows the selection already fits', p.fitted && p.fits, JSON.stringify(p));
+      await send('HeapProfiler.collectGarbage'); await wait(100); await send('HeapProfiler.collectGarbage');
+      check('...without keeping a replaced layer image in memory', p.replaced && await ev('hardeningGcCheck()'));
+      report('hardening (memory)', out);
+    } catch (e) { report('hardening (memory)', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
   if (wanted('figma')) {
     try {
       const figma = (await import('./figma.mjs')).default;

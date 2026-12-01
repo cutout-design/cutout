@@ -1190,7 +1190,7 @@
     const m2 = new Uint8Array(r.w * r.h);
     for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) m2[y * r.w + x] = mask[(y + y0) * w + x + x0];
     state.sel = selNormalize({ ...r, mask: m2, matte: s.matte });
-    lastShrink = { sel: state.sel, canvases: state.layers.map(l => l.canvas) };
+    lastShrink = shrinkMark();
     changed();
   }
 
@@ -1522,7 +1522,7 @@
       const o2 = loose && findObject(selFromRect(loose));
       if (o2 && typeof o2 !== 'string') {
         state.sel = selFromRect({ x: loose.x + o2.x0, y: loose.y + o2.y0, w: o2.x1 - o2.x0 + 1, h: o2.y1 - o2.y0 + 1 });
-        lastShrink = { sel: state.sel, canvases: state.layers.map(x => x.canvas) };
+        lastShrink = shrinkMark();
       }
     }
     changed();
@@ -1650,8 +1650,11 @@
 
   /** The last Shrink to content result, so running it again on it just says it fits (an object
    *  pressed against the scan's edge would otherwise lose a row to the edge peeling each time). */
+  // Held weakly: the layers' canvases once later edits replace them (each a whole image, while undo
+  // keeps only patches) must not stay in memory just to answer "already fits".
   let lastShrink = null;
-  const shrinkIsFresh = () => lastShrink && state.sel === lastShrink.sel && state.layers.length === lastShrink.canvases.length && state.layers.every((l, k) => l.canvas === lastShrink.canvases[k]);
+  const shrinkMark = () => ({ sel: state.sel && new WeakRef(state.sel), canvases: state.layers.map(l => new WeakRef(l.canvas)) });
+  const shrinkIsFresh = () => !!lastShrink && !!state.sel && state.sel === (lastShrink.sel && lastShrink.sel.deref()) && state.layers.length === lastShrink.canvases.length && state.layers.every((l, k) => l.canvas === lastShrink.canvases[k].deref());
 
   /* A host (the Figma plugin) sets artboard.origin = { x, y, sx, sy } when it opens an image: where
    * that image's top left now is on the artboard, and its scale. Artboard changes keep it current, so
@@ -4371,5 +4374,5 @@
   }
 
   // Handy for debugging from the console.
-  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent };
 })();
