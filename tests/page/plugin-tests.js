@@ -200,6 +200,28 @@ window.pluginTests = async () => {
     check('an image over 4096 px: Done asks before scaling it down', !!q && /This image is 4200 × 8 px\. Figma takes at most 4096 px on each side\./.test(q.textContent) && !last('done'), q ? q.querySelector('.note').textContent : 'no question');
     if (q) { q.close('no'); await wait(50); }
 
+    // A flattened result wider than 4096 px (a whole board): no question, it goes as full-size tiles of at
+    // most 4096 px; where a tile reaches 2 px into the next, only its fully opaque pixels are kept there
+    const alphaAt = async (bytes, x, y) => {
+      const b = await createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d'); g.drawImage(b, 0, 0);
+      return g.getImageData(x, y, 1, 1).data[3];
+    };
+    const wide = async (nodeId, name, x, paint) => ({ nodeId, name, kind: 'render', bytes: await png(80, 60, paint), rect: { x, y: 0, w: 40, h: 30 }, index: 0, px: null, tagged: false, w: 40, h: 30 });
+    const half = g => { g.fillStyle = 'rgb(200,30,40)'; g.fillRect(0, 0, 80, 30); g.fillStyle = 'rgba(200,30,40,0.5)'; g.fillRect(0, 30, 80, 30); }; // opaque on top, see-through below
+    await fromFigma({ type: 'openLayers', k: 2, union: { x: 0, y: 0, w: 2600, h: 30 }, parentId: '0:1', profile: 'SRGB',
+      layers: [await wide('4:1', 'Left', 0, picture(80, 60)), await wide('4:2', 'Seam', 2030, half), await wide('4:3', 'Right', 2560, picture(80, 60))] });
+    selectAll(); key('e', { ctrlKey: true }); await wait(50);
+    await done();
+    const dlt = last('doneLayers'), at = dlt && dlt.added[0], tl = (at && at.tiles) || [];
+    check('a flattened result over 4096 px: no question, it goes as tiles of at most 4096 px at full size', !$('dialog[open]') && !!at && !at.bytes && tl.length === 2 && tl[0].x === 0 && tl[0].w === 4096 && tl[1].x === 4094 && tl[1].w === 5200 - 4094 && tl.every(t => t.h === 60 && t.bytes[0] === 0x89) && Math.abs(at.density - 2) < 1e-9,
+      at ? tl.map(t => `${t.x} ${t.w}×${t.h}`).join(' / ') + ' density ' + at.density : (($('dialog[open] .note') || {}).textContent || sent.map(m => m.type).join()));
+    if ($('dialog[open]')) { $('dialog[open]').close('no'); await wait(50); }
+    if (tl.length === 2) {
+      const a1 = await alphaAt(tl[0].bytes, 4095, 10), a2 = await alphaAt(tl[0].bytes, 4095, 45), a3 = await alphaAt(tl[0].bytes, 4093, 45), a4 = await alphaAt(tl[1].bytes, 1, 45);
+      check('...the overlap keeps only opaque pixels; the next tile has them all', a1 === 255 && a2 === 0 && a3 > 100 && a3 < 160 && a4 > 100 && a4 < 160, `${a1} ${a2} ${a3} ${a4}`);
+    }
+
     // Cancel after an edit asks first; Keep editing keeps the window open
     $('.topbar button[title="Close without changes"]').click(); await wait(50);
     const q2 = $('dialog[open]');

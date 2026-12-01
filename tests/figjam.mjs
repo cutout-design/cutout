@@ -26,6 +26,8 @@ function stage(editorType = 'figjam') {
     insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
     appendChild(n) { this.insertChild(this.children.length, n); } };
   const page = { id: '0:1', type: 'PAGE', children: [section], selection: [],
+    insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); if (n.parent && n.parent !== this) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
+    appendChild(n) { this.insertChild(this.children.length, n); },
     findAllWithCriteria({ types }) { return section.children.filter(c => types.includes(c.type)); } };
   section.parent = page;
   const node = (type, props = {}) => {
@@ -81,6 +83,16 @@ function stage(editorType = 'figjam') {
     showUI() {}, ui: { postMessage(m) { calls.posted.push(m); }, onmessage: null, resize() {}, reposition() {}, getPosition() { return { canvasSpace: { x: 0, y: 0 }, windowSpace: { x: 0, y: 0 } }; } },
     closePlugin(m) { calls.closed = m === undefined ? '' : m; },
     commitUndo() { calls.undo++; },
+    // a group: its place is its children's top left; moving it moves them (the stage's containers sit at 0, 0)
+    group(nodes, parent) {
+      const g = node('GROUP', { children: [], blendMode: 'PASS_THROUGH',
+        get relativeTransform() { const x = Math.min(...this.children.map(c => c._t[0][2])), y = Math.min(...this.children.map(c => c._t[1][2])); return [[1, 0, x], [0, 1, y]]; },
+        set relativeTransform(t) { const o = this.relativeTransform; for (const c of this.children) c._t = [[1, 0, c._t[0][2] + t[0][2] - o[0][2]], [0, 1, c._t[1][2] + t[1][2] - o[1][2]]]; },
+        get absoluteTransform() { return this.relativeTransform; } });
+      for (const n of nodes) { if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = g; g.children.push(n); }
+      parent.appendChild(g); calls.groups = (calls.groups || []).concat(g);
+      return g;
+    },
   };
   const container = (props = {}) => node('SECTION', { noRender: true, children: [], ...props,
     insertChild(i, n) { const at = this.children.indexOf(n); if (at >= 0) this.children.splice(at, 1); n.parent = this; this.children.splice(Math.min(i, this.children.length), 0, n); },
@@ -326,6 +338,20 @@ export default async function figjamTests({ root }) {
     await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }]);
     const p = c.connectorEnd.position;
     check('...deleted: its connector stays loose at the turned side', k.removed && !c.connectorEnd.endpointNodeId && !!p && p.x === 250 && p.y === 300, JSON.stringify(c.connectorEnd));
+  }
+  {
+    // a result past Figma's 4096 px (a whole board flattened) goes as tiles at full resolution, one group
+    // in the section where the new image goes, each tile in its place (they overlap by 2 px, later on top)
+    const st = stage(), a = st.node('STICKY', { noRender: true, width: 200, height: 200, _t: [[1, 0, 100], [0, 1, 50]] }); st.section.appendChild(a);
+    await run(code, st, [a]);
+    const m = st.calls.posted[0], o = m.layers[0];
+    const tiles = [{ x: 0, y: 0, w: 4096, h: 3000, bytes: [1] }, { x: 4094, y: 0, w: 906, h: 3000, bytes: [2] }];
+    await layersDone(st, m, [{ nodeId: o.nodeId, opened: o, action: 'remove' }], [{ id: 5, name: 'Board', x: 0, y: 0, w: 5000, h: 3000, visible: true, tiles, density: 2, from: [o.nodeId] }], ['new:5']);
+    const g = (st.calls.groups || [])[0], kids = g ? g.children : [], ux = m.union.x, uy = m.union.y;
+    check('a result wider than 4096 px goes back as a group of full-size tiles in the section', !!g && g.parent === st.section && g.name === 'Board' && kids.length === 2 && kids.every(c => c.type === 'RECTANGLE' && c.fills[0].type === 'IMAGE'),
+      g ? `${g.parent && g.parent.id} ${g.name} ${kids.length}` : 'no group');
+    check('...each tile in its place, at its own size (2 image px per board px)', kids.length === 2 && kids[0].x === ux && kids[0].y === uy && kids[0].width === 2048 && kids[1].x === ux + 2047 && kids[1].width === 453 && kids[1].height === 1500,
+      kids.map(c => `${c.x},${c.y} ${c.width}x${c.height}`).join(' / '));
   }
   {
     const st = stage(), img = st.image(0, 0, 480, 300), n = st.node('STICKY', { noRender: true }); st.section.appendChild(n);

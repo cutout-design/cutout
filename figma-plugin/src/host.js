@@ -224,12 +224,37 @@
     for (let i = 0; i < da.length; i++) if (da[i] !== db[i]) return false;
     return true;
   }
-  /** A canvas ready for Figma (scaled down past 4096 px, after asking) and how dense it is: image
-   *  pixels per Figma pixel, so Original size later knows its 100%. */
-  async function encodeFor(c, figmaW) {
-    const m = Math.max(c.width, c.height);
+  /** A canvas ready for Figma and how dense it is: image pixels per Figma pixel, so Original size later
+   *  knows its 100%. Figma takes images up to 4096 px a side: past that, a photo's own fill is scaled
+   *  down (after asking), and anything else goes as tiles (tiled: true), each its own image, all at
+   *  full resolution: { tiles: [{ x, y, w, h, bytes }] } in the canvas's pixels. */
+  async function encodeFor(c, figmaW, tiled = false) {
+    const density = c.width / figmaW, m = Math.max(c.width, c.height);
+    if (m > 4096 && tiled) return { tiles: await tile(c), density };
     if (m > 4096) c = P.resample(c, c.width * 4096 / m, c.height * 4096 / m);
-    return { bytes: new Uint8Array(await (await P.canvasToBlob(c, 'image/png')).arrayBuffer()), density: c.width / figmaW };
+    return { bytes: await png(c), density: c.width / figmaW };
+  }
+  const png = async c => new Uint8Array(await (await P.canvasToBlob(c, 'image/png')).arrayBuffer());
+  /** Tiles of at most 4096 px a side. Each reaches OVERLAP px into the tiles right of and below it (which
+   *  lie above it in Figma) with only its fully opaque pixels there: two images meeting at a fraction of
+   *  a pixel leave a faint line where both are part-covered, and an opaque pixel under its own copy
+   *  hides it without changing anything (a see-through one would be drawn twice, so it isn't kept). */
+  const OVERLAP = 2;
+  async function tile(c) {
+    const step = 4096 - OVERLAP, out = [];
+    for (let y = 0; y < c.height; y += step) for (let x = 0; x < c.width; x += step) {
+      const w0 = Math.min(step, c.width - x), h0 = Math.min(step, c.height - y);
+      const w = Math.min(w0 + OVERLAP, c.width - x), h = Math.min(h0 + OVERLAP, c.height - y);
+      const t = P.makeCanvas(w, h), g = P.ctx2d(t);
+      g.drawImage(c, -x, -y);
+      if (w > w0 || h > h0) {
+        const id = g.getImageData(0, 0, w, h), d = id.data;
+        for (let py = 0; py < h; py++) for (let px = py < h0 ? w0 : 0; px < w; px++) { const i = (py * w + px) * 4; if (d[i + 3] < 255) d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; }
+        g.putImageData(id, 0, 0);
+      }
+      out.push({ x, y, w, h, bytes: await png(t) });
+    }
+    return out;
   }
 
   /** Done for a layers document: what each Cutout layer means for its Figma layer. Untouched layers
@@ -250,7 +275,8 @@
     const M = multi, k = M.k, ops = [], added = [], order = [];
     // (only layers whose pixels go to Figma: one only resized, Original size say, uploads nothing)
     const uploads = doc.layers.filter(l => { if (!l.visible) return false; const s = M.src.get(l.id); return !s || l.flattened || !samePixels(s.opened.kind === 'image' ? l.src || l.canvas : l.canvas, s.canvas); }); // (a resized rendered layer is uploaded)
-    if (!(await scaleDownOk(uploads.map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
+    // (only a photo going back into its own fill is scaled down; anything else bigger goes as tiles)
+    if (!(await scaleDownOk(uploads.filter(l => { const s = M.src.get(l.id); return s && s.opened.kind === 'image'; }).map(l => ({ name: l.name, w: l.canvas.width, h: l.canvas.height }))))) return;
     const o = doc.artboard.origin || { x: 0, y: 0, sx: 1, sy: 1 };
     const toOrig = l => ({ x: (l.x - o.x) / o.sx, y: (l.y - o.y) / o.sy, w: l.canvas.width / o.sx, h: l.canvas.height / o.sy });
     const near = (a, b) => Math.abs(a - b) < 0.5;
@@ -262,7 +288,7 @@
         if (!l.visible) continue;
         // from: the Figma layers it was flattened from (code.js moves their FigJam connectors to it)
         const from = (l.mergedFrom || []).map(id => M.src.get(id)).filter(Boolean).map(s => s.opened.nodeId);
-        added.push({ id: l.id, name: l.name, x: g.x, y: g.y, w: g.w, h: g.h, visible: true, from, ...(await encodeFor(l.canvas, g.w / k)) });
+        added.push({ id: l.id, name: l.name, x: g.x, y: g.y, w: g.w, h: g.h, visible: true, from, ...(await encodeFor(l.canvas, g.w / k, true)) });
         order.push('new:' + l.id);
         continue;
       }
@@ -284,7 +310,7 @@
       const same = !sized && !l.flattened && samePixels(l.src || l.canvas, s.canvas);
       if (same && !moved && l.visible) ops.push({ ...base, action: 'keep' });
       else if (same) ops.push({ ...base, action: 'move' });
-      else ops.push({ ...base, action: 'replace', ...(await encodeFor(l.canvas, g.w / k)) });
+      else ops.push({ ...base, action: 'replace', ...(await encodeFor(l.canvas, g.w / k, true)) });
     }
     // the layers from Figma in their opened order (bottom → top), to see whether Cutout reordered them
     // (as layers.js sorts them: the main parent's first, then the others, each by index)

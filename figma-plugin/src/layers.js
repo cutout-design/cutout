@@ -127,7 +127,7 @@ function moveEnds(links, n, to) {
       const p = onCanvas(n, l.e.position), q = apply(inv(six(to.absoluteTransform)), p.x, p.y);
       if (set({ endpointNodeId: to.id, position: q })) continue;
     }
-    if (!set({ endpointNodeId: to.id, magnet: l.direct && l.e.magnet ? l.e.magnet : 'AUTO' })) set({ endpointNodeId: to.id, magnet: 'AUTO' });
+    if (!set({ endpointNodeId: to.id, magnet: l.direct && l.e.magnet ? l.e.magnet : 'AUTO' }) && !set({ endpointNodeId: to.id, magnet: 'AUTO' })) { set({ position: endPoint(l) }); l.loose = true; } // (can't join it: loose where it was)
   }
 }
 const hasBackgroundBlur = n => 'effects' in n && n.effects.some(e => e.visible !== false && e.type === 'BACKGROUND_BLUR');
@@ -181,6 +181,23 @@ function imageRect(bytes, r, name) {
   rect.resizeWithoutConstraints(Math.max(0.01, r.w), Math.max(0.01, r.h));
   rect.fills = [{ type: 'IMAGE', scaleMode: 'CROP', imageTransform: STRETCH, imageHash: hash }];
   return { rect, hash };
+}
+/** The image for Cutout's pixels at canvas rectangle r: one image layer (tagged with its density), or,
+ *  past Figma's 4096 px, a group of image tiles at full resolution (host.js tile(): each tile's place
+ *  in the canvas's pixels; the tiles overlap a little, later ones on top). Built on the page, where
+ *  nothing lays them out; the caller moves it into place. */
+function imageOf(data, r, name) {
+  if (!data.tiles) { const { rect, hash } = imageRect(data.bytes, r, name); tag(rect, hash, data.density); return rect; }
+  const page = figma.currentPage, d = data.density, parts = [];
+  for (const t of data.tiles) {
+    const tr = { x: r.x + t.x / d, y: r.y + t.y / d, w: t.w / d, h: t.h / d }, { rect } = imageRect(t.bytes, tr, `${name || 'Layer'} ${parts.length + 1}`);
+    page.appendChild(rect);
+    placeAbs(rect, page, tr);
+    parts.push(rect);
+  }
+  const g = figma.group(parts, page);
+  g.name = name || 'Layer';
+  return g;
 }
 /** In auto layout, a frame of the old layer's own size keeps its slot; the image floats in it at r. */
 function slotFrame(n, child, r) {
@@ -343,8 +360,7 @@ async function putBackLayers(msg) {
       continue;
     }
     // 'replace': a rendered layer whose pixels changed becomes an image layer in its place
-    const { rect, hash } = imageRect(op.bytes, r, n.name);
-    tag(rect, hash, op.density);
+    const rect = imageOf(op, r, n.name);
     let stand = rect;
     if (flow) {
       stand = slotFrame(n, rect, r);
@@ -365,8 +381,7 @@ async function putBackLayers(msg) {
   if (top < 0) top = hi < 0 ? Math.min(msg.topIndex, parent.children.length - 1) : (anchor && !anchor.removed && anchor.parent === parent ? parent.children.indexOf(anchor) : parent.children.length) - 1;
   const mergedInto = new Map(); // opened node id → the new image it was flattened into in Cutout
   for (const a of added) {
-    const r = toCanvas(a.x, a.y, a.w, a.h), { rect, hash } = imageRect(a.bytes, r, a.name);
-    tag(rect, hash, a.density);
+    const r = toCanvas(a.x, a.y, a.w, a.h), rect = imageOf(a, r, a.name);
     parent.insertChild(Math.min(++top, parent.children.length), rect);
     if ('layoutMode' in parent && parent.layoutMode !== 'NONE') rect.layoutPositioning = 'ABSOLUTE';
     placeAbs(rect, parent, r);
