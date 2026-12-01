@@ -26,7 +26,7 @@ swap(/\s*<img src="icons\/icon-256\.png"[^>]*>/, '', 'the About icon');
 swap(/\s*<p class="note"><a id="aboutGuide"[^\n]*<\/p>/, '', 'the About links');
 swap(/<script src="theme.js"><\/script>/, script('theme.js', app('theme.js')), 'theme.js');
 swap(/<link rel="stylesheet" href="styles.css">/, style('styles.css', app('styles.css')) + '\n' + style('host.css', own('host.css')), 'styles.css');
-for (const f of ['version.js', 'fill.js', 'pixels.js', 'scan.js']) swap(new RegExp(`<script src="${f.replace('.', '\\.')}"></script>`), script(f, app(f)), f);
+for (const f of ['version.js', 'fill.js', 'pixels.js', 'scan.js', 'snap.js', 'expr.js']) swap(new RegExp(`<script src="${f.replace('.', '\\.')}"></script>`), script(f, app(f)), f);
 // the host object (host-pre.js) has to exist before app.js runs
 swap(/<script src="app\.js"><\/script>/, script('host-pre.js', own('host-pre.js')) + '\n' + script('app.js', app('app.js')), 'app.js');
 swap(/<\/body>/, script('host.js', own('host.js')) + '\n</body>', 'body end');

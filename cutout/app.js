@@ -42,6 +42,8 @@
     smartFillRegion, runPatchFill, cancelPatchFill, imageData,
   } = window.CutoutPixels;
   const Scan = window.CutoutScan; // finding an object on a plain background (cutout/scan.js)
+  const Snap = window.CutoutSnap, { bestSnap, existingGaps, spacingSnap, gapGuides, crossMid } = Snap; // snapping and spacing guides (cutout/snap.js)
+  const { evalExpr } = window.CutoutExpr; // number-field math (cutout/expr.js)
 
   /* ======================================================================
    * Platform (file + clipboard I/O)
@@ -2031,89 +2033,13 @@
   let guides = [];              // [{ axis: 'x'|'y', v, a, b }] lines to draw while dragging
   /** Edges + centers of the artboard and every visible layer not being dragged. */
   function snapTargets(exclude) {
-    const xs = [], ys = [], A = state.artboard;
-    const add = r => {
-      xs.push({ v: r.x, r }, { v: r.x + r.w / 2, r }, { v: r.x + r.w, r });
-      ys.push({ v: r.y, r }, { v: r.y + r.h / 2, r }, { v: r.y + r.h, r });
-    };
-    add({ x: 0, y: 0, w: A.w, h: A.h });
-    for (const l of state.layers) if (l.visible && !exclude.has(l.id)) add(layerRect(l));
-    return { xs, ys };
-  }
-  /** Closest target to any of the moving values, within thr. → { delta, v, r } or null */
-  function bestSnap(vals, targets, thr) {
-    let best = null;
-    for (const m of vals) {
-      for (const t of targets) {
-        const dd = t.v - m;
-        if (Math.abs(dd) <= thr && (!best || Math.abs(dd) < Math.abs(best.delta))) best = { delta: dd, v: t.v, r: t.r };
-      }
-    }
-    return best;
+    return Snap.snapTargets(state.artboard, state.layers.filter(l => l.visible && !exclude.has(l.id)).map(layerRect));
   }
   /* ---------- equal-spacing snapping (Figma's pink distance markers)
-   * axis 'x' = spacing along a row (horizontal gaps), 'y' = along a column (vertical gaps). */
+   * axis 'x' = spacing along a row (horizontal gaps), 'y' = along a column (vertical gaps).
+   * The finding is in cutout/snap.js (bestSnap, existingGaps, spacingSnap, gapGuides); the drags that
+   * use it and the drawing of the guides are here. */
   const GAP_COLOR = '#E8449B';
-  const AX = { x: { p: 'x', s: 'w', cp: 'y', cs: 'h' }, y: { p: 'y', s: 'h', cp: 'x', cs: 'w' } };
-  /** Do a and b overlap across the axis (i.e. sit in the same row / column)? */
-  function crossOverlap(a, b, axis) {
-    const { cp, cs } = AX[axis];
-    return Math.min(a[cp] + a[cs], b[cp] + b[cs]) - Math.max(a[cp], b[cp]) > 0;
-  }
-  function crossMid(a, b, axis) {
-    const { cp, cs } = AX[axis];
-    return (Math.max(a[cp], b[cp]) + Math.min(a[cp] + a[cs], b[cp] + b[cs])) / 2;
-  }
-  /** Gaps between neighbouring layers in the same row/column (nothing in between). */
-  function existingGaps(rects, axis) {
-    const { p, s } = AX[axis], out = [];
-    for (const a of rects) {
-      for (const b of rects) {
-        if (a === b || !crossOverlap(a, b, axis)) continue;
-        const g = b[p] - (a[p] + a[s]);
-        if (g <= 0) continue;
-        const blocked = rects.some(c => c !== a && c !== b && c[p] >= a[p] + a[s] && c[p] + c[s] <= b[p] && crossOverlap(c, a, axis) && crossOverlap(c, b, axis));
-        if (!blocked) out.push({ g, a, b });
-      }
-    }
-    return out;
-  }
-  /** Best equal-spacing position for the moving box on one axis. → { delta, kind, L, R, ref } or null */
-  function spacingSnap(axis, box, rects, gaps, thr) {
-    const { p, s } = AX[axis];
-    let L = null, R = null; // nearest neighbours before / after the box, in the same row/column
-    for (const r of rects) {
-      if (!crossOverlap(r, box, axis)) continue;
-      if (r[p] + r[s] <= box[p] + thr && (!L || r[p] + r[s] > L[p] + L[s])) L = r;
-      if (r[p] >= box[p] + box[s] - thr && (!R || r[p] < R[p])) R = r;
-    }
-    const cands = [];
-    if (L && R) { // centered between two: equal gaps on both sides
-      const g = (R[p] - (L[p] + L[s]) - box[s]) / 2;
-      if (g > 0) cands.push({ v: L[p] + L[s] + g, kind: 'between', L, R });
-    }
-    for (const G of gaps) { // same gap as an existing pair
-      if (L && G.a !== L) cands.push({ v: L[p] + L[s] + G.g, kind: 'after', L, ref: G });
-      if (R && G.b !== R) cands.push({ v: R[p] - G.g - box[s], kind: 'before', R, ref: G });
-    }
-    let best = null;
-    for (const c of cands) {
-      const dd = c.v - box[p];
-      if (Math.abs(dd) <= thr && (!best || Math.abs(dd) < Math.abs(best.delta))) best = { ...c, delta: dd };
-    }
-    return best;
-  }
-  /** Pink markers for a spacing snap, measured against the final (rounded) box. */
-  function gapGuides(axis, sp, box) {
-    const { p, s } = AX[axis], out = [];
-    const seg = (a, b, at) => ({ type: 'gap', axis, a, b, at, label: Math.round(b - a) });
-    // The new gap(s) next to the moving box…
-    if (sp.kind === 'between' || sp.kind === 'after') out.push(seg(sp.L[p] + sp.L[s], box[p], crossMid(sp.L, box, axis)));
-    if (sp.kind === 'between' || sp.kind === 'before') out.push(seg(box[p] + box[s], sp.R[p], crossMid(box, sp.R, axis)));
-    // …and the existing gap it matches.
-    if (sp.ref) out.push(seg(sp.ref.a[p] + sp.ref.a[s], sp.ref.b[p], crossMid(sp.ref.a, sp.ref.b, axis)));
-    return out;
-  }
 
   /** Screen rects of the spacing handles: one pink pill per gap of the selected row/column. */
   function gapHandles() {
@@ -3508,50 +3434,7 @@
   /* ---------- number fields with Sketch-style math
    * "60/2" → 30 · "(100+20)*2" → 240 · leading operator is relative: "*2", "/2", "+10"
    * "50%" → 50% of the current value · ↑/↓ nudge by 1, Shift+↑/↓ by 10.
-   * A tiny parser (numbers, + − * /, parentheses) — never eval(). */
-  function evalExpr(str, cur) {
-    let s = String(str).trim().replace(/[×x]/g, '*').replace(/÷/g, '/').replace(/,/g, '.');
-    if (!s) return NaN;
-    if (/^[*/+]/.test(s)) s = `(${cur})${s}`;
-    s = s.replace(/(\d*\.?\d+)\s*%/g, (_, n) => `(${cur}*${n}/100)`);
-    if (!/^[\d+\-*/().\s]+$/.test(s)) return NaN;
-    let i = 0;
-    const peek = () => { while (s[i] === ' ') i++; return s[i]; };
-    const num = () => {
-      peek();
-      const m = /^\d*\.?\d+/.exec(s.slice(i));
-      if (!m) throw new Error('number expected');
-      i += m[0].length;
-      return parseFloat(m[0]);
-    };
-    const factor = () => {
-      const c = peek();
-      if (c === '-') { i++; return -factor(); }
-      if (c === '+') { i++; return factor(); }
-      if (c === '(') { i++; const v = expr(); if (peek() !== ')') throw new Error(') expected'); i++; return v; }
-      return num();
-    };
-    const term = () => {
-      let v = factor();
-      for (;;) {
-        const c = peek();
-        if (c === '*') { i++; v *= factor(); } else if (c === '/') { i++; v /= factor(); } else return v;
-      }
-    };
-    const expr = () => {
-      let v = term();
-      for (;;) {
-        const c = peek();
-        if (c === '+') { i++; v += term(); } else if (c === '-') { i++; v -= term(); } else return v;
-      }
-    };
-    try {
-      const v = expr();
-      return peek() === undefined && Number.isFinite(v) ? v : NaN;
-    } catch (_) {
-      return NaN;
-    }
-  }
+   * A tiny parser (numbers, + − * /, parentheses), never eval(): evalExpr in cutout/expr.js. */
   /** Wires a text field: math on Enter/blur, ↑/↓ nudging, select-all on focus. */
   function numField(el, getCur, apply) {
     el.addEventListener('focus', () => el.select());
