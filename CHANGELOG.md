@@ -2,7 +2,7 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
-## Unreleased
+## 2.2.0 (2026-12-01)
 
 - Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it. <!-- download -->
 - Smart fill rebuilds rounded corners, thin borders and divider lines in screenshots, so removing something that covers the edge of a card no longer leaves a notch or a lump.
