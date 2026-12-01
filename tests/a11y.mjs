@@ -12,6 +12,7 @@ export default async function a11yTests({ send, ev, wait }) {
   };
   const click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await wait(80); };
   const results = [];
+  const MAC_APP = process.platform === 'darwin'; // the real Mac app (not a Mac pretended on Windows or Linux)
   const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
   const focused = () => ev(`(() => { const a = document.activeElement; if (!a || a === document.body) return 'body'; return (a.id ? '#' + a.id : a.className ? a.tagName.toLowerCase() + '.' + String(a.className).split(' ')[0] : a.tagName.toLowerCase()) + (a.matches(':focus-visible') ? ' fv' : '') + ' ring=' + getComputedStyle(a).outlineStyle; })()`);
 
@@ -31,7 +32,9 @@ export default async function a11yTests({ send, ev, wait }) {
   await key('ArrowDown'); const a2 = await ev(`document.activeElement.textContent.trim()`);
   check('ArrowDown moves to the next item', /Light/.test(a2), a2);
   await key('ArrowUp'); await key('ArrowUp'); const a3 = await ev(`document.activeElement.textContent.trim()`);
-  check('ArrowUp wraps around to the last item', /About/.test(a3), a3);
+  // The last item: About Cutout, or on the Mac app (About is in the menu bar there) the color profile
+  const last = await ev(`[...document.querySelectorAll('#menu [role^=menuitem]')].at(-1).textContent.trim()`);
+  check('ArrowUp wraps around to the last item', a3 === last && (MAC_APP || /About/.test(a3)), a3);
   await key('Escape'); const f2 = await focused();
   st = await ev(`JSON.stringify({ open: !document.querySelector('#menu').hidden, exp: document.querySelector('#appMenu').getAttribute('aria-expanded') })`); o = JSON.parse(st);
   check('Esc closes it and focus returns to the button', !o.open && o.exp === 'false' && /^#appMenu/.test(f2), f2 + ' ' + st);
@@ -67,11 +70,12 @@ export default async function a11yTests({ send, ev, wait }) {
   o = JSON.parse(st);
   check('Menu key on the canvas opens the layer menu, first item focused', o.open && /Copy/.test(o.first) && o.items.includes('Duplicate'), st);
   await key('Escape');
-  // 7b. Shift+F10 does the same; with nothing selected it's the artboard's menu
+  // 7b. Shift+F10 does the same; with nothing selected it's the artboard's menu. Macs have no Shift+F10
+  // (Chromium sends no contextmenu for it there): Control+Return is Cutout's key for it on a Mac.
   await ev(`window.Cutout.state.selected.clear(); window.Cutout.state.active = null; window.Cutout.changed(); document.querySelector('#view').focus()`);
-  await key('F10', 8);
+  if (MAC_APP) await key('Enter', 2); else await key('F10', 8);
   st = await ev(`JSON.stringify({ open: !document.querySelector('#menu').hidden, first: document.activeElement.textContent.trim().slice(0, 20), inMenu: document.querySelector('#menu').contains(document.activeElement) })`);
-  check('Shift+F10 opens the artboard menu with its first item focused', JSON.parse(st).open && JSON.parse(st).inMenu && /Copy artboard/.test(JSON.parse(st).first), st);
+  check((MAC_APP ? 'Control+Return' : 'Shift+F10') + ' opens the artboard menu with its first item focused', JSON.parse(st).open && JSON.parse(st).inMenu && /Copy artboard/.test(JSON.parse(st).first), st);
   await key('Escape');
   // 7c. Tab to a button, then use the mouse on another button: Space pans again (doesn't press the first)
   await ev(`document.activeElement.blur()`); await key('Tab');
@@ -114,8 +118,14 @@ export default async function a11yTests({ send, ev, wait }) {
   st = await ev(`JSON.stringify([...document.querySelectorAll('#tools [data-tool]')].map(b => b.dataset.tool + '=' + b.getAttribute('aria-pressed')))`);
   check('tool buttons say which is pressed', /marquee=true/.test(st) && /pointer=false/.test(st), st);
   await ev(`window.Cutout.setTool('pointer')`);
-  const ann = await ev(`(async () => { const r = []; for (let i = 0; i < 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true })); await new Promise(z => setTimeout(z, 20)); r.push(document.querySelector('#announce').textContent); await new Promise(z => setTimeout(z, 150)); r.push(document.querySelector('#announce').textContent); } return r.join(' / '); })()`);
-  check('messages reach the screen reader each time (emptied, then said)', /^ \/ .+ \/  \/ .+$/.test(ann), ann);
+  // Every change of the live region is recorded (Copy is async, slower on some machines, so sampling at a
+  // fixed time read the previous message): each copy must empty it and then say the message.
+  const ann = await ev(`(async () => { const a = document.querySelector('#announce'), r = [a.textContent];
+    const mo = new MutationObserver(() => r.push(a.textContent)); mo.observe(a, { childList: true, characterData: true, subtree: true });
+    for (let i = 0; i < 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true })); await new Promise(z => setTimeout(z, 400)); }
+    mo.disconnect(); return r; })()`);
+  const said = ann.filter((t, i) => i > 0 && t && !ann[i - 1]).length;
+  check('messages reach the screen reader each time (emptied, then said)', said === 2 && ann.at(-1), ann.join(' / '));
   const unnamed = await ev(`JSON.stringify([...document.querySelectorAll('button, input:not([type=hidden]):not(#fileInput), select')].filter(el => el.offsetParent !== null || el.closest('.opt')).filter(el => { const n = el.getAttribute('aria-label') || el.title || (el.labels && [...el.labels].map(l => l.textContent.trim()).join('')) || el.textContent.trim() || el.placeholder; return !n; }).map(el => el.outerHTML.slice(0, 80)))`);
   check('every visible control has a name', unnamed === '[]', unnamed);
   // A tooltip (title) alone is not a proper label for a form field; dialogs included

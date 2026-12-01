@@ -57,7 +57,10 @@ export default async function updateTests({ electron, here, wait }) {
     const until = async (expr, ms = 15000) => { for (let t = 0; t < ms; t += 200) { if (await ev(expr).catch(() => false)) return true; await wait(200); } return false; };
     const openDialog = () => ev(`(() => { const d = document.querySelector('dialog[open]'); return d ? d.id + ': ' + d.querySelector('h2').textContent + ' | ' + d.querySelector('.note').textContent : ''; })()`);
     const press = label => ev(`[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
-    const menuItem = label => ev(`(async () => { document.querySelector('#appMenu').click(); await new Promise(r => setTimeout(r, 50));
+    // On the Mac, Check for Updates is in the menu bar (Cutout → Check for Updates), which harness.js clicks.
+    const menuItem = process.platform === 'darwin'
+      ? label => ev(`console.log('cutout-test:menu ' + ${JSON.stringify(label)}), true`)
+      : label => ev(`(async () => { document.querySelector('#appMenu').click(); await new Promise(r => setTimeout(r, 50));
       const it = [...document.querySelectorAll('#menu [role^=menuitem]')].find(b => b.textContent.includes(${JSON.stringify(label)}));
       if (it) it.click(); else document.querySelector('#appMenu').click(); return !!it; })()`);
     for (let i = 0; i < 50 && !(await ev('!!window.Cutout').catch(() => false)); i++) await wait(200);

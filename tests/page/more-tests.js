@@ -181,7 +181,10 @@ window.moreTests = async () => {
     key('e', { ctrlKey: true, shiftKey: true }); await wait(20);
     check('Ctrl+Shift+E does nothing', S.layers.length === 4 && !document.querySelector('dialog[open]'));
 
-    // About Cutout links to the privacy page (app stores ask for a link in the app); OK has the focus
+    // About Cutout links to the privacy page (app stores ask for a link in the app); OK has the focus.
+    // Not in the Mac app: its About is the system's window (Cutout → About Cutout), and Help has the links.
+    if (/mac/i.test(navigator.platform) && window.cutoutNative) results.push('      skipped on the Mac app: About is in the menu bar, not the Cutout menu');
+    else {
     $('#appMenu').click(); await wait(30);
     const about = [...document.querySelectorAll('#menu .menu-item')].find(b => b.getAttribute('aria-label') === 'About Cutout');
     if (about) about.click();
@@ -192,6 +195,7 @@ window.moreTests = async () => {
     check('About: User Guide links to the guide, on the line under the version', guide && guide.textContent === 'User Guide' && guide.href === 'https://cutout.design/guide/' && guide.target === '_blank' && guide.parentElement === link.parentElement && guide.parentElement !== $('#aboutVersion'), guide && guide.href);
     check('About: OK has the focus, so Enter closes it', document.activeElement === $('#dlgAbout button[value="ok"]'), document.activeElement && document.activeElement.outerHTML.slice(0, 60));
     $('#dlgAbout').close();
+    }
   } catch (e) {
     check('the suite ran to the end', false, e.message);
   } finally {
