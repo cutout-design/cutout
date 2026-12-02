@@ -15,6 +15,4 @@
   if (bar) document.documentElement.dataset.titlebar = bar[1];
   var mat = window.cutoutNative && /[?&]material=(mica|acrylic|flat)(&|$)/.exec(location.search);
   if (mat) document.documentElement.dataset.material = mat[1];
-  var lay = window.cutoutNative && /[?&]layout=(combined|cards|office)(&|$)/.exec(location.search);
-  if (lay) document.documentElement.dataset.layout = lay[1];
 })();

@@ -99,6 +99,41 @@ window.labelsTests = async () => {
     check('Mac title bar: theme.js reads ?titlebar=inline and ?titlebar=glass',
       got('?titlebar=inline') === 'inline' && got('?titlebar=glass') === 'glass' && got('?titlebar=other') === null && got('') === null,
       m ? m[1] : 'pattern not found');
+    // Windows 11: the material main.js passes as ?material=
+    const mm = /var mat = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src), mre = mm && new RegExp(mm[1]);
+    const gotM = q => { const r = mre && mre.exec(q); return r ? r[1] : null; };
+    check('Windows: theme.js reads ?material=mica, acrylic and flat, nothing else',
+      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=tabbed') === null,
+      mm ? mm[1] : 'pattern not found');
+
+    // Off the artboard, layers are drawn faint and the empty canvas keeps its own color (on Windows it is
+    // see-through: a wash over the whole outside made it look flat)
+    await setup(); C.setTool('pointer');
+    const aw = S.artboard.w, ah = S.artboard.h; // (the first image sets the artboard to its size)
+    S.layers[0].x = aw - 100; C.changed(); await wait(20); // the red block's right part off the artboard
+    const px = (x, y) => { C.render(); const p = at(x, y), r = R(); return [...vc.getContext('2d').getImageData(Math.round((p.x - r.left) * dpr), Math.round((p.y - r.top) * dpr), 1, 1).data]; };
+    const inside = px(aw - 50, 150), off = px(aw + 50, 150), empty = px(aw + 50, ah + 40);
+    S.layers[0].visible = false; C.changed();
+    const offHidden = px(aw + 50, 150);
+    S.layers[0].visible = true; C.changed();
+    check('off the artboard: the layer shows faintly, not in full', off.join() !== inside.join() && off.join() !== offHidden.join(), `inside ${inside}, off ${off}, off without the layer ${offHidden}`);
+    check('...and the empty canvas is just the canvas color', empty.join() === offHidden.join(), `${empty} vs ${offHidden}`);
+
+    // Windows 11: Cutout ▾ → Materials, above Color profile
+    if (document.documentElement.dataset.titlebar === 'windows') {
+      const before = document.documentElement.dataset.material;
+      $('#appMenu').click(); await wait(50);
+      const heads = [...document.querySelectorAll('.menu .menu-heading')].map(e => e.textContent.trim());
+      const acrylic = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === 'Acrylic');
+      check('Windows: a Materials group above Color profile', heads.indexOf('Materials') >= 0 && heads.indexOf('Materials') < heads.indexOf('Color profile'), heads.join(' / '));
+      if (acrylic) acrylic.click();
+      await wait(50);
+      check('...picking Acrylic switches the material', document.documentElement.dataset.material === 'acrylic');
+      $('#appMenu').click(); await wait(50);
+      const back = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === (before === 'flat' ? 'Flat' : before === 'acrylic' ? 'Acrylic' : 'Mica'));
+      if (back) back.click(); else key('Escape');
+      await wait(50);
+    }
   } catch (e) {
     check('labels tests ran without an error', false, e && e.message);
   } finally {

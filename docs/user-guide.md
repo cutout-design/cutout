@@ -72,7 +72,7 @@ How images are placed:
 
 **Wide color.** If the first image has colors outside sRGB (often a phone photo, in Display P3), Cutout edits that document in Display P3, so its vivid reds and greens are kept while you work. Everything else, screenshots and Figma copies included, stays sRGB and keeps its exact pixels. Images added later take on the document's color space, and New starts over in sRGB. The fill color always works in sRGB hex: a fill shows the same color in either kind of document.
 
-**Color profile** (in the Cutout menu, under Theme): what Copy, Save and dragging a layer out hand over. **sRGB** (the default) suits Figma files, which are sRGB unless set otherwise, and most apps: a wide-color photo's most vivid colors are clipped on the way out, and the view shows them that way. Pick **Display P3** to keep them, for a Figma file set to Display P3 or anything that reads color profiles; an sRGB document then goes out with the same colors, in Display P3. Figma uses an image's color numbers as they are and ignores its profile, so match this to your Figma file's color profile. The setting is remembered, and switching it loses nothing: the document keeps the full colors. Browsers that can't keep Display P3 colors (Firefox) don't have it; there everything is sRGB.
+**Color profile** (in the Cutout menu): what Copy, Save and dragging a layer out hand over. **sRGB** (the default) suits Figma files, which are sRGB unless set otherwise, and most apps: a wide-color photo's most vivid colors are clipped on the way out, and the view shows them that way. Pick **Display P3** to keep them, for a Figma file set to Display P3 or anything that reads color profiles; an sRGB document then goes out with the same colors, in Display P3. Figma uses an image's color numbers as they are and ignores its profile, so match this to your Figma file's color profile. The setting is remembered, and switching it loses nothing: the document keeps the full colors. Browsers that can't keep Display P3 colors (Firefox) don't have it; there everything is sRGB.
 
 ## Moving around
 
@@ -308,6 +308,7 @@ Every number field (sizes, positions, tolerance, spacing, dialogs) accepts math,
 Open the **Cutout** menu (top-left):
 
 - **Theme**: System (follows your computer), Light or Dark. In the desktop app, the window's title bar follows it too.
+- **Materials** (Windows 11 desktop app): what shows behind the window. **Mica** (the default) tints the title bar and the canvas around the artboard with your desktop wallpaper's colors, and the bars and Layers panel let a little of it through. **Acrylic** shows what's behind the window, blurred. **Flat** uses solid colors. Windows itself turns the material solid when the window isn't active, when transparency effects are off, or in Battery Saver.
 - **Check for Updates** (desktop app): asks GitHub right away whether a new version is out. On the Mac app it's in the menu bar instead (Cutout → Check for Updates). The Microsoft Store version has none: the Store updates it.
 - **About Cutout**: the version you're running, with links to the User Guide (this guide) and Cutout's privacy policy (cutout.design/privacy). On the Mac app, About is in the menu bar instead (Cutout → About Cutout), and both links are in the Help menu: User Guide and Privacy Policy.
 

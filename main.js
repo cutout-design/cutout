@@ -75,15 +75,13 @@ let win = null;
 // 'glass' = a thin see-through strip above the top bar, holding only the buttons.
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
-// Windows 11: the window's material behind the page (Cutout ▾ → Materials), and the
-// layout over it: 'combined' (the bars joined, a layer over the material), 'cards' (solid cards on it, like Excel)
-// or 'office' (bare material, the options bar the one card, a solid status bar: PowerPoint and Word).
+// Windows 11 22H2 (build 22621) and later: the window materials (Mica Alt, Acrylic). Earlier Windows keeps today's look.
+const MATERIALS_ON = IS_WIN && Number(os.release().split('.')[2] || 0) >= 22621;
+// Windows 11: the window's material behind the page (Cutout ▾ → Materials).
 const MATERIALS = ['mica', 'acrylic', 'flat'];
 const material = () => (MATERIALS.includes(settings.material) ? settings.material : 'mica');
 // ('Mica' is Windows' Mica Alt, the stronger tint Notepad uses)
 const winMaterial = m => ({ mica: 'tabbed', acrylic: 'acrylic', flat: 'none' })[m] || 'tabbed';
-const LAYOUTS = ['combined', 'cards', 'office'];
-const layout = () => (LAYOUTS.includes(settings.layout) ? settings.layout : 'combined');
 const TITLE_BARS = ['inline', 'glass'];
 const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'glass');
 // Top of the window buttons, so they sit centered in the 44 px top bar or the 28 px strip.
@@ -124,7 +122,7 @@ function createWindow() {
       ...(titleBar() === 'glass' ? { vibrancy: 'titlebar', backgroundColor: '#00000000' } : {}),
     } : {}),
     // Windows 11: Mica in the title bar (the page itself stays solid, so only the title bar shows it)
-    ...(IS_WIN ? { backgroundMaterial: winMaterial(material()), backgroundColor: '#00000000' } : {}),
+    ...(MATERIALS_ON ? { backgroundMaterial: winMaterial(material()), backgroundColor: '#00000000' } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -135,7 +133,7 @@ function createWindow() {
   });
   if (onScreen && settings.maximized) win.maximize();
   // The page reads the Mac title bar look before its first paint (theme.js); later changes come by IPC.
-  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar() } } : IS_WIN ? { query: { titlebar: 'windows', material: material(), layout: layout() } } : {});
+  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
   if (IS_MAC) {
     // Full screen hides the window buttons: the page drops the room it kept for them.
     win.on('enter-full-screen', () => win.webContents.send('titlebar:fullscreen', true));
@@ -257,17 +255,10 @@ handle('file:write', async (_e, filePath, bytes) => {
 });
 
 listen('material:set', (_e, m) => {
-  if (!IS_WIN || !MATERIALS.includes(m)) return;
+  if (!MATERIALS_ON || !MATERIALS.includes(m)) return;
   settings.material = m;
   saveSettings();
   if (win && !win.isDestroyed()) win.setBackgroundMaterial(winMaterial(m));
-});
-
-listen('layout:set', (_e, l) => {
-  if (!IS_WIN || !LAYOUTS.includes(l)) return;
-  settings.layout = l;
-  saveSettings();
-  if (win && !win.isDestroyed()) win.setBackgroundMaterial(winMaterial(material()));
 });
 
 listen('theme:set', (_e, pref) => {

@@ -2322,12 +2322,6 @@
     Native.setMaterial(m);
     applyTheme(); // canvas colors come from the CSS variables
   }
-  function setLayout(l) {
-    document.documentElement.dataset.layout = l;
-    Native.setLayout(l);
-    applyTheme();
-    window.dispatchEvent(new Event('resize')); // the canvas's size changes
-  }
   function setTheme(t) {
     state.opts.theme = t;
     savePrefs();
@@ -2347,10 +2341,7 @@
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
       ...(showsMaterial ? ['-', { heading: 'Materials' },
         ...[['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Flat']].map(([m, label]) =>
-          ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) })),
-        '-', { heading: 'Window layout' },
-        ...[['combined', 'Combined'], ['cards', 'Cards'], ['office', 'Office']].map(([l, label]) =>
-          ({ label, checked: document.documentElement.dataset.layout === l, run: () => setLayout(l) }))] : []),
+          ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) }))] : []),
       ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },
         { label: 'sRGB', checked: state.opts.outSpace === 'srgb', run: () => setOutSpace('srgb') },
         { label: 'Display P3', checked: state.opts.outSpace === 'display-p3', run: () => setOutSpace('display-p3') }] : []),

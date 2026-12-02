@@ -2,6 +2,12 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Windows: on Windows 11, Cutout takes on the window material Windows apps use. Mica, tinted by your desktop wallpaper, shows in the title bar and around the artboard, and the bars and Layers panel let a little of it through. Pick Mica, Acrylic or Flat in the Cutout menu under Materials.
+- Windows: on Windows 11, buttons, number fields and menus follow Windows' own style.
+- The Layers panel no longer has a Layers heading at the top.
+
 ## 2.2.0 (2026-12-01)
 
 - Cutout is in the Microsoft Store, as Cutout Image Editor. The Store installs and updates it. <!-- download -->

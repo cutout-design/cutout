@@ -169,11 +169,11 @@ kbd {
    they come later in the page, so marking them takes them out of the drag areas. */
 :is([data-titlebar="inline"], [data-titlebar="glass"]) .menu, :is([data-titlebar="inline"], [data-titlebar="glass"]) dialog, :is([data-titlebar="inline"], [data-titlebar="glass"]) .toast { -webkit-app-region: no-drag; }
 [data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 92px; }
-/* Windows 11, like Notepad, with Windows' own colors (WinUI Common_themeresources_any.xaml):
-   Mica Alt (main.js) bare in the title bar and on the canvas around the artboard; the bars on
-   LayerOnMicaBaseAltFillColorDefault (white 70% / #3A3A3A 45%), Layers included (a tool panel, not content). */
-/* Lines: see-through so they take on the tint under them; stronger than Windows' divider (black 6% / white 8%),
-   which vanished between the bars and the bare canvas, lighter than its surface stroke (#757575 at 40%) */
+/* Windows 11 (22H2 and later; main.js sets data-titlebar="windows" and the window's material, Cutout ▾ → Materials).
+   Like Notepad, with Windows' own colors (WinUI Common_themeresources_any.xaml): the material bare in the title bar and
+   on the canvas around the artboard; the bars and Layers on LayerOnMicaBaseAltFillColorDefault (white 70% / #3A3A3A 45%).
+   Lines: see-through so they take on the tint under them; stronger than Windows' divider (black 6% / white 8%), which
+   vanished between the bars and the bare canvas, lighter than its surface stroke (#757575 at 40%). */
 [data-titlebar="windows"] { --stage: transparent; --bar-layer: rgba(255, 255, 255, 0.7); --border: rgba(0, 0, 0, 0.12); }
 [data-titlebar="windows"][data-theme="dark"] { --stage: transparent; --bar-layer: rgba(58, 58, 58, 0.45); --border: rgba(255, 255, 255, 0.14); }
 [data-titlebar="windows"] body, [data-titlebar="windows"] #app, [data-titlebar="windows"] .stage { background: transparent; }
@@ -218,29 +218,6 @@ kbd {
 [data-titlebar="windows"][data-material="flat"] { --stage: #e6e6e6; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"][data-theme="dark"] { --stage: #181818; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"] body { background: var(--bg); }
-/* Cards layout (like Excel): the top bar and status bar keep the layer over the material, the canvas and the gaps
-   show the material bare, and the options bar, tools and Layers are solid cards on it (8 px corners, Windows'
-   card outline: black 6% / black 10%). */
-[data-titlebar="windows"][data-layout="cards"] { --card: #ffffff; --card-stroke: rgba(0, 0, 0, 0.059); }
-[data-titlebar="windows"][data-layout="cards"][data-theme="dark"] { --card: #2b2b2b; --card-stroke: rgba(0, 0, 0, 0.1); }
-[data-titlebar="windows"][data-layout="cards"] #app { grid-template-rows: 44px 52px 1fr var(--status-h); }
-[data-titlebar="windows"][data-layout="cards"] .optionsbar { margin: 8px 8px 8px; }
-[data-titlebar="windows"][data-layout="cards"] :is(.optionsbar, .toolbar, .panel) {
-  background: var(--card); border: 1px solid var(--card-stroke); border-radius: 8px;
-}
-[data-titlebar="windows"][data-layout="cards"] .main { gap: 8px; padding: 0 8px 8px; }
-[data-titlebar="windows"][data-layout="cards"] .panel-resize { left: -7px; }
-/* Office layout (measured in PowerPoint and Word): the material bare in the top bar, the tools, Layers and around the
-   artboard; the options bar the one solid card (like the ribbon); the status bar solid #F5F5F5. */
-[data-titlebar="windows"][data-layout="office"] { --card: #ffffff; --card-stroke: rgba(0, 0, 0, 0.059); --status-solid: #f5f5f5; }
-[data-titlebar="windows"][data-layout="office"][data-theme="dark"] { --card: #2b2b2b; --card-stroke: rgba(0, 0, 0, 0.1); --status-solid: #1f1f1f; }
-[data-titlebar="windows"][data-layout="office"] #app { grid-template-rows: 44px 52px 1fr var(--status-h); }
-[data-titlebar="windows"][data-layout="office"] :is(.topbar, .toolbar, .panel) { background: transparent; }
-[data-titlebar="windows"][data-layout="office"] .topbar { border-bottom: 0; }
-[data-titlebar="windows"][data-layout="office"] .optionsbar {
-  margin: 8px; background: var(--card); border: 1px solid var(--card-stroke); border-radius: 8px;
-}
-[data-titlebar="windows"][data-layout="office"] .statusbar { background: var(--status-solid); }
 [data-titlebar="glass"]:not(.fullscreen) .titlestrip {
   display: block; position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag;
 }
