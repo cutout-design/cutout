@@ -119,31 +119,22 @@ window.hostTests = async () => {
   C.redo(); await wait(20);
   check('redo moves it again', S.artboard.origin.x === -20 && S.artboard.origin.y === -10, origin());
   C.undo(); await wait(20);
-  key('i', { ctrlKey: true, altKey: true, code: 'KeyI' }); await wait(30); // Image size…
-  const dlg = $('#dlgImage');
-  if (dlg.open) {
-    $('#iw').value = '400'; $('#iw').dispatchEvent(new Event('change', { bubbles: true })); await wait(10);
-    dlg.querySelector('form').requestSubmit(dlg.querySelector('button[value="ok"]')); await wait(30);
-  }
-  check('Image size scales the origin', S.artboard.w === 400 && S.artboard.origin.sx === 2 && S.artboard.origin.sy === 2 && S.artboard.origin.x === 0, origin());
-  C.undo(); await wait(20);
-  check('undo puts its scale back', S.artboard.w === 200 && S.artboard.origin.sx === 1, origin());
 
   // Layer menu and dragging a layer row: no Save layer as…, and only a private drag type
   C.setTool('pointer'); S.sel = null; S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
   // Artboard menu: no Save (the host's Done button ends the session), and no label for a key the
-  // host keeps (Ctrl+Alt+I, Ctrl+O). The artboard's own menu needs a click on the artboard with no
+  // host keeps (here Ctrl+Alt+T, and Ctrl+O). The artboard's own menu needs a click on the artboard with no
   // layer under it (the layers are moved aside for that); outside the artboard there is another menu.
   const ctx = (x, y) => { vc.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...client(x, y) })); return [...document.querySelectorAll('#menu .menu-item')]; };
   const noKey = b => !!b && !b.querySelector('kbd') && !b.hasAttribute('aria-keyshortcuts');
   S.selected = new Set(); S.active = null; S.layers.forEach(l => { l.x += 1000; }); C.changed(); await wait(20);
   const abButtons = ctx(100, 50), abItems = abButtons.map(b => b.getAttribute('aria-label'));
-  const imgItem = abButtons.find(b => b.getAttribute('aria-label') === 'Canvas size…');
+  const trimItem = abButtons.find(b => b.getAttribute('aria-label') === 'Trim to content');
   key('Escape'); await wait(10);
   const outButtons = ctx(260, 50), openItem = outButtons.find(b => b.getAttribute('aria-label') === 'Open…');
   key('Escape'); S.layers.forEach(l => { l.x -= 1000; }); C.changed(); await wait(20);
-  check('no Save in the artboard menu', abItems.includes('Image size…') && !abItems.includes('Save'), abItems.join(' | '));
-  check('menus show no key the host keeps (Canvas size, Open)', noKey(imgItem) && noKey(openItem), `${imgItem ? imgItem.textContent : 'no Canvas size'} / ${openItem ? openItem.textContent : 'no Open'}`);
+  check('no Save in the artboard menu', abItems.includes('Trim to content') && !abItems.includes('Save'), abItems.join(' | '));
+  check('menus show no key the host keeps (Trim to content, Open)', noKey(trimItem) && noKey(openItem), `${trimItem ? trimItem.textContent : 'no Trim to content'} / ${openItem ? openItem.textContent : 'no Open'}`);
   S.selected = new Set([base.id]); S.active = base.id; C.changed(); await wait(20);
   const layerItems = await menu(100, 50, '');
   check('no Save layer as… in the layer menu', layerItems.length > 0 && !layerItems.includes('Save layer as…'), `${layerItems.length} items`);
@@ -156,9 +147,9 @@ window.hostTests = async () => {
   // event below carries only text, so a layer can only come from Cutout's copy)
   key('c', { ctrlKey: true }); await wait(30);
   check('Copy says it pastes in Cutout only', /^Copied .*Pastes in Cutout only$/.test(toastText()), toastText());
-  key('c', { ctrlKey: true, altKey: true, code: 'KeyC' }); await wait(30);
-  check('a key the host also acts on does nothing in Cutout (Ctrl+Alt+C)', !$('#dlgCanvas').open);
-  if ($('#dlgCanvas').open) $('#dlgCanvas').close('cancel');
+  const toastBefore = toastText();
+  key('t', { ctrlKey: true, altKey: true, code: 'KeyT' }); await wait(30);
+  check('a key the host keeps does nothing in Cutout (Ctrl+Alt+T)', toastText() === toastBefore, toastText());
   paste({ 'text/plain': 'something else' }); await wait(30);
   check('Ctrl+V pastes Cutout’s own copy, in place', S.layers.length === 2 && S.layers[1].x === 0 && S.layers[1].y === 0, `${S.layers.length} layers`);
   window.dispatchEvent(new Event('blur')); await wait(10);

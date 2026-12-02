@@ -45,7 +45,7 @@ Download the latest version from [Releases](../../releases).
 - **Layers**: move, duplicate (Alt+drag), rename, reorder, hide, flip, rotate 90°, flatten into one, and drag a layer out as a PNG file into Figma, Explorer or Finder.
 - **Lossless scaling**: handles and W/H fields; layers keep their original pixels until edited, and "Original size" brings them back.
 - **Align and space** like Figma: align and distribute with Figma's shortcuts, smart guides, equal-spacing snapping, and spacing handles for rows and columns.
-- **Artboard**: canvas size with anchor, image size, trim to content, fit to layers, background color or transparent.
+- **Artboard**: width and height, edge handles, trim to content, fit to layers, background color or transparent.
 - **Copy and save**: copy a selection, layers, or the whole artboard as PNG; save as PNG or JPEG in the system's Save dialog, with silent re-save after the first time.
 - **Comfort**: math in every number field (`60/2`, `*2`, `50%`), light and dark themes, Mac-native shortcuts and menu bar on a Mac.
 

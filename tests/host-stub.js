@@ -4,7 +4,7 @@
 window.__host = { prefs: null, done: null, theme: 'dark' };
 window.cutoutHost = {
   off: ['saveFile', 'theme', 'appMenu', 'clipboard', 'figmaPaste', 'new', 'dragOut'],
-  takenKeys: ['Ctrl+1', 'Ctrl+O', 'Ctrl+Alt+C'], // (the plugin's list also has Ctrl+Alt+I; left out so the suite can open Image size by key)
+  takenKeys: ['Ctrl+1', 'Ctrl+O', 'Ctrl+Alt+T'], // (the plugin keeps other keys; Ctrl+Alt+T stands in for one that has a command, Trim to content)
   prefs: { wandTol: 77 },
   savePrefs(p) { window.__host.prefs = p; },
   theme() { return window.__host.theme; },

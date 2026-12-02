@@ -1,5 +1,5 @@
 // Editing features the other suites don't cover: marquee modes and shapes, growing a selection,
-// rotate, rename, Canvas size, number math, settings. Run by tests/run.mjs (npm test).
+// rotate, rename, number math, settings. Run by tests/run.mjs (npm test).
 window.moreTests = async () => {
   const C = window.Cutout, S = C.state, vc = document.querySelector('#view'), $ = s => document.querySelector(s);
   const results = [], wait = ms => new Promise(r => setTimeout(r, ms));
@@ -103,30 +103,6 @@ window.moreTests = async () => {
     check('↑ in a field adds 1, Shift+↑ adds 10', S.layers[0].y - yAfterUp === 10, `${yAfterUp} → ${S.layers[0].y}`);
     ly.blur();
     key('z', { ctrlKey: true }); key('z', { ctrlKey: true }); key('z', { ctrlKey: true }); key('z', { ctrlKey: true }); await wait(20);
-
-    // Canvas size: artboard grows around the center, the image keeps its size
-    reset();
-    C.addImageLayer(image(100, 100, g => { g.fillStyle = '#00ff00'; g.fillRect(0, 0, 100, 100); }), 'Green'); await wait(20);
-    key('c', { ctrlKey: true, altKey: true }); await wait(20);
-    const dlg = $('#dlgCanvas');
-    check('Ctrl+Alt+C opens Canvas size', dlg.open);
-    // On US-International and similar layouts Ctrl+Alt is AltGr, so the key arrives as a character
-    dlg.close('cancel'); await wait(20);
-    key('©', { ctrlKey: true, altKey: true, code: 'KeyC' }); await wait(20);
-    check('...also when Ctrl+Alt+C types a character (US-International: ©)', dlg.open);
-    $('#cw').value = '140'; $('#ch').value = '120'; $('#cbgTransparent').checked = true;
-    const btn = label => [...dlg.querySelectorAll('button')].find(b => b.textContent === label);
-    btn('Apply').click();
-    // At the click itself, not at the close event (Chromium fires that with the next frame; a covered window draws none)
-    check('Apply changes the artboard at the click', S.artboard.w === 140, `${S.artboard.w}`);
-    await wait(30);
-    L = S.layers[0];
-    check('Canvas size changes the artboard only', S.artboard.w === 140 && S.artboard.h === 120 && L.canvas.width === 100, `${S.artboard.w}x${S.artboard.h}, layer ${L.canvas.width}`);
-    check('...and keeps the image centered', L.x === 20 && L.y === 10, `${L.x}, ${L.y}`);
-    key('z', { ctrlKey: true }); await wait(30);
-    check('undo puts the artboard back', S.artboard.w === 100 && S.artboard.h === 100, `${S.artboard.w}x${S.artboard.h}`);
-    dlg.showModal(); $('#cw').value = '50'; btn('Cancel').click(); await wait(20);
-    check('Cancel changes nothing', S.artboard.w === 100);
 
     // Pasting SVG markup (Copy as SVG): read without parsing it into a document
     const pasteSvg = async text => {

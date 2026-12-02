@@ -75,10 +75,10 @@ window.commandTests = async () => {
     C.addImageLayer(image(400, 300, '#ffffff'), 'Paper'); await wait(20);
     S.layers[0].x = 200; pick([]);
     got = await ctx(50, 50);
-    want = ['Copy artboard|Ctrl+C', ...paste, '-', 'Save|Ctrl+S', 'Save as…|Ctrl+Shift+S', '-', 'Canvas size…|Ctrl+Alt+C', 'Image size…|Ctrl+Alt+I', 'Trim to content|Ctrl+Alt+T', 'Fit to layers|Ctrl+Alt+F'];
+    want = ['Copy artboard|Ctrl+C', ...paste, '-', 'Save|Ctrl+S', 'Save as…|Ctrl+Shift+S', '-', 'Trim to content|Ctrl+Alt+T', 'Fit to layers|Ctrl+Alt+F'];
     check('artboard menu', same(got, want.map(shown)), got.join(' / '));
     got = await ctx(-200, -200);
-    want = [...paste, 'Open…|Ctrl+O', '-', 'Zoom to fit|Ctrl+0', 'Canvas size…|Ctrl+Alt+C'];
+    want = [...paste, 'Open…|Ctrl+O', '-', 'Zoom to fit|Ctrl+0'];
     check('menu outside the artboard', same(got, want.map(shown)), got.join(' / '));
 
     /* ---- tooltips say the shortcut the table has */
@@ -150,8 +150,6 @@ window.commandTests = async () => {
     rectSel(30, 30, 20, 20);
     check('Ctrl+Shift+I inverts', key('I', { ctrlKey: true, shiftKey: true }) && S.sel && S.sel.w === 400);
     check('Ctrl+D deselects', key('d', { ctrlKey: true }) && !S.sel);
-    check('Ctrl+Alt+C opens Canvas size', key('c', { ctrlKey: true, altKey: true }) && $('#dlgCanvas').open);
-    $('#dlgCanvas').close(); await wait(10);
     check('AltGr layouts: Ctrl+Alt+T read from the key\'s position', key('þ', { ctrlKey: true, altKey: true, code: 'KeyT' }));
     key('z', { ctrlKey: true }); await wait(10);
     red = S.layers.find(l => l.name === 'Red'); pick([red.id]);

@@ -108,14 +108,6 @@ window.hardeningTests = async () => {
       clearToast();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', ctrlKey: true, bubbles: true, cancelable: true })); await wait(50);
       check('...and so is flattening them, leaving both', toastText() === 'Too large to flatten' && S.layers.length === 2 && steps() === n, `${toastText()}, ${S.layers.length} layers`);
-      // Image size: a layer far wider than the artboard, scaled with it past the limit
-      C.openLayersDocument(100, 100, [{ canvas: image(10000, 10, '#0f0'), name: 'Wide', x: 0, y: 0 }]); await wait(20);
-      clearToast();
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', code: 'KeyI', ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); await wait(50);
-      const iw = document.querySelector('#iw'); iw.value = '1000'; iw.dispatchEvent(new Event('change', { bubbles: true }));
-      document.querySelector('#dlgImage button[value="ok"]').click(); await wait(50);
-      check('Image size that would scale a layer past the limit is refused', toastText() === 'Too large to scale' && S.artboard.w === 100 && S.layers[0].canvas.width === 10000, `${toastText()}, artboard ${S.artboard.w}, layer ${S.layers[0].canvas.width}`);
-      if (document.querySelector('#dlgImage').open) document.querySelector('#dlgImage').close();
     }
 
     /* ---------- 3. An edit made while Save writes the file still counts as unsaved */

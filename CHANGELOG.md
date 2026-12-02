@@ -12,6 +12,9 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Windows: Save (Ctrl+S) goes straight to the system's Save dialog, where you pick the name, the place and PNG or JPEG (Save as type). Before, Cutout asked for the name and format first, so they were asked twice. JPEG is saved at quality 90.
 - Mac: Save (⌘S) goes straight to the system's Save panel, where you pick the name, the place and PNG or JPEG (Format). Before, Cutout asked for the name and format first, so they were asked twice. JPEG is saved at quality 90.
 - Browser version: Save shows Chrome and Edge's own Save dialog, with PNG and JPEG, and no dialog of Cutout's first. Firefox and Safari have no such dialog, so Save downloads a PNG. <!-- download -->
+- Windows: scale several layers at once. Select them (or all: Ctrl+A with the Pointer) and one box with handles goes around them, with X, Y, W and H for that box in the options bar; dragging a handle or typing a size scales them all together, as in Figma. Before, the handles and fields showed only for one layer.
+- Mac: scale several layers at once. Select them (or all: ⌘A with the Pointer) and one box with handles goes around them, with X, Y, W and H for that box in the options bar; dragging a handle or typing a size scales them all together, as in Figma. Before, the handles and fields showed only for one layer.
+- Canvas size… and Image size… are gone from the artboard menu, with their shortcuts. Use the artboard's W and H fields, its edge handles, Trim and Fit, and the handles around selected layers. To halve a Figma Copy as PNG, select all, type 50% in W, then Fit.
 
 ## 2.2.0 (2026-12-01)
 

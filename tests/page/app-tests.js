@@ -108,12 +108,6 @@ window.appTests = async () => {
     const aw = $('#aw'); aw.value = '*2'; aw.dispatchEvent(new Event('change')); await wait(20);
     check('artboard W field takes math (*2)', S.artboard.w === 400, `${S.artboard.w}`);
 
-    // Image size dialog
-    key('i', { ctrlKey: true, altKey: true, code: 'KeyI' }); await wait(20);
-    $('#iw').value = '50%'; $('#iw').dispatchEvent(new Event('change'));
-    $('#dlgImage form').requestSubmit($('#dlgImage button[value="ok"]')); await wait(50);
-    check('Image size scales artboard and layers', S.artboard.w === 200 && S.layers[0].canvas.width === 100, `${S.artboard.w}, layer ${S.layers[0].canvas.width}`);
-
     // Paste an image (paste event with a PNG file)
     reset(); const pc = halves(), blob = await new Promise(r => pc.toBlob(r, 'image/png'));
     const dt = new DataTransfer(); dt.items.add(new File([blob], 'p.png', { type: 'image/png' }));

@@ -151,7 +151,7 @@
   }
   /* ---------- a selection of Figma layers, each its own Cutout layer (code.js / layers.js)
    * "orig" coordinates: Cutout's document as it was opened; Cutout keeps artboard.origin current through
-   * Trim, Canvas size, artboard drags and Image size, so a layer's place maps back the same way. */
+   * Trim, the W and H fields and artboard drags, so a layer's place maps back the same way. */
   let multi = null; // { k, union, parentId, topIndex, src: Map(layer id → { opened, canvas, x, y, w, h }) }
   window.addEventListener('message', async e => {
     const msg = e.data && e.data.pluginMessage;
@@ -365,7 +365,7 @@
         else ops.push({ ...base, action: 'image', ...(await encodeFor(l.canvas, g.w / k)) });
         continue;
       }
-      // (Image size keeps the original in src; Flatten on it alone asks for an image with the same pixels)
+      // (A scaled layer keeps its original in src; Flatten on it alone asks for an image with the same pixels)
       const same = !sized && !l.flattened && samePixels(l.src || l.canvas, s.canvas);
       if (same && !moved && l.visible) ops.push({ ...base, action: 'keep' });
       else if (same) ops.push({ ...base, action: 'move' });

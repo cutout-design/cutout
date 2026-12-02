@@ -377,7 +377,7 @@
     };
   }
   function restore(s) {
-    // When the step changes the artboard's size (New, Trim, Canvas size, a first paste), the view
+    // When the step changes the artboard's size (New, Trim, a first paste), the view
     // goes back with it; otherwise the artboard would sit wherever the later view left it. Other
     // steps leave the view alone (you may have zoomed in since).
     const resized = s.artboard.w !== state.artboard.w || s.artboard.h !== state.artboard.h;
@@ -1464,52 +1464,6 @@
   /* ======================================================================
    * Dialogs
    * ==================================================================== */
-  const anchor = { x: 0.5, y: 0.5 };
-  function openCanvasDialog() {
-    const dlg = $('#dlgCanvas'), A = state.artboard;
-    $('#cw').value = A.w;
-    $('#ch').value = A.h;
-    $('#cbgTransparent').checked = !A.bg;
-    $('#cbg').value = A.bg || '#ffffff';
-    $('#cbg').disabled = !A.bg;
-    anchor.x = 0.5; anchor.y = 0.5;
-    renderAnchor();
-    dlg.returnValue = '';
-    dlg.showModal();
-    $('#cw').select();
-  }
-  function renderAnchor() {
-    const box = $('#anchor');
-    box.innerHTML = '';
-    for (const ay of [0, 0.5, 1]) {
-      for (const ax of [0, 0.5, 1]) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = ax === anchor.x && ay === anchor.y ? 'on' : '';
-        b.setAttribute('aria-label', `${['Top', 'Middle', 'Bottom'][ay * 2]} ${['left', 'center', 'right'][ax * 2]}`.replace('Middle center', 'Center'));
-        b.setAttribute('aria-pressed', String(ax === anchor.x && ay === anchor.y));
-        b.onclick = () => { anchor.x = ax; anchor.y = ay; renderAnchor(); };
-        box.appendChild(b);
-      }
-    }
-  }
-  $('#cbgTransparent').addEventListener('change', e => { $('#cbg').disabled = e.target.checked; });
-  // On Apply's submit (at the click, like the other dialogs), not the close event: Chromium fires that with
-  // the next frame, which a window covered by others never draws.
-  $('#dlgCanvas form').addEventListener('submit', e => {
-    if (!e.submitter || e.submitter.value !== 'ok') return;
-    const A = state.artboard;
-    const w = clamp(parseInt($('#cw').value, 10) || A.w, 1, 16000);
-    const h = clamp(parseInt($('#ch').value, 10) || A.h, 1, 16000);
-    const bg = $('#cbgTransparent').checked ? null : $('#cbg').value;
-    const x = Math.round((A.w - w) * anchor.x), y = Math.round((A.h - h) * anchor.y);
-    if (w === A.w && h === A.h && bg === A.bg) return;
-    if (w === A.w && h === A.h) pushHistory(); // only the background changed: the view stays as it is
-    else setArtboardRect({ x, y, w, h });
-    state.artboard.bg = bg;
-    changed();
-  });
-
   /** Asks for the name, place and format in the system's Save dialog (Save as type on Windows, Format on
    *  a Mac; the save picker in Chrome and Edge); the format follows the file name it returns. Browsers
    *  without a save picker (Firefox, Safari) download a PNG. */
@@ -1721,20 +1675,41 @@
     if (pw === ph || alike) return `${Math.round((w0 >= h0 ? w / w0 : h / h0) * 100)}%`;
     return `${pw}% × ${ph}%`;
   }
-  /** The one selected, visible layer that shows scale handles (pointer tool only). */
-  function scalableLayer() {
-    if (state.tool !== 'pointer' || state.selected.size !== 1) return null;
-    const l = getLayer([...state.selected][0]);
-    return l && l.visible ? l : null;
+  /** The layers that scale together with the handles: the selected, visible ones (pointer tool only).
+   *  One layer, or several in one box around them all, as in Figma. */
+  function scaleLayers() {
+    if (state.tool !== 'pointer' || !state.selected.size) return [];
+    return state.layers.filter(l => state.selected.has(l.id) && l.visible);
   }
-  function layerScreenRect(l) {
-    const s = view.s, ox = Math.round(view.ox), oy = Math.round(view.oy), r = dispRect(l);
+  /** Everything that scales with the box: the selected layers, hidden ones too (they keep their place in
+   *  the box; select all, scale, Fit leaves nothing behind). The box itself is around the visible ones. */
+  function scaleItems() {
+    return scaleLayers().length ? state.layers.filter(l => state.selected.has(l.id)) : [];
+  }
+  /** Where rect r goes when the box `from` becomes `to`. Left and right edges (top and bottom) are mapped
+   *  separately, so layers that touched still touch. */
+  function mapIntoBox(r, from, to) {
+    const fx = to.w / from.w, fy = to.h / from.h;
+    const x = Math.round(to.x + (r.x - from.x) * fx), y = Math.round(to.y + (r.y - from.y) * fy);
+    return { x, y, w: Math.max(1, Math.round(to.x + (r.x + r.w - from.x) * fx) - x), h: Math.max(1, Math.round(to.y + (r.y + r.h - from.y) * fy) - y) };
+  }
+  /** The box around layers (document pixels, as shown: a layer being scaled at its live size). */
+  function unionRect(ls) {
+    return ls.map(dispRect).reduce((u, d) => {
+      const x = Math.min(u.x, d.x), y = Math.min(u.y, d.y);
+      return { x, y, w: Math.max(u.x + u.w, d.x + d.w) - x, h: Math.max(u.y + u.h, d.y + d.h) - y };
+    });
+  }
+  function screenRectOf(r) {
+    const s = view.s, ox = Math.round(view.ox), oy = Math.round(view.oy);
     const x = Math.round(ox + r.x * s), y = Math.round(oy + r.y * s);
     return { x, y, w: Math.round(ox + (r.x + r.w) * s) - x, h: Math.round(oy + (r.y + r.h) * s) - y };
   }
-  /** Which layer handle is under the screen point — corners win over sides. */
-  function layerHandleAt(p, l) {
-    const r = layerScreenRect(l), tol = 6 * dpr;
+  /** Which scale handle of the selected layers is under the screen point — corners win over sides. */
+  function layerHandleAt(p) {
+    const ls = scaleLayers();
+    if (!ls.length) return null;
+    const r = screenRectOf(unionRect(ls)), tol = 6 * dpr;
     const names = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'], pts = handlePoints(r.x, r.y, r.w, r.h);
     const order = [0, 2, 4, 6, 1, 3, 5, 7];
     for (const i of order) {
@@ -1933,13 +1908,15 @@
         }
       }
     }
-    // Scale handles on a single selected layer (its size while scaling: drawDragBadge).
+    // Scale handles on the selected layers: one layer's own, or a box around several (its size while
+    // scaling: drawDragBadge).
     function drawScaleHandles() {
-      const sl = scalableLayer();
-      if (sl && (!drag || drag.kind === 'scale')) {
-        const r = layerScreenRect(sl), hs = Math.round(7 * dpr);
+      const ls = scaleLayers();
+      if (ls.length && (!drag || drag.kind === 'scale')) {
+        const r = screenRectOf(unionRect(ls)), hs = Math.round(7 * dpr);
         g.strokeStyle = colors.accent;
         g.lineWidth = lw;
+        if (ls.length > 1) g.strokeRect(r.x - lw / 2, r.y - lw / 2, r.w + lw, r.h + lw); // the box itself
         for (const [hx, hy] of handlePoints(r.x, r.y, r.w, r.h)) {
           g.fillStyle = '#fff';
           g.fillRect(Math.round(hx - hs / 2), Math.round(hy - hs / 2), hs, hs);
@@ -1959,16 +1936,14 @@
       } else if (drag.kind === 'move' && drag.moved) {
         const ls = drag.orig.map(o => getLayer(o.id)).filter(Boolean);
         if (ls.length) {
-          const b = ls.map(dispRect).reduce((u, d) => {
-            const x = Math.min(u.x, d.x), y = Math.min(u.y, d.y);
-            return { x, y, w: Math.max(u.x + u.w, d.x + d.w) - x, h: Math.max(u.y + u.h, d.y + d.h) - y };
-          });
+          const b = unionRect(ls);
           text = `${b.x}, ${b.y}`; r = b;
         }
       } else if (drag.kind === 'scale' && drag.moved) {
-        const sl = scalableLayer();
-        if (sl) {
-          const d = dispRect(sl), base = sl.src || sl.canvas;
+        const ls = drag.items.map(o => getLayer(o.id)).filter(l => l && l.visible); // (the box is around the visible ones)
+        if (ls.length) {
+          // One layer: its size against its original pixels. Several: the box against the box at the start.
+          const d = unionRect(ls), base = ls.length === 1 ? (ls[0].src || ls[0].canvas) : { width: drag.orig.w, height: drag.orig.h };
           text = `${d.w} × ${d.h}  ·  ${scalePct(d.w, base.width, d.h, base.height)}`; r = d;
         }
       }
@@ -2271,7 +2246,7 @@
 
   /* The right-click menus: lists of commands from the table (CMDS, further down), which holds each
    * one's label, shortcut and what it runs. '-' is a divider. */
-  const artboardMenu = () => menuOf(['copyArtboard', 'paste', '-', 'save', 'saveAs', '-', 'canvasSize', 'imageSize', 'trim', 'fit']);
+  const artboardMenu = () => menuOf(['copyArtboard', 'paste', '-', 'save', 'saveAs', '-', 'trim', 'fit']);
   const layerMenu = () => menuOf([
     'copy', 'cut', 'duplicate', 'rename', 'deleteLayers', '-',
     'originalSize', 'flatten', '-',
@@ -2284,7 +2259,7 @@
   /** The less-used selection commands: the end of the right-click menu, and the More menu (one group there). */
   const SEL_MORE = ['invert', 'shrinkToContent', 'straighten', 'clearCorners'], SEL_OUT = ['saveSelectionAs', 'cropToSel'];
   const selectionMenu = () => menuOf(['copy', 'cut', 'copyToLayer', 'cutToLayer', '-', 'selDelete', 'fillColor', 'smartFill', ...SEL_MORE, '-', ...SEL_OUT, '-', 'deselect']);
-  const emptyMenu = () => menuOf(['paste', 'open', '-', 'zoomFit', 'canvasSize']);
+  const emptyMenu = () => menuOf(['paste', 'open', '-', 'zoomFit']);
 
   /* ---------- theme: System (follows Windows) / Light / Dark */
   const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -2608,9 +2583,11 @@
           drag = { kind: 'gapDrag', sp: p, axis: gh.run.axis, g0: gh.run.gaps[gh.i], moved: false };
           return;
         }
-        const sl = scalableLayer(), lh = sl ? layerHandleAt(p, sl) : null;
+        const lh = layerHandleAt(p);
         if (lh) {
-          drag = { kind: 'scale', id: sl.id, handle: lh, sp: p, moved: false, orig: { x: sl.x, y: sl.y, w: sl.canvas.width, h: sl.canvas.height }, snap: snapTargets(new Set([sl.id])) };
+          // orig: the box around the layers; items: each layer's own place and size at the start
+          const ls = scaleLayers(), items = scaleItems().map(l => ({ id: l.id, x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height }));
+          drag = { kind: 'scale', items, handle: lh, sp: p, moved: false, orig: unionRect(ls), snap: snapTargets(new Set(items.map(o => o.id))) };
           return;
         }
         const hd = artboardSel ? handleAt(p) : null;
@@ -2757,8 +2734,8 @@
     if (drag && e.pointerType === 'mouse' && e.buttons === 0) endDrag();
     if (!drag) {
       if (state.tool === 'pointer') {
-        const sl = scalableLayer(), gh = gapHandleAt(p);
-        const hd = gh ? (gh.run.axis === 'x' ? 'e' : 's') : (sl && layerHandleAt(p, sl)) || (artboardSel ? handleAt(p) : null);
+        const gh = gapHandleAt(p);
+        const hd = gh ? (gh.run.axis === 'x' ? 'e' : 's') : layerHandleAt(p) || (artboardSel ? handleAt(p) : null);
         vc.style.cursor = spaceDown ? 'grab' : hd ? HANDLE_CURSORS[hd] : 'default';
         const h = hd ? null : hitLayer(px.x, px.y), id = h ? h.id : null;
         if (id !== hoverId) { hoverId = id; requestRender(); }
@@ -2793,10 +2770,11 @@
     updateChrome();
     requestRender();
   }
-  /** A scale handle on a layer (Shift: proportions on a side, free at a corner; Alt: from the center), snapping its moving edges. */
+  /** A scale handle on the selected layers' box (Shift: proportions on a side, free at a corner; Alt: from
+   *  the center), snapping its moving edges. Each layer keeps its place in the box, scaled with it. */
   function moveScale(e, p, d) {
-    const l = getLayer(drag.id);
-    if (!l) return;
+    const ls = drag.items.map(o => ({ o, l: getLayer(o.id) })).filter(t => t.l);
+    if (!ls.length) return;
     const o = drag.orig, hd = drag.handle, corner = hd.length === 2;
     const k = e.altKey ? 2 : 1; // Alt: scale from the center
     const dx = ((p.x - drag.sp.x) / view.s) * k, dy = ((p.y - drag.sp.y) / view.s) * k;
@@ -2848,10 +2826,13 @@
     }
     if (!drag.moved && (w !== o.w || h !== o.h)) { dragHistory(); drag.moved = true; }
     if (!drag.moved) return;
-    l.x = Math.round(x);
-    l.y = Math.round(y);
-    l.dw = w;
-    l.dh = h;
+    for (const { o: it, l } of ls) {
+      const r = mapIntoBox(it, o, { x, y, w, h });
+      l.x = r.x;
+      l.y = r.y;
+      l.dw = r.w;
+      l.dh = r.h;
+    }
     updateLayerFields();
     requestRender();
   }
@@ -3036,10 +3017,10 @@
 
   function endDrag() {
     if (!drag) return;
-    // Scaled past the browser's canvas limit: the layer goes back to how it was (like Esc)
+    // Scaled past the browser's canvas limit: the layers go back to how they were (like Esc)
     if (drag.kind === 'scale') {
-      const l = getLayer(drag.id);
-      if (l && l.dw && tooLarge(l.dw, l.dh)) { cancelDrag(); toast('Too large to scale'); return; }
+      const big = drag.items.some(o => { const l = getLayer(o.id); return l && l.dw && tooLarge(l.dw, l.dh); });
+      if (big) { cancelDrag(); toast('Too large to scale'); return; }
     }
     const d = drag;
     drag = null;
@@ -3062,8 +3043,9 @@
       }
     }
     if (d.kind === 'scale') {
-      const l = getLayer(d.id);
-      if (l && l.dw) {
+      for (const o of d.items) {
+        const l = getLayer(o.id);
+        if (!l || !l.dw) continue;
         const { dw, dh } = l;
         delete l.dw;
         delete l.dh;
@@ -3216,7 +3198,7 @@
     }
     const ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey, code = e.code;
     // On a Mac, Option+letter types a special character (Option+A = "å"), so read the physical key.
-    // Elsewhere Ctrl+Alt is AltGr on many layouts (US-International: Ctrl+Alt+C = "©"): when it
+    // Elsewhere Ctrl+Alt is AltGr on many layouts (US-International: Ctrl+Alt+T = "þ"): when it
     // doesn't give a plain letter, read the physical key too.
     const physical = /^Key[A-Z]$/.test(code) && alt && (IS_MAC || (ctrl && !/^[a-z]$/i.test(e.key)));
     const key = physical ? code.slice(3).toLowerCase() : e.key.toLowerCase();
@@ -3514,8 +3496,6 @@
     'distribute-h': { label: 'Distribute horizontal spacing', key: 'Alt+Shift+H', keyIf: anyLayer, run: () => distributeLayers('h') },
     'distribute-v': { label: 'Distribute vertical spacing', key: 'Alt+Shift+V', keyIf: anyLayer, run: () => distributeLayers('v') },
     // Artboard and view
-    canvasSize: { label: 'Canvas size…', key: 'Ctrl+Alt+C', anyShift: true, run: openCanvasDialog },
-    imageSize: { label: 'Image size…', key: 'Ctrl+Alt+I', anyShift: true, run: openImageDialog },
     trim: { label: 'Trim to content', key: 'Ctrl+Alt+T', anyShift: true, run: trimArtboard },
     fit: { label: 'Fit to layers', key: 'Ctrl+Alt+F', anyShift: true, run: fitArtboard },
     zoomIn: { label: 'Zoom in', key: 'Ctrl+=', anyShift: true, run: () => zoomStep(1) },
@@ -3704,62 +3684,6 @@
     updateArtboardFields();
   });
 
-  /* ---------- Image size… (Fireworks-style): scale the artboard and every layer together */
-  const img = { w: 0, h: 0, w0: 0, h0: 0 };
-  function updateImageDialog() {
-    $('#iw').value = img.w;
-    $('#ih').value = img.h;
-    const pw = Math.round((img.w / img.w0) * 100), ph = Math.round((img.h / img.h0) * 100);
-    $('#iPct').textContent = pw === ph ? `${pw}%` : `${pw}% × ${ph}%`;
-  }
-  function setImageField(field, v) {
-    v = clamp(Math.round(v), 1, 16000);
-    img[field] = v;
-    if ($('#iLock').checked) {
-      if (field === 'w') img.h = clamp(Math.round((v * img.h0) / img.w0), 1, 16000);
-      else img.w = clamp(Math.round((v * img.w0) / img.h0), 1, 16000);
-    }
-    updateImageDialog();
-  }
-  function openImageDialog() {
-    const A = state.artboard;
-    img.w = img.w0 = A.w;
-    img.h = img.h0 = A.h;
-    updateImageDialog();
-    $('#dlgImage').returnValue = '';
-    $('#dlgImage').showModal();
-    $('#iw').select();
-  }
-  numField($('#iw'), () => img.w, v => setImageField('w', v));
-  numField($('#ih'), () => img.h, v => setImageField('h', v));
-  $('#iLock').addEventListener('change', () => { if ($('#iLock').checked) setImageField('w', img.w); });
-  function scaleImage(w, h) {
-    const A = state.artboard;
-    if (w === A.w && h === A.h) return;
-    // (a layer larger than the artboard can pass the canvas limit when the artboard is scaled)
-    if (state.layers.some(l => tooLarge(l.canvas.width * w / A.w, l.canvas.height * h / A.h))) { toast('Too large to scale'); return; }
-    pushHistory();
-    const sx = w / A.w, sy = h / A.h;
-    for (const l of state.layers) {
-      // positions and sizes scale together; pixels come from the original (non-destructive)
-      resizeLayer(l, l.x * sx, l.y * sy, l.canvas.width * sx, l.canvas.height * sy);
-    }
-    state.sel = null;
-    if (A.origin) A.origin = { x: A.origin.x * sx, y: A.origin.y * sy, sx: A.origin.sx * sx, sy: A.origin.sy * sy };
-    A.w = w;
-    A.h = h;
-    changed();
-    toast(`Image size ${w} × ${h}`);
-  }
-  $('#dlgImage form').addEventListener('submit', e => {
-    if (!e.submitter || e.submitter.value !== 'ok') return;
-    // Pick up a value typed but not yet committed (Enter submits before the field's change event).
-    for (const f of ['w', 'h']) {
-      const v = evalExpr($('#i' + f).value, img[f]);
-      if (!Number.isNaN(v) && Math.round(v) !== img[f]) setImageField(f, v);
-    }
-    scaleImage(img.w, img.h);
-  });
   $('#abTransparent').addEventListener('change', e => {
     pushHistory();
     state.artboard.bg = e.target.checked ? null : $('#abBg').value;
@@ -3787,19 +3711,25 @@
   /* ---------- X / Y / W / H fields for the selected layer */
   function updateLayerFields() {
     updateArtboardFields();
-    const l = scalableLayer(), box = $('#layerProps');
-    box.classList.toggle('show', !!l);
-    if (!l) return;
-    const r = dispRect(l), base = l.src || l.canvas;
+    // One layer: its own place and size. Several: the box around them, as in Figma.
+    const ls = scaleLayers(), l = ls.length === 1 ? ls[0] : null, box = $('#layerProps');
+    box.classList.toggle('show', !!ls.length);
+    if (!ls.length) return;
+    const r = unionRect(ls);
     const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
     set('#lx', r.x); set('#ly', r.y); set('#lw', r.w); set('#lh', r.h);
-    $('#lscale').textContent = scalePct(r.w, base.width, r.h, base.height);
-    $('#btnOrig').disabled = !isScaled(l) && !hostResizable(l) && !l.dw;
+    if (l) { const base = l.src || l.canvas; $('#lscale').textContent = scalePct(r.w, base.width, r.h, base.height); }
+    else $('#lscale').textContent = ''; // (no original size for a group to compare with)
+    const all = state.layers.filter(x => state.selected.has(x.id));
+    $('#btnOrig').disabled = !all.some(x => isScaled(x) || hostResizable(x) || x.dw);
     $('#lockRatio').classList.toggle('on', state.opts.lockRatio !== false);
     $('#lockRatio').setAttribute('aria-pressed', String(state.opts.lockRatio !== false));
   }
   function applyLayerField(field, v) {
-    const l = scalableLayer();
+    const ls = scaleLayers();
+    // (one visible layer with hidden ones selected too: they all follow, as with the handles)
+    if (scaleItems().length > 1) { applyGroupField(field, v, ls); return; }
+    const l = ls[0];
     if (!l) return;
     const w0 = l.canvas.width, h0 = l.canvas.height, base = l.src || l.canvas, lock = state.opts.lockRatio !== false;
     if (field === 'x' || field === 'y') {
@@ -3819,8 +3749,32 @@
     }
     changed();
   }
+  /** X, Y, W, H typed for several layers: the box around them moves or scales, each layer keeping its
+   *  place in it (the same mapping as the handles). The link button keeps the box's proportions. */
+  function applyGroupField(field, v, ls) {
+    const o = unionRect(ls), all = scaleItems(), lock = state.opts.lockRatio !== false;
+    if (field === 'x' || field === 'y') {
+      const d = v - o[field];
+      if (!d) return;
+      pushHistory();
+      for (const l of all) l[field] += d;
+      changed();
+      return;
+    }
+    let w = field === 'w' ? Math.max(1, v) : o.w, h = field === 'h' ? Math.max(1, v) : o.h;
+    if (lock) {
+      if (field === 'w') h = Math.max(1, Math.round((w * o.h) / o.w));
+      else w = Math.max(1, Math.round((h * o.w) / o.h));
+    }
+    if (w === o.w && h === o.h) { updateLayerFields(); return; }
+    const to = all.map(l => ({ l, r: mapIntoBox({ x: l.x, y: l.y, w: l.canvas.width, h: l.canvas.height }, o, { x: o.x, y: o.y, w, h }) }));
+    if (to.some(t => tooLarge(t.r.w, t.r.h))) { toast('Too large to scale'); updateLayerFields(); return; }
+    pushHistory();
+    for (const { l, r } of to) resizeLayer(l, r.x, r.y, r.w, r.h);
+    changed();
+  }
   for (const f of ['x', 'y', 'w', 'h']) {
-    numField($('#l' + f), () => { const l = scalableLayer(); return l ? dispRect(l)[f] : 0; }, v => applyLayerField(f, v));
+    numField($('#l' + f), () => { const ls = scaleLayers(); return ls.length ? unionRect(ls)[f] : 0; }, v => applyLayerField(f, v));
   }
   $('#lockRatio').addEventListener('click', () => {
     state.opts.lockRatio = state.opts.lockRatio === false;

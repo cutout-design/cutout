@@ -252,50 +252,6 @@
   </footer>
 </div>
 
-<dialog id="dlgCanvas">
-  <form method="dialog" class="dlg">
-    <h2>Canvas size</h2>
-    <p class="note">Changes the artboard only. The image keeps its size.</p>
-    <div class="row">
-      <label>Width <input type="number" id="cw" min="1" max="16000" required></label>
-      <label>Height <input type="number" id="ch" min="1" max="16000" required></label>
-      <span class="muted">px</span>
-    </div>
-    <div class="row">
-      <span class="label">Anchor</span>
-      <div class="anchor" id="anchor"></div>
-    </div>
-    <div class="row">
-      <label class="check"><input type="checkbox" id="cbgTransparent"> Transparent background</label>
-      <input type="color" id="cbg" value="#ffffff" title="Background color" aria-label="Background color">
-    </div>
-    <div class="actions">
-      <button value="ok" class="primary">Apply</button>
-      <button value="cancel" formnovalidate>Cancel</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlgImage">
-  <form method="dialog" class="dlg">
-    <h2>Image size</h2>
-    <p class="note">Scales the artboard and everything on it.</p>
-    <div class="row">
-      <label class="field">Width <input type="text" inputmode="decimal" class="num" id="iw" title="Accepts math like 60/2, *2, 50%"></label>
-      <label class="field">Height <input type="text" inputmode="decimal" class="num" id="ih" title="Accepts math like 60/2, *2, 50%"></label>
-      <span class="muted">px</span>
-      <span class="muted readout" id="iPct"></span>
-    </div>
-    <div class="row">
-      <label class="check"><input type="checkbox" id="iLock" checked>Keep proportions</label>
-    </div>
-    <div class="actions">
-      <button value="ok" class="primary">Apply</button>
-      <button value="cancel" formnovalidate>Cancel</button>
-    </div>
-  </form>
-</dialog>
-
 <dialog id="dlgAbout">
   <form method="dialog" class="dlg about">
     <img src="icons/icon-256.png" alt="" width="64" height="64">

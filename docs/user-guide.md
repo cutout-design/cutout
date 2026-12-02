@@ -52,7 +52,7 @@ Right-click anywhere on the canvas for a menu that fits what's under the cursor:
 **Paste** (Ctrl+V) is the main way in.
 
 - **From Figma, a normal copy** (Ctrl+C in Figma): Cutout draws the copied layers itself and pastes them as one image at 1×, the same size they have in Figma. Several selected layers become one image, like Figma's Copy as PNG. Image fills are downloaded from Figma, so a copy with photos needs an internet connection. Most of Figma is drawn exactly: shapes, rounded and smooth corners, booleans, gradients, pattern fills, images and GIFs (first frame), text and text on a path (no fonts needed), arrows and other line ends, shadows, blurs, blend modes, masks, components (including variants, component properties and slots), variables (including Light/Dark and other modes set on the copied layers; a mode set on a parent frame or the page isn't in the copy, so the default mode is used), and FigJam boards (stickies, shapes, connectors and their labels, sections, tables, code blocks, marker and highlighter, stamps, stickers and widgets). If something can't be drawn exactly, Cutout pastes nothing and asks you to use Copy as PNG. That includes emoji, wavy or dotted underlines, brushes, noise, texture and glass effects, progressive blur, image adjustments other than lowering saturation, video fills, dashed partial circles (arcs), empty sticky notes (Figma shows placeholder text in them), washi tape, and Figma Sites webpages (frames copied from Sites paste fine). It also happens when the images can't be downloaded, and with any Figma feature newer than your version of Cutout.
-- **Copy as PNG** (Ctrl+Shift+C in Figma) always works and is pixel-exact. Figma copies at 2×, so the image comes in at double size; use the W/H fields or Image size… to halve it.
+- **Copy as PNG** (Ctrl+Shift+C in Figma) always works and is pixel-exact. Figma copies at 2×, so the image comes in at double size; select it, type 50% in its W field (with the link button on), then **Fit** the artboard to it. With several layers, select all with the Pointer (Ctrl+A), type 50% in W, then Fit.
 - **Copy as SVG** from Figma also works: Cutout renders the SVG at 1×.
 - Something you **copied in Cutout** pastes back exactly where it came from.
 
@@ -100,8 +100,6 @@ The artboard is the document: what you save and what "Copy artboard" copies. Lay
 - **Copy artboard** (everything on it, as one image)
 - Paste (desktop app)
 - Save and Save as
-- **Canvas size…** (Ctrl+Alt+C): set width and height, choose an **anchor** (which side the space is added to or removed from), and the background.
-- **Image size…** (Ctrl+Alt+I): scales the artboard and everything on it. Keep proportions is on by default, and the dialog shows the percentage. Layers keep their original pixels, so scaling down and back up loses nothing.
 - **Trim to content** (Ctrl+Alt+T) and **Fit to layers** (Ctrl+Alt+F)
 
 Other ways to set the artboard: **Trim to selection** (pixel selection menu) and **Fit artboard to layer** (layer menu).
@@ -249,7 +247,7 @@ Select two or more layers with the Pointer. The options bar shows:
 
 ## Scaling, flipping and rotating
 
-Select one layer with the Pointer to get scale handles and the X, Y, W, H fields.
+Select one layer with the Pointer to get scale handles and the X, Y, W, H fields. Select several (or all: Ctrl+A with the Pointer) to get one box with handles around them, and X, Y, W, H for that box: they move and scale the layers together, each keeping its place in the box. Hidden selected layers scale with them.
 
 **Handles**:
 
@@ -415,8 +413,6 @@ On a Mac: Ctrl = ⌘, Alt = ⌥.
 
 | Shortcut | Action |
 |---|---|
-| Ctrl+Alt+C | Canvas size… |
-| Ctrl+Alt+I | Image size… |
 | Ctrl+Alt+T | Trim to content |
 | Ctrl+Alt+F | Fit to layers |
 | Ctrl+= / Ctrl+− | Zoom in / out |
