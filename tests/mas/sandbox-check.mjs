@@ -84,14 +84,20 @@ function answerSavePanel(dir, name, format) {
   const q = s => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   const pickFormat = !format ? '' : `
         set picked to false
-        repeat with e in (entire contents of sheet 1 of window 1)
-          if class of e is pop up button and (value of e as text) ends with "image" then
-            click e
-            delay 0.5
-            click menu item "${q(format)}" of menu 1 of e
-            set picked to true
-            exit repeat
-          end if
+        -- (the list first, then each item by index: looping over "entire contents" directly made System
+        -- Events fail on item 1; elements that have no value are skipped by the try)
+        set els to entire contents of sheet 1 of window 1
+        repeat with i from 1 to count of els
+          set e to item i of els
+          try
+            if role of e is "AXPopUpButton" and (value of e as text) ends with "image" then
+              click e
+              delay 0.5
+              click menu item "${q(format)}" of menu 1 of e
+              set picked to true
+              exit repeat
+            end if
+          end try
         end repeat
         if not picked then error "no Format pop-up"
         delay 0.5`;
