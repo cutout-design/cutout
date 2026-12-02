@@ -4177,5 +4177,5 @@
   window.addEventListener('error', onUncaught);
   window.addEventListener('unhandledrejection', onUncaught);
 
-  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent, dragOutPrepared: () => (dragOut ? dragOut.canvas : null), commands: CMDS };
+  window.Cutout = { state, view, render, exportDocument, artboardBlob, sampleColor, forOutput, setOutSpace, useSpace, viewSpace: () => spaceOf(vg.canvas), applyTheme, openImageDocument, openLayersDocument, toast, autoScrolling: () => !!auto, autoScrollSpeed: (clientX, clientY) => autoScrollSpeed({ clientX, clientY }), fitted: () => !!viewFit, undo, redo, addImageLayer, makeCanvas, ctx2d, changed, setTool, historyBytes, compactHistory, isDirty: () => dirty, undoDepth: () => undoStack.length, shrinkToContent, dragOutPrepared: () => (dragOut ? dragOut.canvas : null), commands: CMDS };
 })();

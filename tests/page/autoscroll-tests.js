@@ -29,16 +29,12 @@ window.autoScrollTests = async () => {
     const w1 = width();
     check('marquee at the right edge scrolls the view', V.ox < ox0 - 50 * dpr, `${Math.round(ox0)} → ${Math.round(V.ox)}`);
     check('...and keeps extending the selection with the pointer held still', w1 > w0 + 50, `${w0} → ${w1}`);
-    ptr('pointermove', r.right - 12, y + 60); await wait(30); // just inside the edge: slow
-    const ox1 = V.ox; await wait(150);
-    const step = ox1 - V.ox;
-    ptr('pointermove', r.right + 40, y + 60); await wait(30); // 40 px past: full speed
-    const ox2 = V.ox; await wait(150);
-    const fast = ox2 - V.ox;
-    check('further past the edge scrolls faster', fast > step * 2, `${Math.round(step)} → ${Math.round(fast)} px per 150 ms`);
-    ptr('pointermove', r.right + 300, y + 60); await wait(30);
-    const ox2b = V.ox; await wait(150);
-    check('...and 40 px past is already full speed', Math.abs((ox2b - V.ox) - fast) < fast * 0.35, `${Math.round(fast)} vs ${Math.round(ox2b - V.ox)}`);
+    // Speeds are read from the app (px per frame at 60 fps), not timed: how far the view moves in a given
+    // time depends on how often the test machine draws (GitHub's Mac runner made timed checks fail at random)
+    const speed = (cx, cy) => Math.abs(C.autoScrollSpeed(cx, cy).vx);
+    const step = speed(r.right - 12, y + 60), fast = speed(r.right + 40, y + 60), far = speed(r.right + 300, y + 60);
+    check('further past the edge scrolls faster', step > 0 && fast > step * 2, `${step.toFixed(1)} → ${fast.toFixed(1)} px per frame`);
+    check('...and 40 px past is already full speed', far === fast, `${fast.toFixed(1)} vs ${far.toFixed(1)}`);
     ptr('pointermove', r.left + r.width / 2, y); await wait(60); // back inside
     const ox3 = V.ox; await wait(150);
     check('moving back inside the view stops it', V.ox === ox3 && !C.autoScrolling());
@@ -55,10 +51,11 @@ window.autoScrollTests = async () => {
     ptr('pointerdown', r.left + r.width / 2, r.top + 200);
     ptr('pointermove', r.left + r.width / 2, r.top + 260);
     ptr('pointermove', r.left - 40, r.top + 260); await wait(120);
-    const l0 = V.ox; await wait(150); const toLeft = V.ox - l0;
+    const l0 = V.ox; await wait(150);
+    check('past the left edge scrolls left', V.ox > l0, `${Math.round(l0)} → ${Math.round(V.ox)}`);
+    const vLeft = C.autoScrollSpeed(r.left - 40, r.top + 260).vx, vRight = C.autoScrollSpeed(r.right + 40, r.top + 260).vx;
+    check('40 px past the left edge scrolls as fast as 40 px past the right', vLeft < 0 && vRight > 0 && -vLeft === vRight, `left ${vLeft.toFixed(1)}, right ${vRight.toFixed(1)} px per frame`);
     ptr('pointermove', r.right + 40, r.top + 260); await wait(120);
-    const r0 = V.ox; await wait(150); const toRight = r0 - V.ox;
-    check('40 px past the left edge scrolls as fast as 40 px past the right', toLeft > 0 && toRight > 0 && Math.abs(toLeft - toRight) < Math.max(toLeft, toRight) * 0.35, `left ${Math.round(toLeft)}, right ${Math.round(toRight)} px per 150 ms`);
     ptr('pointerup', r.right + 40, r.top + 260); await wait(20);
 
     // Esc mid-scroll cancels the marquee and stops the scrolling
