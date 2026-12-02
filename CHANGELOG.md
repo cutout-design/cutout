@@ -9,6 +9,9 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - Mac: the window buttons sit in Cutout's top bar, and the window is translucent around the artboard: what's behind it shows through, softly blurred. Pick Translucent or Solid in the Cutout menu under Appearance.
 - The Layers panel no longer has a Layers heading at the top.
 - In a narrow window, the options bar no longer runs off the edge: whatever doesn't fit moves into a More menu at its end.
+- Windows: Save (Ctrl+S) goes straight to the system's Save dialog, where you pick the name, the place and PNG or JPEG (Save as type). Before, Cutout asked for the name and format first, so they were asked twice. JPEG is saved at quality 90.
+- Mac: Save (⌘S) goes straight to the system's Save panel, where you pick the name, the place and PNG or JPEG (Format). Before, Cutout asked for the name and format first, so they were asked twice. JPEG is saved at quality 90.
+- Browser version: Save shows Chrome and Edge's own Save dialog, with PNG and JPEG, and no dialog of Cutout's first. Firefox and Safari have no such dialog, so Save downloads a PNG. <!-- download -->
 
 ## 2.2.0 (2026-12-01)
 

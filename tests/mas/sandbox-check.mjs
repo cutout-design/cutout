@@ -77,10 +77,24 @@ async function until(ev, expr, ms = 10000) {
   return false;
 }
 
-/* ---------- the system Save panel, driven with keystrokes: Go to folder, then the file name. The panel
-   hides extensions, so the name is typed without one (typing "a.png" saved "a.png.png"). */
-function answerSavePanel(dir, name) {
+/* ---------- the system Save panel, driven with keystrokes: Go to folder, the format (its Format pop-up,
+   which Electron adds for the PNG and JPEG choices), then the file name. The panel hides extensions, so
+   the name is typed without one (typing "a.png" saved "a.png.png"). */
+function answerSavePanel(dir, name, format) {
   const q = s => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const pickFormat = !format ? '' : `
+        set picked to false
+        repeat with e in (entire contents of sheet 1 of window 1)
+          if class of e is pop up button and (value of e as text) ends with "image" then
+            click e
+            delay 0.5
+            click menu item "${q(format)}" of menu 1 of e
+            set picked to true
+            exit repeat
+          end if
+        end repeat
+        if not picked then error "no Format pop-up"
+        delay 0.5`;
   const r = osa(`
     tell application "System Events"
       tell process "Cutout"
@@ -95,7 +109,7 @@ function answerSavePanel(dir, name) {
         keystroke "${q(dir)}"
         delay 0.5
         key code 36
-        delay 1.5
+        delay 1.5${pickFormat}
         keystroke "a" using command down
         keystroke "${q(name)}"
         delay 0.5
@@ -104,16 +118,13 @@ function answerSavePanel(dir, name) {
     end tell`);
   return r.status === 0 ? '' : (r.stderr || 'osascript failed').trim();
 }
-// Page side: open Cutout's save dialog (Ctrl+S / Ctrl+Shift+S, ⌘ works too), pick the format, press Save.
-const pressSave = (asNew, fmt, fname) => `(() => {
+// Page side: Save or Save as (⌘S / ⇧⌘S). It goes straight to the system's Save panel (Cutout has no
+// dialog of its own for it).
+const pressSave = asNew => `(() => {
   const $ = s => document.querySelector(s);
   $('#toast').textContent = '';
   document.dispatchEvent(new KeyboardEvent('keydown', { key: ${asNew ? "'S'" : "'s'"}, code: 'KeyS', metaKey: true, shiftKey: ${asNew}, bubbles: true, cancelable: true }));
-  if (!$('#dlgExport').open) return 'no format dialog';
-  const r = $('input[name="fmt"][value="${fmt}"]'); if (r) { r.checked = true; r.dispatchEvent(new Event('change')); }
-  $('#fname').value = '${fname}';
-  $('#dlgExport button[value="ok"]').click();
-  return 'ok';
+  return document.querySelector('dialog[open]') ? 'a Cutout dialog opened' : 'ok';
 })()`;
 const toast = "document.querySelector('#toast').textContent";
 
@@ -137,7 +148,8 @@ try {
 
   // Save: the real Save panel; in the sandbox it grants this one file only.
   const target = path.join(out, 'saved.png');
-  check('Save opens the format dialog', (await ev(pressSave(false, 'png', 'saved'))) === 'ok');
+  const first = await ev(pressSave(false));
+  check('Save goes straight to the Save panel', first === 'ok', first);
   const panel = answerSavePanel(out, 'saved');
   if (panel) check('the Save panel could be answered', false, panel);
   check('Save writes the file the Save panel chose', await until(ev, `${toast}.startsWith('Saved saved.png')`, 15000) && magic(target, [137, 80, 78, 71]),
@@ -150,13 +162,14 @@ try {
   await wait(300);
   await ev(`(() => { document.querySelector('#toast').textContent = ''; document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', metaKey: true, bubbles: true, cancelable: true })); })()`);
   const resaved = await until(ev, `${toast}.startsWith('Saved saved.png')`, 10000);
-  check('saving again writes the same file, silently', resaved && !(await ev("document.querySelector('#dlgExport').open")) && fs.existsSync(target) && !fs.readFileSync(target).equals(before),
+  check('saving again writes the same file, silently', resaved && !(await ev("!!document.querySelector('dialog[open]')")) && fs.existsSync(target) && !fs.readFileSync(target).equals(before),
     await ev(toast));
 
   // Save as JPEG: a second file in the same folder.
   const jpg = path.join(out, 'photo.jpg');
-  check('Save as opens the format dialog', (await ev(pressSave(true, 'jpeg', 'photo'))) === 'ok');
-  const panel2 = answerSavePanel(out, 'photo');
+  const second = await ev(pressSave(true));
+  check('Save as goes straight to the Save panel', second === 'ok', second);
+  const panel2 = answerSavePanel(out, 'photo', 'JPEG image');
   if (panel2) check('the Save panel could be answered (Save as)', false, panel2);
   check('Save as JPEG writes a JPEG', await until(ev, `${toast}.startsWith('Saved photo.jpg')`, 15000) && magic(jpg, [0xff, 0xd8, 0xff]),
     `${await ev(toast)}; ${fs.existsSync(jpg) ? fs.statSync(jpg).size + ' bytes' : 'no file'}`);

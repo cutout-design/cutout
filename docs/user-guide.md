@@ -283,9 +283,10 @@ Pasting something you copied in Cutout puts it back in its original position.
 
 ## Saving
 
-- **Save** (Ctrl+S): the first time, a dialog asks for the format and file name, then the system's save dialog asks where. After that, Ctrl+S saves silently to the same file. When you start over (delete everything, then paste or open another image), Save asks where again, so the earlier file isn't overwritten.
+- **Save** (Ctrl+S): the first time, the system's Save dialog asks for the name, the place and the format (**Save as type** on Windows, **Format** on a Mac). After that, Ctrl+S saves silently to the same file. When you start over (delete everything, then paste or open another image), Save asks again, so the earlier file isn't overwritten.
   - **PNG** keeps transparency.
-  - **JPEG** has a quality slider (10 to 100). Transparent areas become the artboard background color, or white.
+  - **JPEG** is saved at quality 90. Transparent areas become the artboard background color, or white.
+  - In the browser version, Chrome and Edge show their own Save dialog with PNG and JPEG. Firefox and Safari have none, so Save downloads a PNG.
 - **Save as** (Ctrl+Shift+S): asks again, for a new file or format.
 - What's saved is the **artboard**: everything inside it, at its size.
 - Saved files use the **color profile** chosen in the Cutout menu: sRGB (the default) or Display P3 (see [Getting images in](#getting-images-in)). Ctrl+S uses the current setting, so switching it between two saves changes the file's profile.

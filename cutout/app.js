@@ -191,11 +191,12 @@
     active: null,        // the layer pixel tools act on
     sel: null,           // pixel selection
     tool: 'pointer',
-    opts: { theme: 'system', eraserSize: 20, selMode: 'replace', mqStyle: 'normal', mqW: 1200, mqH: 630, lockRatio: true, abLockCanvas: false, wandTol: 32, wandContig: true, defringe: 2, fillTol: 32, fillContig: true, fillWith: 'color', bucketFill: 'color', color: '#ff3b30', jpegQ: 90, outSpace: 'srgb' },
+    opts: { theme: 'system', eraserSize: 20, selMode: 'replace', mqStyle: 'normal', mqW: 1200, mqH: 630, lockRatio: true, abLockCanvas: false, wandTol: 32, wandContig: true, defringe: 2, fillTol: 32, fillContig: true, fillWith: 'color', bucketFill: 'color', color: '#ff3b30', outSpace: 'srgb' },
   };
   try { Object.assign(state.opts, Host ? Host.prefs || {} : JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (_) { /* ignore */ }
   delete state.opts.pasteHalf; // retired setting (an early name for the half-size paste option)
   delete state.opts.svgScale;  // retired: SVG now always renders at 1×
+  delete state.opts.jpegQ;     // retired: JPEG is always saved at 90 (Save has no dialog of its own)
   // Fill with: 'color' or 'smart' (the selection's Fill, and the Paint bucket's own setting)
   for (const k of ['fillWith', 'bucketFill']) if (state.opts[k] !== 'smart') state.opts[k] = 'color';
   delete state.opts.halfPaste; // retired "Paste images at: Half size": Figma copies now paste at 1× directly
@@ -1509,46 +1510,24 @@
     changed();
   });
 
-  function openSaveDialog() {
-    if (!state.layers.length && !state.artboard.bg) { toast('Nothing to save yet'); return; }
-    const dlg = $('#dlgExport');
-    $('#fname').value = saveTarget ? saveTarget.name.replace(/\.(png|jpe?g)$/i, '') : docName;
-    const fmt = saveTarget && saveTarget.mime === 'image/jpeg' ? 'jpeg' : 'png';
-    $(`input[name="fmt"][value="${fmt}"]`).checked = true;
-    $('#jq').value = state.opts.jpegQ;
-    $('#jqv').textContent = state.opts.jpegQ;
-    updateExportDialog();
-    dlg.returnValue = '';
-    dlg.showModal();
-  }
-  function exportFormat() { return $('input[name="fmt"]:checked').value; }
-  function updateExportDialog() {
-    const fmt = exportFormat(), A = state.artboard;
-    $('#qualityRow').style.display = fmt === 'jpeg' ? '' : 'none';
-    $('#exportNote').textContent = `Artboard, ${A.w} × ${A.h}.` +
-      (fmt === 'jpeg' ? ` Transparent areas become ${A.bg ? 'the background color' : 'white'}.` : '');
-  }
-  $$('input[name="fmt"]').forEach(r => r.addEventListener('change', updateExportDialog));
-  $('#jq').addEventListener('input', e => { $('#jqv').textContent = e.target.value; });
-  // Runs on the Save button's submit (inside the click), so the system save dialog may open.
-  $('#dlgExport form').addEventListener('submit', e => {
-    if (!e.submitter || e.submitter.value !== 'ok') return;
-    const fmt = exportFormat(), q = parseInt($('#jq').value, 10);
-    state.opts.jpegQ = q;
-    savePrefs();
-    const name = ($('#fname').value || docName).trim().replace(/[\\/:*?"<>|]/g, '-').replace(/\.(png|jpe?g)$/i, '');
+  /** Asks for the name, place and format in the system's Save dialog (Save as type on Windows, Format on
+   *  a Mac; the save picker in Chrome and Edge); the format follows the file name it returns. Browsers
+   *  without a save picker (Firefox, Safari) download a PNG. */
+  function saveArtboardAs(suggestedName) {
     let at = -1; // (the change count when the picture was taken, after the location was chosen)
-    Platform.saveAs(mime => { at = edits; return artboardBlob(mime); }, `${name}.${fmt === 'png' ? 'png' : 'jpg'}`).then(res => {
+    return Platform.saveAs(mime => { at = edits; return artboardBlob(mime); }, suggestedName).then(res => {
       if (!res) return;
       saveTarget = res; // Ctrl+S now re-saves here
       if (edits === at) dirty = false; // (an edit made while writing still counts as unsaved)
       toast(`Saved ${res.name}`);
     }, () => toast('Save failed'));
-  });
+  }
 
   /* ---------- Save (Ctrl+S) / Save as (Ctrl+Shift+S) */
   let docName = 'cutout';
   let saveTarget = null; // { handle, name, mime } after the first save
+  // JPEG is saved at 90 and Cutout never asks (Paint, which never asks either, uses about 94).
+  const JPEG_QUALITY = 90;
   function canvasBlob(canvas, mime, bg) {
     if (mime === 'image/jpeg' || bg) {
       const c = makeCanvas(canvas.width, canvas.height), g = ctx2d(c);
@@ -1557,7 +1536,7 @@
       g.drawImage(canvas, 0, 0);
       canvas = c;
     }
-    return canvasToBlob(forOutput(canvas), mime, mime === 'image/jpeg' ? state.opts.jpegQ / 100 : undefined);
+    return canvasToBlob(forOutput(canvas), mime, mime === 'image/jpeg' ? JPEG_QUALITY / 100 : undefined);
   }
   function artboardBlob(mime) {
     const A = state.artboard;
@@ -1575,7 +1554,10 @@
         toast(`Saved ${saveTarget.name}`);
         return;
       }
-      openSaveDialog(); // first save, or Save As: choose format + quality, then location
+      // First save, or Save as: straight to the system's Save dialog (Cutout has no dialog of its own)
+      const ext = saveTarget && saveTarget.mime === 'image/jpeg' ? 'jpg' : 'png';
+      const name = saveTarget ? saveTarget.name.replace(/\.(png|jpe?g)$/i, '') : docName;
+      await saveArtboardAs(`${name}.${ext}`);
     } catch (_) {
       toast('Save failed');
     }

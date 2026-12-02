@@ -124,9 +124,7 @@ window.hardeningTests = async () => {
       const saved = () => /^Saved /.test(toastText());
       await setup();
       clearToast();
-      key('s', { ctrlKey: true }); // first save: the format dialog, then the (answered) Save dialog
-      await until(() => document.querySelector('#dlgExport').open);
-      document.querySelector('#dlgExport button[value="ok"]').click();
+      key('s', { ctrlKey: true }); // first save: the (answered) Save dialog
       await until(saved, 5000);
       check('a first save clears unsaved changes', saved() && !C.isDirty(), `${toastText()}, dirty ${C.isDirty()}`);
       C.addImageLayer(image(10, 10, '#0f0'), 'Edit'); await wait(20);

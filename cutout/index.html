@@ -296,27 +296,6 @@
   </form>
 </dialog>
 
-<dialog id="dlgExport">
-  <form method="dialog" class="dlg">
-    <h2>Save as</h2>
-    <div class="row seg">
-      <label><input type="radio" name="fmt" value="png" checked> PNG</label>
-      <label><input type="radio" name="fmt" value="jpeg"> JPEG</label>
-    </div>
-    <div class="row" id="qualityRow">
-      <label>Quality <input type="range" id="jq" min="10" max="100" value="90"> <span id="jqv">90</span></label>
-    </div>
-    <div class="row">
-      <label class="grow">File name <input type="text" id="fname" value="cutout"></label>
-    </div>
-    <p class="note" id="exportNote"></p>
-    <div class="actions">
-      <button value="ok" class="primary">Save</button>
-      <button value="cancel" formnovalidate>Cancel</button>
-    </div>
-  </form>
-</dialog>
-
 <dialog id="dlgAbout">
   <form method="dialog" class="dlg about">
     <img src="icons/icon-256.png" alt="" width="64" height="64">
