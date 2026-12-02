@@ -2472,6 +2472,7 @@
       let content = false, sep = null;
       for (const c of opt.children) {
         if (c.classList.contains('vsep')) { c.classList.remove('folded'); if (!content || sep) c.classList.add('folded'); else sep = c; continue; }
+        if (c.classList.contains('picking')) continue; // (out of the bar while its color picker is open)
         if (c.getBoundingClientRect().width > 0) { content = true; sep = null; } else if (c.querySelector('[data-fold]')) c.classList.add('folded'); // (a group whose controls all folded)
       }
       if (sep) sep.classList.add('folded');
@@ -2506,6 +2507,22 @@
     if (to && document.activeElement !== to) to.focus();
   }
   new ResizeObserver(() => fitOptionsBar()).observe(barEl);
+  /** Opens a folded swatch's color picker under More. The picker opens at its input, and a folded one
+   *  has no place (it opened at the window's top left), so its group is put back, out of the flow and
+   *  unseen, with the swatch where More is, until the picker closes. */
+  function pickFolded(el) {
+    const unit = [...foldShown.keys()].find(u => u.contains(el)), host = moreHost();
+    if (unit && host) {
+      unit.classList.add('picking');
+      const ur = unit.getBoundingClientRect(), sr = el.closest('label').getBoundingClientRect(), hr = host.getBoundingClientRect();
+      unit.style.left = `${hr.left - (sr.left - ur.left)}px`;
+      unit.style.top = `${hr.top - (sr.top - ur.top)}px`;
+      const done = () => { unit.classList.remove('picking'); unit.style.left = unit.style.top = ''; document.removeEventListener('pointerdown', done, true); };
+      el.addEventListener('change', done, { once: true });
+      document.addEventListener('pointerdown', done, true);
+    }
+    try { el.showPicker(); } catch (_) { el.click(); }
+  }
   /** Menu items for what is folded, in bar order, a divider where the bar had one. */
   function foldedItems() {
     const out = [];
@@ -2526,7 +2543,7 @@
         } else if (el.type === 'checkbox') {
           items.push({ label: el.closest('label').textContent.trim(), checked: el.checked, checkbox: true, disabled: el.disabled, run: () => el.click() });
         } else if (el.type === 'color') {
-          items.push({ label: `${el.getAttribute('aria-label')}…`, run: () => { try { el.showPicker(); } catch (_) { el.click(); } } });
+          items.push({ label: `${el.getAttribute('aria-label')}…`, run: () => pickFolded(el) });
         } else {
           const id = el.dataset.cmd || (el.dataset.align ? `align-${el.dataset.align}` : el.dataset.distribute ? `distribute-${el.dataset.distribute}` : '');
           const it = id && Object.hasOwn(CMDS, id) ? menuOf([id])[0] : null;
