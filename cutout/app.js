@@ -4095,19 +4095,10 @@
   if (Native && Native.onTitleBar) {
     const relayout = () => window.dispatchEvent(new Event('resize'));
     Native.onTitleBar(style => { document.documentElement.dataset.titlebar = style; relayout(); });
-    // macOS reports full screen only once its animation ends, so the top bar kept room for window buttons that were
-    // already gone. Its report stays in charge; a window as big as the screen may only switch full screen on early,
-    // and a window smaller than it was when full screen began switches it off. (On a Mac with a notch a full screen
-    // window sits below the notch, shorter than the screen, so the size alone can't say it's full.)
-    const root = document.documentElement;
-    let fullSize = null; // the window's size when full screen began
-    const setFull = on => { root.classList.toggle('fullscreen', on); fullSize = on ? { w: window.innerWidth, h: window.innerHeight } : null; };
-    Native.onFullScreen(on => { setFull(on); relayout(); });
-    window.addEventListener('resize', () => {
-      if (root.dataset.titlebar !== 'inline') return;
-      if (!fullSize && window.innerWidth >= screen.width && window.innerHeight >= screen.height) setFull(true);
-      else if (fullSize && (window.innerWidth < fullSize.w || window.innerHeight < fullSize.h)) setFull(false);
-    });
+    // Only macOS's own report says full screen. It comes once the animation ends, a moment late, but guessing from
+    // the window's size was wrong: a window bigger than a second, smaller display read as full screen after a move,
+    // and on a Mac with a notch a full screen window is shorter than the screen.
+    Native.onFullScreen(on => { document.documentElement.classList.toggle('fullscreen', on); relayout(); });
   }
   for (const type of ['copy', 'cut']) {
     document.addEventListener(type, e => {
