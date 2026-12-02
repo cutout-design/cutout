@@ -82,6 +82,10 @@ const MATERIALS = ['mica', 'acrylic', 'flat'];
 const material = () => (MATERIALS.includes(settings.material) ? settings.material : 'mica');
 // ('Mica' is Windows' Mica Alt, the stronger tint Notepad uses)
 const winMaterial = m => ({ mica: 'tabbed', acrylic: 'acrylic', flat: 'none' })[m] || 'tabbed';
+// Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Materials). On trial: several of
+// Electron's macOS materials, to compare on a Mac; 'flat' is none.
+const MAC_MATERIALS = ['under-window', 'sidebar', 'titlebar', 'header', 'window', 'content', 'hud', 'flat'];
+const macMaterial = () => (MAC_MATERIALS.includes(settings.macMaterial) ? settings.macMaterial : 'under-window');
 const TITLE_BARS = ['inline', 'glass'];
 const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'glass');
 // Top of the window buttons, so they sit centered in the 44 px top bar or the 28 px strip.
@@ -89,10 +93,11 @@ const buttonSpot = style => (style === 'glass' ? { x: 12, y: 7 } : { x: 16, y: 1
 function applyTitleBar(style) {
   if (!win || !IS_MAC) return;
   win.setWindowButtonPosition(buttonSpot(style));
-  win.setVibrancy(style === 'glass' ? 'titlebar' : null);
-  // The glass shows only through a see-through window; the inline look keeps the themed color
+  const mat = macMaterial();
+  win.setVibrancy(mat === 'flat' ? null : mat);
+  // The material shows only through a see-through window; Flat keeps the themed color
   // (it shows while the window resizes, before the page catches up).
-  win.setBackgroundColor(style === 'glass' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
+  win.setBackgroundColor(mat !== 'flat' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
   win.webContents.send('titlebar:style', style);
 }
 function setTitleBar(style) {
@@ -119,7 +124,7 @@ function createWindow() {
     ...(IS_MAC ? {
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: buttonSpot(titleBar()),
-      ...(titleBar() === 'glass' ? { vibrancy: 'titlebar', backgroundColor: '#00000000' } : {}),
+      ...(macMaterial() !== 'flat' ? { vibrancy: macMaterial(), backgroundColor: '#00000000' } : {}),
     } : {}),
     // Windows 11: Mica in the title bar (the page itself stays solid, so only the title bar shows it)
     ...(MATERIALS_ON ? { backgroundMaterial: winMaterial(material()), backgroundColor: '#00000000' } : {}),
@@ -133,7 +138,7 @@ function createWindow() {
   });
   if (onScreen && settings.maximized) win.maximize();
   // The page reads the Mac title bar look before its first paint (theme.js); later changes come by IPC.
-  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
+  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar(), material: macMaterial() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
   if (IS_MAC) {
     // Full screen hides the window buttons: the page drops the room it kept for them.
     win.on('enter-full-screen', () => win.webContents.send('titlebar:fullscreen', true));
@@ -255,6 +260,12 @@ handle('file:write', async (_e, filePath, bytes) => {
 });
 
 listen('material:set', (_e, m) => {
+  if (IS_MAC && MAC_MATERIALS.includes(m)) {
+    settings.macMaterial = m;
+    saveSettings();
+    applyTitleBar(titleBar());
+    return;
+  }
   if (!MATERIALS_ON || !MATERIALS.includes(m)) return;
   settings.material = m;
   saveSettings();

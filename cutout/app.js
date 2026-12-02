@@ -2340,7 +2340,8 @@
         { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
       ...(showsMaterial ? ['-', { heading: 'Materials' },
-        ...[['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Flat']].map(([m, label]) =>
+        ...(IS_MAC ? [['under-window', 'Under Window'], ['sidebar', 'Sidebar'], ['titlebar', 'Title Bar'], ['header', 'Header'], ['window', 'Window'], ['content', 'Content'], ['hud', 'HUD'], ['flat', 'Flat']]
+          : [['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Flat']]).map(([m, label]) =>
           ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) }))] : []),
       ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },
         { label: 'sRGB', checked: state.opts.outSpace === 'srgb', run: () => setOutSpace('srgb') },

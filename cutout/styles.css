@@ -218,6 +218,16 @@ kbd {
 [data-titlebar="windows"][data-material="flat"] { --stage: #e6e6e6; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"][data-theme="dark"] { --stage: #181818; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"] body { background: var(--bg); }
+/* Mac materials (on trial; main.js macMaterial): like Windows, the material bare in the title strip and on the canvas around
+   the artboard, the bars and Layers on a light layer over it (white 60% / #282828 55%), see-through lines. */
+:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) {
+  --stage: transparent; --bar-layer: rgba(255, 255, 255, 0.6); --border: rgba(0, 0, 0, 0.1);
+}
+:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"])[data-theme="dark"] {
+  --stage: transparent; --bar-layer: rgba(40, 40, 40, 0.55); --border: rgba(255, 255, 255, 0.12);
+}
+:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) :is(body, #app, .stage) { background: transparent; }
+:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) :is(.topbar, .optionsbar, .statusbar, .toolbar, .panel) { background: var(--bar-layer); }
 [data-titlebar="glass"]:not(.fullscreen) .titlestrip {
   display: block; position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag;
 }
