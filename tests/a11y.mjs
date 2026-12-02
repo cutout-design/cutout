@@ -225,6 +225,82 @@ export default async function a11yTests({ send, ev, wait }) {
   st = await ev(`JSON.stringify({ cls: document.activeElement.className, sel: window.Cutout.state.selected.size })`);
   check('a clicked row is selected and stays marked as clicked', JSON.parse(st).sel === 1 && /\bselected\b/.test(JSON.parse(st).cls) && /\bpointer-focus\b/.test(JSON.parse(st).cls), st);
   await ev(`document.activeElement.blur()`);
+  // 9d. The options bar at the window's minimum width (main.js minWidth 720): with one layer, align,
+  // distribute and Flatten fold into a More menu so every control stays on screen; three layers in a row
+  // (spacing field on) fit unfolded; a normal width is unchanged. Keyboard focus follows what folds.
+  const vpo = JSON.parse(await ev(`JSON.stringify({ w: innerWidth, h: innerHeight })`));
+  // Every control that can fold has a menu item to become: a command button, a labeled list, a checkbox,
+  // a labeled color swatch, a toggle in a labeled group (a plain button would fold to nothing)
+  st = await ev(`JSON.stringify([...document.querySelectorAll('.optionsbar [data-fold]')].flatMap(u => (u.matches('button, select') ? [u] : [...u.querySelectorAll('button, select, input')]).filter(el => !(
+    el.matches('[data-cmd], [data-align], [data-distribute]') && (!el.dataset.cmd || el.dataset.cmd in window.Cutout.commands) ||
+    el.matches('.seg[aria-label] button[title]') || el.matches('select[aria-label], input[type="checkbox"], input[type="color"][aria-label]') ||
+    el.closest('[data-fold="if-disabled"]'))).map(el => el.outerHTML.slice(0, 80))))`);
+  check('every foldable control becomes a menu item in More', st === '[]', st);
+  await ev(`(async () => { const C = window.Cutout, S = C.state;
+    window.__optsSaved = { layers: S.layers.slice(), theme: S.opts.theme };
+    const mk = (w, h, c) => { const k = C.makeCanvas(w, h), g = C.ctx2d(k); g.fillStyle = c; g.fillRect(0, 0, w, h); return k; };
+    await C.addImageLayer(mk(40, 40, '#00aa00'), 'Row 2', { x: 120, y: 120 }); await C.addImageLayer(mk(40, 40, '#0000ff'), 'Row 3', { x: 200, y: 120 });
+    const red = S.layers.find(l => l.name === 'Red'); red.x = 40; red.y = 120;
+    C.setTool('pointer'); S.sel = null; S.selected.clear(); S.selected.add(red.id); S.active = red.id; C.changed(); document.activeElement.blur(); })()`);
+  const pick = n => ev(`(() => { const S = window.Cutout.state, ls = S.layers.slice(-${n}); S.selected.clear(); ls.forEach(l => S.selected.add(l.id)); S.active = ls[ls.length - 1].id; window.Cutout.changed(); })()`);
+  const bar = () => ev(`JSON.stringify((() => { const b = document.querySelector('.optionsbar'), br = b.getBoundingClientRect();
+    const shown = [...b.querySelectorAll('button, input, select, label.field')].filter(e => e.getClientRects().length);
+    const cut = shown.filter(e => { const r = e.getBoundingClientRect(); return r.left < br.left - 0.5 || r.right > br.right + 0.5 || r.top < br.top || r.bottom > br.bottom; });
+    return { fold: !!b.querySelector('[data-fold].folded'), over: b.scrollWidth - b.clientWidth, cut: cut.map(e => e.id || e.dataset.align || e.dataset.cmd || e.tagName), shown: shown.length,
+      more: !!document.querySelector('#barMore').getClientRects().length, aligns: [...b.querySelectorAll('[data-align]')].filter(e => e.getClientRects().length).length,
+      spacing: !!document.querySelector('#gapNum').getClientRects().length && !document.querySelector('#gapNum').disabled };
+  })())`).then(JSON.parse);
+  const narrowBar = async () => { await send('Emulation.setDeviceMetricsOverride', { width: 720, height: vpo.h, deviceScaleFactor: 0, mobile: false }); await wait(250); };
+  for (const theme of ['light', 'dark']) {
+    await ev(`(() => { const C = window.Cutout; C.state.opts.theme = '${theme}'; C.applyTheme(); })()`);
+    await pick(1); await narrowBar();
+    const one = await bar();
+    check(`720 px, one layer (${theme}): every control fits, align / distribute / Flatten fold into More`, one.fold && one.over <= 0 && !one.cut.length && one.more && one.aligns === 0, JSON.stringify(one));
+    await pick(3); await wait(60);
+    const three = await bar();
+    check(`720 px, three layers in a row (${theme}): everything fits unfolded, spacing field on`, !three.fold && three.over <= 0 && !three.cut.length && !three.more && three.aligns === 6 && three.spacing, JSON.stringify(three));
+    await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  }
+  await pick(1);
+  const wideBar = await bar();
+  check('a normal width with one layer is unchanged (six align buttons, no More)', !wideBar.fold && !wideBar.more && wideBar.aligns === 6 && wideBar.over <= 0, JSON.stringify(wideBar));
+  // The menu, by keyboard: Enter opens it on the first item, every command is there, Esc goes back to More
+  await narrowBar();
+  await ev(`document.querySelector('#barMore').focus()`); await key('Enter'); await wait(60);
+  st = await ev(`JSON.stringify({ items: [...document.querySelectorAll('#menu .menu-item')].map(b => b.getAttribute('aria-label') + (b.disabled ? ' (off)' : '')), focused: document.activeElement.getAttribute('aria-label'), expanded: document.querySelector('#barMore').getAttribute('aria-expanded'), name: document.querySelector('#barMore').title })`);
+  const menu = JSON.parse(st);
+  check('Enter on More opens its menu on Align left, with align, distribute (off for one layer) and Flatten',
+    menu.focused === 'Align left' && menu.expanded === 'true' && menu.name === 'More options' && menu.items.length === 9 && menu.items.filter(s => /^Align /.test(s) && !/off/.test(s)).length === 6 && menu.items.filter(s => /^Distribute .*\(off\)$/.test(s)).length === 2 && menu.items[8].startsWith('Flatten'), st);
+  await key('ArrowDown'); await key('Enter'); await wait(60);
+  st = await ev(`JSON.stringify({ x: window.Cutout.state.layers.find(l => l.name === 'Red').x, aw: window.Cutout.state.artboard.w, focused: document.activeElement.id })`);
+  check('...ArrowDown + Enter runs Align horizontal centers and returns to More', JSON.parse(st).x === (JSON.parse(st).aw - 60) / 2 && JSON.parse(st).focused === 'barMore', st);
+  await key('Enter'); await key('Escape'); await wait(60);
+  check('...Esc closes it and keeps focus on More', (await ev(`document.querySelector('#menu').hidden && document.activeElement.id`)) === 'barMore');
+  // Focus on a button that folds away moves to More, and back to the first align button when it unfolds
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  check('...and when the window widens, focus goes from More to Align left', (await ev(`document.activeElement.dataset.align || document.activeElement.id`)) === 'left');
+  await narrowBar();
+  check('narrowing again moves focus from Align left to More', (await ev(`document.activeElement.id`)) === 'barMore');
+  // Any tool: the Wand with a pixel selection folds Edge cleanup and the selection's actions into the
+  // selection's own More (no second More), above its usual commands; picking a folded choice works
+  await ev(`document.activeElement.blur()`);
+  await ev(`(() => { const C = window.Cutout, S = C.state; C.setTool('wand'); S.sel = { x: 40, y: 120, w: 20, h: 20, mask: new Uint8Array(400).fill(255) }; C.changed(); })()`); await wait(60);
+  const wandBar = await bar();
+  const wandMore = await ev(`!!document.querySelector('#selMore').getClientRects().length && !document.querySelector('#barMore').getClientRects().length`);
+  check('720 px, Wand with a selection: every control fits, with one More', wandBar.fold && wandBar.over <= 0 && !wandBar.cut.length && wandMore, JSON.stringify(wandBar));
+  await ev(`document.querySelector('#selMore').focus()`); await key('Enter'); await wait(60);
+  st = await ev(`JSON.stringify([...document.querySelectorAll('#menu > *')].map(e => e.classList.contains('menu-sep') ? '-' : e.classList.contains('menu-heading') ? '[' + e.textContent + ']' : e.getAttribute('role') + ':' + e.getAttribute('aria-label') + (e.getAttribute('aria-checked') === 'true' ? ' ✓' : '')))`);
+  const wm = JSON.parse(st), d0 = await ev(`window.Cutout.state.opts.defringe`);
+  check('...its More starts with Edge cleanup as choices, then the selection actions, then its usual commands',
+    wm[0] === '[Edge cleanup]' && wm.filter(s => s.startsWith('menuitemradio:')).length >= 5 && wm.some(s => /Copy to new layer/.test(s)) && wm.indexOf('-') > 0 && wm.some(s => /Invert selection/.test(s)) && wm[wm.length - 1].includes('Deselect'), st);
+  const pickIdx = wm.filter(s => s !== '-' && !s.startsWith('[')).findIndex(s => /:(Off|\d px)$/.test(s) && !s.endsWith('✓'));
+  for (let i = 0; i < pickIdx; i++) await key('ArrowDown');
+  await key('Enter'); await wait(60);
+  check('...and Enter on another Edge cleanup choice sets it', (await ev(`window.Cutout.state.opts.defringe`)) !== d0 && (await ev(`document.querySelector('#menu').hidden`)));
+  await ev(`(() => { const C = window.Cutout, S = C.state; S.opts.defringe = ${d0}; document.querySelector('#defringe').value = String(${d0}); S.sel = null; C.setTool('pointer'); C.changed(); })()`);
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  await ev(`(() => { const C = window.Cutout, S = C.state, o = window.__optsSaved; S.layers.length = 0; S.layers.push(...o.layers); S.opts.theme = o.theme; C.applyTheme();
+    S.selected.clear(); S.active = null; C.changed(); document.activeElement.blur(); delete window.__optsSaved; })()`);
   // 10. Reduced motion
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await wait(100);
   const td = await ev(`getComputedStyle(document.querySelector('#toast')).transitionDuration`);

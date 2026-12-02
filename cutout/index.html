@@ -45,11 +45,13 @@
 
   <div class="optionsbar" role="region" aria-label="Options">
     <!-- Order: the current tool's settings first, then whatever is selected (artboard / layer / pixels).
-         Each .opt is one context; .grp = a cluster of related controls; .vsep = a divider between clusters. -->
+         Each .opt is one context; .grp = a cluster of related controls; .vsep = a divider between clusters.
+         data-fold marks what may move into a More menu when the bar is too narrow (app.js fitOptionsBar):
+         the last ones fold first. data-fold="if-disabled": only hidden, and only while it's off. -->
 
     <!-- Shared by both selection tools. Shift / Alt still work as temporary overrides. -->
     <div class="opt" data-for="marquee wand">
-      <div class="seg" id="selModeSeg" role="group" aria-label="Selection mode">
+      <div class="seg" id="selModeSeg" data-fold role="group" aria-label="Selection mode">
         <button data-mode="replace" title="New selection">
           <svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1" class="fill"/></svg>
         </button>
@@ -63,7 +65,7 @@
     </div>
 
     <div class="opt" data-for="marquee">
-      <div class="grp">
+      <div class="grp" data-fold>
         <select id="mqStyle" title="Selection shape" aria-label="Selection shape">
           <option value="normal">Free</option>
           <option value="ratio">Aspect ratio</option>
@@ -85,9 +87,9 @@
         <input type="text" inputmode="numeric" class="num narrow" id="wandTolNum" aria-label="Tolerance">
       </div>
       <div class="vsep"></div>
-      <label class="check"><input type="checkbox" id="wandContig">Contiguous</label>
+      <label class="check" data-fold><input type="checkbox" id="wandContig">Contiguous</label>
       <div class="vsep"></div>
-      <div class="grp" title="Removes halos along edges">
+      <div class="grp" data-fold title="Removes halos along edges">
         <span class="label">Edge cleanup</span>
         <select id="defringe" aria-label="Edge cleanup">
           <option value="0">Off</option>
@@ -100,7 +102,7 @@
     </div>
 
     <div class="opt" data-for="bucket">
-      <div class="grp">
+      <div class="grp" data-fold>
         <span class="label">Fill</span>
         <select id="bucketFill" title="Fill with" aria-label="Fill with"><option value="color">Color</option><option value="smart">Smart</option></select>
         <label class="swatch bucket-swatch" title="Fill color"><input type="color" class="fill-color" aria-label="Fill color"></label>
@@ -112,7 +114,7 @@
         <input type="text" inputmode="numeric" class="num narrow" id="fillTolNum" aria-label="Tolerance">
       </div>
       <div class="vsep"></div>
-      <label class="check"><input type="checkbox" id="fillContig">Contiguous</label>
+      <label class="check" data-fold><input type="checkbox" id="fillContig">Contiguous</label>
     </div>
 
     <div class="opt" data-for="eraser">
@@ -134,13 +136,13 @@
         <label class="field">H <input type="text" inputmode="decimal" class="num" id="ah" title="Height"></label>
       </div>
       <div class="vsep"></div>
-      <div class="grp">
+      <div class="grp" data-fold>
         <span class="label">Background</span>
         <label class="swatch" id="abBgSwatch" title="Background color"><input type="color" id="abBg" value="#ffffff" aria-label="Background color"></label>
         <label class="check"><input type="checkbox" id="abTransparent">Transparent</label>
       </div>
       <div class="vsep"></div>
-      <div class="grp tight">
+      <div class="grp tight" data-fold>
         <button class="outline" data-cmd="trim" title="Trim to content (Ctrl+Alt+T)" aria-label="Trim artboard to content">Trim</button>
         <button class="outline" data-cmd="fit" title="Fit to layers (Ctrl+Alt+F)" aria-label="Fit artboard to layers">Fit</button>
       </div>
@@ -161,13 +163,13 @@
         <span class="label readout" id="lscale"></span>
       </div>
       <div class="vsep"></div>
-      <div class="grp tight">
+      <div class="grp tight" data-fold>
         <button class="outline" data-cmd="originalSize" id="btnOrig" title="Original size">Original size</button>
       </div>
     </div>
 
     <div class="opt" id="alignProps">
-      <div class="grp tight">
+      <div class="grp tight" data-fold>
         <button class="icon small" data-align="left" title="Align left (Alt+A)"><svg viewBox="0 0 16 16"><path d="M2.5 2v12"/><rect x="5" y="3.5" width="8" height="3" rx=".5"/><rect x="5" y="9.5" width="5" height="3" rx=".5"/></svg></button>
         <button class="icon small" data-align="hcenter" title="Align horizontal centers (Alt+H)"><svg viewBox="0 0 16 16"><path d="M8 2v12"/><rect x="3" y="3.5" width="10" height="3" rx=".5"/><rect x="5" y="9.5" width="6" height="3" rx=".5"/></svg></button>
         <button class="icon small" data-align="right" title="Align right (Alt+D)"><svg viewBox="0 0 16 16"><path d="M13.5 2v12"/><rect x="3" y="3.5" width="8" height="3" rx=".5"/><rect x="6" y="9.5" width="5" height="3" rx=".5"/></svg></button>
@@ -176,36 +178,43 @@
         <button class="icon small" data-align="bottom" title="Align bottom (Alt+S)"><svg viewBox="0 0 16 16"><path d="M2 13.5h12"/><rect x="3.5" y="3" width="3" height="8" rx=".5"/><rect x="9.5" y="6" width="3" height="5" rx=".5"/></svg></button>
       </div>
       <div class="vsep"></div>
-      <div class="grp tight">
+      <div class="grp tight" data-fold>
         <button class="icon small" data-distribute="h" title="Distribute horizontal spacing (Alt+Shift+H)"><svg viewBox="0 0 16 16"><path d="M2.5 3v10M13.5 3v10"/><rect x="6" y="4.5" width="4" height="7" rx=".5"/></svg></button>
         <button class="icon small" data-distribute="v" title="Distribute vertical spacing (Alt+Shift+V)"><svg viewBox="0 0 16 16"><path d="M3 2.5h10M3 13.5h10"/><rect x="4.5" y="6" width="7" height="4" rx=".5"/></svg></button>
       </div>
       <div class="vsep"></div>
-      <label class="field" id="spacingField" title="Spacing between the selected layers">
+      <label class="field" id="spacingField" data-fold="if-disabled" title="Spacing between the selected layers">
         <svg id="spacingIcon" viewBox="0 0 16 16"><path d="M2.5 3v10M13.5 3v10M5.5 8h5M7 6.5 5.5 8 7 9.5M9 6.5l1.5 1.5L9 9.5"/></svg>
         <input type="text" inputmode="decimal" class="num narrow" id="gapNum" placeholder="Mixed" aria-label="Spacing">
       </label>
       <div class="vsep"></div>
-      <div class="grp tight">
+      <div class="grp tight" data-fold>
         <button class="outline" data-cmd="flatten" id="btnFlatten" title="Flatten (Ctrl+E)">Flatten</button>
       </div>
     </div>
 
     <div class="opt" id="selActions">
       <div class="grp tight">
-        <span class="label readout" id="selSize"></span>
-        <button data-cmd="selDelete" title="Delete selected pixels (Delete)" aria-label="Delete selected pixels">Delete</button>
-        <button data-cmd="copyToLayer" title="Copy to new layer (Ctrl+J)">Copy to layer</button>
-        <button data-cmd="cutToLayer" title="Cut to new layer (Ctrl+Shift+J)">Cut to layer</button>
+        <span class="label readout" id="selSize" data-fold></span>
+        <button data-fold data-cmd="selDelete" title="Delete selected pixels (Delete)" aria-label="Delete selected pixels">Delete</button>
+        <button data-fold data-cmd="copyToLayer" title="Copy to new layer (Ctrl+J)">Copy to layer</button>
+        <button data-fold data-cmd="cutToLayer" title="Cut to new layer (Ctrl+Shift+J)">Cut to layer</button>
       </div>
       <div class="vsep"></div>
-      <div class="grp fill-group">
+      <div class="grp fill-group" data-fold>
         <select id="selFill" title="Fill with" aria-label="Fill with"><option value="color">Color</option><option value="smart">Smart</option></select>
         <label class="swatch small sel-swatch" title="Fill color"><input type="color" class="fill-color" aria-label="Fill color"></label>
         <button data-cmd="fillSel" id="btnFill" title="Fill (Alt+Backspace)">Fill</button>
       </div>
       <div class="vsep"></div>
-      <button class="more" id="selMore" title="More selection actions" aria-haspopup="menu" aria-expanded="false">More
+      <button class="more" id="selMore" title="More options" aria-haspopup="menu" aria-expanded="false">More
+        <svg viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+      </button>
+    </div>
+
+    <!-- What doesn't fit, when the bar has no More of its own (a pixel selection's More takes it then). -->
+    <div class="opt" id="overflow">
+      <button class="more" id="barMore" title="More options" aria-haspopup="menu" aria-expanded="false">More
         <svg viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
       </button>
     </div>

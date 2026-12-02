@@ -2247,7 +2247,7 @@
       b.className = 'menu-item';
       b.disabled = !!it.disabled;
       b.tabIndex = -1;
-      b.setAttribute('role', it.checked !== undefined ? 'menuitemradio' : 'menuitem');
+      b.setAttribute('role', it.checked === undefined ? 'menuitem' : it.checkbox ? 'menuitemcheckbox' : 'menuitemradio');
       if (it.checked !== undefined) b.setAttribute('aria-checked', String(!!it.checked));
       b.innerHTML = `<span></span><kbd class="menu-key"></kbd>`;
       b.firstChild.textContent = it.label;
@@ -2259,10 +2259,12 @@
       b.addEventListener('click', () => { closeMenu(); it.run(); });
       menuEl.appendChild(b);
     }
+    // (a menu from a button opens below it and scrolls if it runs out of room there)
+    menuEl.style.maxHeight = menuOpener ? `${Math.max(120, innerHeight - cy - 6)}px` : '';
     menuEl.hidden = false;
     const r = menuEl.getBoundingClientRect();
     menuEl.style.left = `${Math.min(cx, innerWidth - r.width - 6)}px`;
-    menuEl.style.top = `${Math.min(cy, innerHeight - r.height - 6)}px`;
+    menuEl.style.top = `${Math.max(6, Math.min(cy, innerHeight - r.height - 6))}px`;
     if (opts.keyboard) { const first = menuItems()[0]; if (first) first.focus(); }
   }
   // Arrow keys move through the menu, Enter or Space picks, Esc or Tab closes (as in any native menu).
@@ -2280,7 +2282,7 @@
   });
   document.addEventListener('pointerdown', e => {
     // (menu buttons like More and the Cutout menu toggle the menu themselves)
-    if (!menuEl.hidden && !menuEl.contains(e.target) && !e.target.closest('#selMore, #appMenu')) closeMenu();
+    if (!menuEl.hidden && !menuEl.contains(e.target) && !e.target.closest('#selMore, #appMenu, #barMore')) closeMenu();
   }, true);
   window.addEventListener('blur', closeMenu);
   window.addEventListener('resize', closeMenu);
@@ -2450,11 +2452,105 @@
     else if (dist && !dist.disabled) distributeLayers(dist.dataset.distribute);
   });
 
-  // "More" in the selection actions: the less-used selection commands.
+  /* ---------- options bar overflow: what doesn't fit goes into More
+   * Controls marked data-fold (index.html) fold into a More menu when the bar is too narrow, the last ones
+   * first (as a toolbar's overflow menu does). The menu is the pixel selection's More when it shows, else
+   * #barMore at the end of the bar. Buttons become their commands, a select its choices, a checkbox a
+   * checkable item, a color swatch "… color…" (opens its picker). */
+  const barEl = $('.optionsbar');
+  let foldShown = new Map(); // folded-or-foldable control → its controls that were showing before folding
+  const foldControls = u => (u.matches('button, select') ? [u] : [...u.querySelectorAll('button, select, input[type="checkbox"], input[type="color"]')]);
+  const rendered = el => el.getClientRects().length > 0 || (el.type === 'color' && el.closest('label').getClientRects().length > 0);
+  function moreHost() {
+    if (rendered($('#selMore'))) return $('#selMore');
+    return $('#overflow').classList.contains('show') && !$('#overflow').classList.contains('folded') ? $('#barMore') : null;
+  }
+  /** Hides dividers left with nothing on one side, and a context with nothing left in it. */
+  function tidyFolds() {
+    for (const opt of barEl.querySelectorAll('.opt.show')) {
+      opt.classList.remove('folded');
+      let content = false, sep = null;
+      for (const c of opt.children) {
+        if (c.classList.contains('vsep')) { c.classList.remove('folded'); if (!content || sep) c.classList.add('folded'); else sep = c; continue; }
+        if (c.getBoundingClientRect().width > 0) { content = true; sep = null; } else if (c.querySelector('[data-fold]')) c.classList.add('folded'); // (a group whose controls all folded)
+      }
+      if (sep) sep.classList.add('folded');
+      opt.classList.toggle('folded', !content);
+    }
+  }
+  function fitOptionsBar() {
+    const a = document.activeElement, before = [...barEl.querySelectorAll('[data-fold].folded')];
+    barEl.querySelectorAll('.folded').forEach(e => e.classList.remove('folded'));
+    $('#overflow').classList.remove('show');
+    foldShown = new Map();
+    const over = () => barEl.scrollWidth > barEl.clientWidth + 0.5;
+    if (over()) {
+      const units = [...barEl.querySelectorAll('.opt.show [data-fold]')].filter(u => u.getClientRects().length && (u.dataset.fold !== 'if-disabled' || u.classList.contains('disabled')));
+      for (const u of units) foldShown.set(u, foldControls(u).filter(rendered));
+      if (!rendered($('#selMore'))) $('#overflow').classList.add('show');
+      for (let i = units.length - 1; i >= 0 && over(); i--) { units[i].classList.add('folded'); tidyFolds(); }
+      if (!foldedItems().length) $('#overflow').classList.remove('show'); // (only things with no menu item folded)
+    }
+    // An open More menu lists what was folded when it opened: close it when that changes.
+    const after = [...barEl.querySelectorAll('[data-fold].folded')];
+    if (!menuEl.hidden && menuOpener && menuOpener.matches('#barMore, #selMore') && (after.length !== before.length || after.some((u, i) => u !== before[i]))) closeMenu();
+    // Keyboard focus: a control that folds away hands it to More; More that goes hands it back to the
+    // first control that comes back. (Measuring unfolds everything for a moment, which can drop it.)
+    if (!a || a === document.body || !barEl.contains(a)) return;
+    let to = /** @type {HTMLElement | null} */ (a);
+    if (!rendered(a)) {
+      const host = moreHost();
+      to = host && host !== a ? host : before.map(u => foldControls(u).find(e => !e.disabled && rendered(e))).find(Boolean) || null;
+    }
+    if (to && document.activeElement !== to) to.focus();
+  }
+  new ResizeObserver(() => fitOptionsBar()).observe(barEl);
+  /** Menu items for what is folded, in bar order, a divider where the bar had one. */
+  function foldedItems() {
+    const out = [];
+    let last = null;
+    for (const [u, els] of foldShown) {
+      if (!u.classList.contains('folded')) continue;
+      const opt = u.closest('.opt'), sec = opt.id + (opt.dataset.for || '') + [...opt.querySelectorAll('.vsep')].filter(v => v.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+      const items = [];
+      let seg = null;
+      for (const el of els) {
+        if (el.closest('.seg')) { // toggle buttons: a heading, then one checkable item each
+          const g = el.closest('.seg');
+          if (g !== seg) { seg = g; items.push({ heading: g.getAttribute('aria-label') }); }
+          items.push({ label: el.title.replace(/\s*\(.*\)$/, ''), checked: el.getAttribute('aria-pressed') === 'true', disabled: el.disabled, run: () => el.click() });
+        } else if (el.tagName === 'SELECT') {
+          items.push({ heading: el.getAttribute('aria-label') });
+          for (const o of el.options) items.push({ label: o.text, checked: o.value === el.value, disabled: el.disabled || o.disabled, run: () => { el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+        } else if (el.type === 'checkbox') {
+          items.push({ label: el.closest('label').textContent.trim(), checked: el.checked, checkbox: true, disabled: el.disabled, run: () => el.click() });
+        } else if (el.type === 'color') {
+          items.push({ label: `${el.getAttribute('aria-label')}…`, run: () => { try { el.showPicker(); } catch (_) { el.click(); } } });
+        } else {
+          const id = el.dataset.cmd || (el.dataset.align ? `align-${el.dataset.align}` : el.dataset.distribute ? `distribute-${el.dataset.distribute}` : '');
+          const it = id && Object.hasOwn(CMDS, id) ? menuOf([id])[0] : null;
+          if (it) items.push({ ...it, disabled: it.disabled || el.disabled });
+        }
+      }
+      if (!items.length) continue;
+      if (out.length && sec !== last) out.push('-');
+      last = sec;
+      out.push(...items);
+    }
+    return out;
+  }
+  $('#barMore').addEventListener('click', e => {
+    if (closeMenu()) return; // second click closes it
+    const r = e.currentTarget.getBoundingClientRect();
+    showMenu(foldedItems(), r.left, r.bottom + 4, { opener: e.currentTarget, keyboard: e.detail === 0 });
+  });
+
+  // "More" in the selection actions: the less-used selection commands (after anything folded into it).
   $('#selMore').addEventListener('click', e => {
     if (closeMenu()) return; // second click closes it
     const r = e.currentTarget.getBoundingClientRect(), kb = { opener: e.currentTarget, keyboard: e.detail === 0 };
-    showMenu(menuOf([...SEL_MORE, ...SEL_OUT, '-', 'deselect']), r.left, r.bottom + 4, kb);
+    const folded = foldedItems();
+    showMenu([...folded, ...(folded.length ? ['-'] : []), ...menuOf([...SEL_MORE, ...SEL_OUT, '-', 'deselect'])], r.left, r.bottom + 4, kb);
   });
   /** The canvas's right-click menu without a pointer (Menu key, Shift+F10, Control+Return): the menu
    *  for the pixel selection, else the selected layer, else the artboard, in the middle of the canvas. */
@@ -3522,6 +3618,7 @@
       gn.placeholder = run ? 'Mixed' : '';
     }
     if (state.sel) $('#selSize').textContent = `${state.sel.w} × ${state.sel.h}`;
+    fitOptionsBar(); // after everything above has shown or hidden its controls
   }
 
   /* ---------- number fields with Sketch-style math

@@ -37,7 +37,7 @@ It works the way Fireworks and Sketch do: you select things directly and move th
 ![The Cutout window: top bar, options bar, toolbar, canvas, Layers panel and status bar](images/window-light.png)
 
 - **Top bar**: the Cutout menu (settings and About), Open, Paste (desktop app), Undo and Redo, Copy, and Save.
-- **Options bar** (below the top bar): settings for the current tool, then controls for whatever is selected: the artboard, a layer, several layers, or a pixel selection. It changes as you work.
+- **Options bar** (below the top bar): settings for the current tool, then controls for whatever is selected: the artboard, a layer, several layers, or a pixel selection. It changes as you work. When the window is too narrow for everything, what doesn't fit moves into a **More** menu at the end of the bar, the last controls first: buttons become their commands (same shortcuts), lists their choices, and checkboxes items you can check.
 - **Toolbar** (left): Pointer, Marquee, Magic wand, Paint bucket, Eraser.
 - **Canvas** (center): the artboard and its layers on a neutral background. A checkerboard shows transparency.
 - **Layers panel** (right): every layer, top layer first. Drag its left edge to make it wider or narrower (200 to 480 px); double-click the edge to go back to the default width. Cutout remembers the width. In a narrow window the panel gets smaller for a while, so the canvas keeps room, and widens again with the window.
