@@ -96,14 +96,14 @@ window.labelsTests = async () => {
     const m = /var bar = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src);
     const re = m && new RegExp(m[1]);
     const got = q => { const r = re && re.exec(q); return r ? r[1] : null; };
-    check('Mac title bar: theme.js reads ?titlebar=inline and ?titlebar=glass',
-      got('?titlebar=inline') === 'inline' && got('?titlebar=glass') === 'glass' && got('?titlebar=other') === null && got('') === null,
+    check('Title bar: theme.js reads ?titlebar=inline (Mac) and windows, nothing else',
+      got('?titlebar=inline') === 'inline' && got('?titlebar=windows') === 'windows' && got('?titlebar=glass') === null && got('?titlebar=other') === null && got('') === null,
       m ? m[1] : 'pattern not found');
     // Windows 11: the material main.js passes as ?material=
     const mm = /var mat = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src), mre = mm && new RegExp(mm[1]);
     const gotM = q => { const r = mre && mre.exec(q); return r ? r[1] : null; };
-    check('Windows: theme.js reads ?material=mica, acrylic and flat, nothing else',
-      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=tabbed') === null,
+    check('theme.js reads ?material=mica, acrylic, flat (Windows) and under-window (Mac), nothing else',
+      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=under-window') === 'under-window' && gotM('?material=tabbed') === null && gotM('?material=sidebar') === null,
       mm ? mm[1] : 'pattern not found');
 
     // Off the artboard, layers are drawn faint and the empty canvas keeps its own color (on Windows it is
@@ -130,7 +130,7 @@ window.labelsTests = async () => {
       await wait(50);
       check('...picking Acrylic switches the material', document.documentElement.dataset.material === 'acrylic');
       $('#appMenu').click(); await wait(50);
-      const back = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === (before === 'flat' ? 'Flat' : before === 'acrylic' ? 'Acrylic' : 'Mica'));
+      const back = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === (before === 'flat' ? 'Solid' : before === 'acrylic' ? 'Acrylic' : 'Mica'));
       if (back) back.click(); else key('Escape');
       await wait(50);
     }

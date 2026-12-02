@@ -156,19 +156,19 @@ kbd {
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
-/* Mac app: the window buttons sit in the page (main.js titleBarStyle hiddenInset; theme.js / app.js set
- * data-titlebar). Empty parts of the top bar move the window; its controls stay clickable.
- * "inline": the buttons at the left end of the top bar, so it keeps room for them.
- * "glass": a 28 px see-through strip above the top bar holds them (the window's glass shows through).
- * Full screen hides the buttons, so both give the room back. */
-.titlestrip { display: none; }
-:is([data-titlebar="inline"], [data-titlebar="glass"]) .topbar { -webkit-app-region: drag; }
-:is([data-titlebar="inline"], [data-titlebar="glass"]) .topbar > * { -webkit-app-region: no-drag; }
-:is([data-titlebar="inline"], [data-titlebar="glass"]) .topbar > .spacer { -webkit-app-region: drag; }
+/* Mac app: the window buttons sit at the left end of the top bar (main.js titleBarStyle hiddenInset; theme.js / app.js
+ * set data-titlebar="inline"), so it keeps room for them. Empty parts of the top bar move the window; its controls stay clickable. Full screen hides the
+ * buttons, so it gives the room back. */
+[data-titlebar="inline"] .topbar { -webkit-app-region: drag; }
+[data-titlebar="inline"] .topbar > * { -webkit-app-region: no-drag; }
+[data-titlebar="inline"] .topbar > .spacer { -webkit-app-region: drag; }
 /* Menus, dialogs and messages can lie over those areas (a long menu pushed up in a short window):
    they come later in the page, so marking them takes them out of the drag areas. */
-:is([data-titlebar="inline"], [data-titlebar="glass"]) .menu, :is([data-titlebar="inline"], [data-titlebar="glass"]) dialog, :is([data-titlebar="inline"], [data-titlebar="glass"]) .toast { -webkit-app-region: no-drag; }
-[data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 92px; }
+[data-titlebar="inline"] .menu, [data-titlebar="inline"] dialog, [data-titlebar="inline"] .toast { -webkit-app-region: no-drag; }
+/* The same 16 px on both sides of "Cutout ▾" (Cutout's spacing between clusters): after the green button and before
+   Open's label (measured on the owner's Mac: 26 and 34 px before; the chevron's box adds about 8 px). */
+[data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 82px; }
+[data-titlebar="inline"] .brand { margin-right: -8px; padding-right: 0; }
 /* Windows 11 (22H2 and later; main.js sets data-titlebar="windows" and the window's material, Cutout ▾ → Materials).
    Like Notepad, with Windows' own colors (WinUI Common_themeresources_any.xaml): the material bare in the title bar and
    on the canvas around the artboard; the bars and Layers on LayerOnMicaBaseAltFillColorDefault (white 70% / #3A3A3A 45%).
@@ -218,21 +218,16 @@ kbd {
 [data-titlebar="windows"][data-material="flat"] { --stage: #e6e6e6; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"][data-theme="dark"] { --stage: #181818; --bar-layer: var(--panel); }
 [data-titlebar="windows"][data-material="flat"] body { background: var(--bg); }
-/* Mac materials (on trial; main.js macMaterial): like Windows, the material bare in the title strip and on the canvas around
+/* Mac materials (main.js macMaterial; Translucent = Under Window): like Windows, the material bare on the canvas around
    the artboard, the bars and Layers on a light layer over it (white 60% / #282828 55%), see-through lines. */
-:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) {
+[data-titlebar="inline"][data-material]:not([data-material="flat"]) {
   --stage: transparent; --bar-layer: rgba(255, 255, 255, 0.6); --border: rgba(0, 0, 0, 0.1);
 }
-:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"])[data-theme="dark"] {
+[data-titlebar="inline"][data-material]:not([data-material="flat"])[data-theme="dark"] {
   --stage: transparent; --bar-layer: rgba(40, 40, 40, 0.55); --border: rgba(255, 255, 255, 0.12);
 }
-:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) :is(body, #app, .stage) { background: transparent; }
-:is([data-titlebar="inline"], [data-titlebar="glass"])[data-material]:not([data-material="flat"]) :is(.topbar, .optionsbar, .statusbar, .toolbar, .panel) { background: var(--bar-layer); }
-[data-titlebar="glass"]:not(.fullscreen) .titlestrip {
-  display: block; position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag;
-}
-[data-titlebar="glass"]:not(.fullscreen) body { background: linear-gradient(transparent 28px, var(--bg) 28px); }
-[data-titlebar="glass"]:not(.fullscreen) #app { padding-top: 28px; }
+[data-titlebar="inline"][data-material]:not([data-material="flat"]) :is(body, #app, .stage) { background: transparent; }
+[data-titlebar="inline"][data-material]:not([data-material="flat"]) :is(.topbar, .optionsbar, .statusbar, .toolbar, .panel) { background: var(--bar-layer); }
 .brand { font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; padding: 0 6px 0 8px; margin-right: 4px; }
 .brand svg { width: 14px; height: 14px; color: var(--muted); }
 .brand[hidden] { display: none; } /* a host can switch the Cutout menu off (app.js can('appMenu')) */

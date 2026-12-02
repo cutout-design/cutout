@@ -4,8 +4,9 @@ What's new in each version of Cutout. The section for a version becomes its rele
 
 ## Unreleased
 
-- Windows: on Windows 11, Cutout takes on the window material Windows apps use. Mica, tinted by your desktop wallpaper, shows in the title bar and around the artboard, and the bars and Layers panel let a little of it through. Pick Mica, Acrylic or Flat in the Cutout menu under Materials.
+- Windows: on Windows 11, Cutout takes on the window material Windows apps use. Mica, tinted by your desktop wallpaper, shows in the title bar and around the artboard, and the bars and Layers panel let a little of it through. Pick Mica, Acrylic or Solid in the Cutout menu under Materials.
 - Windows: on Windows 11, buttons, number fields and menus follow Windows' own style.
+- Mac: the window buttons sit in Cutout's top bar, and the window is translucent around the artboard: what's behind it shows through, softly blurred. Pick Translucent or Solid in the Cutout menu under Materials.
 - The Layers panel no longer has a Layers heading at the top.
 
 ## 2.2.0 (2026-12-01)

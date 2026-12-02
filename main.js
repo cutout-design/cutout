@@ -70,9 +70,8 @@ app.on('open-file', (e, p) => { e.preventDefault(); openPaths([p]); }); // macOS
 /* ---------- window */
 let win = null;
 // Mac: no separate title strip with "Cutout" in it (Cutout ▾ already names the app); the window
-// buttons sit in the page. Two looks on trial (Window → Title Bar, remembered as settings.titleBar):
-// 'inline' = the buttons at the left of Cutout's top bar (as Figma and Sketch do);
-// 'glass' = a thin see-through strip above the top bar, holding only the buttons.
+// buttons sit at the left of Cutout's top bar (as Figma and Sketch do). The owner chose this over a
+// see-through strip above the top bar ("Glass Strip", tried 2026-12-01).
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 // Windows 11 22H2 (build 22621) and later: the window materials (Mica Alt, Acrylic). Earlier Windows keeps today's look.
@@ -82,14 +81,14 @@ const MATERIALS = ['mica', 'acrylic', 'flat'];
 const material = () => (MATERIALS.includes(settings.material) ? settings.material : 'mica');
 // ('Mica' is Windows' Mica Alt, the stronger tint Notepad uses)
 const winMaterial = m => ({ mica: 'tabbed', acrylic: 'acrylic', flat: 'none' })[m] || 'tabbed';
-// Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Materials). On trial: several of
-// Electron's macOS materials, to compare on a Mac; 'flat' is none.
-const MAC_MATERIALS = ['under-window', 'sidebar', 'titlebar', 'header', 'window', 'content', 'hud', 'flat'];
+// Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Materials: Translucent = Under Window,
+// the owner's pick of Electron's macOS materials; Solid = none).
+const MAC_MATERIALS = ['under-window', 'flat'];
 const macMaterial = () => (MAC_MATERIALS.includes(settings.macMaterial) ? settings.macMaterial : 'under-window');
-const TITLE_BARS = ['inline', 'glass'];
-const titleBar = () => (TITLE_BARS.includes(settings.titleBar) ? settings.titleBar : 'glass');
-// Top of the window buttons, so they sit centered in the 44 px top bar or the 28 px strip.
-const buttonSpot = style => (style === 'glass' ? { x: 12, y: 7 } : { x: 16, y: 15 });
+const titleBar = () => 'inline';
+// The window buttons where other apps have them (within a point or two of Chrome, Finder and Office, measured on
+// the owner's Mac), centered in the 44 px top bar.
+const buttonSpot = () => ({ x: 16, y: 15 });
 function applyTitleBar(style) {
   if (!win || !IS_MAC) return;
   win.setWindowButtonPosition(buttonSpot(style));
@@ -99,12 +98,6 @@ function applyTitleBar(style) {
   // (it shows while the window resizes, before the page catches up).
   win.setBackgroundColor(mat !== 'flat' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
   win.webContents.send('titlebar:style', style);
-}
-function setTitleBar(style) {
-  settings.titleBar = style;
-  saveSettings();
-  applyTitleBar(style);
-  Menu.setApplicationMenu(buildMacMenu());
 }
 function createWindow() {
   const b = settings.bounds;
@@ -491,12 +484,6 @@ function buildMacMenu() {
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },
-        { type: 'separator' },
-        // On trial: pick the look of the title bar (see TITLE_BARS).
-        { label: 'Title Bar', submenu: [
-          { label: 'In the Top Bar', type: 'radio', checked: titleBar() === 'inline', click: () => setTitleBar('inline') },
-          { label: 'Glass Strip', type: 'radio', checked: titleBar() === 'glass', click: () => setTitleBar('glass') },
-        ] },
         { type: 'separator' },
         { role: 'front' },
         { role: 'close' },

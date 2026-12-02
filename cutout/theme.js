@@ -11,8 +11,8 @@
   document.querySelector('meta[name="theme-color"]').content = dark ? '#2b2b2b' : '#ffffff';
   // Mac app: the window buttons sit in the page (main.js passes the look as ?titlebar=). app.js follows changes.
   // Only in the desktop app (its preload has run by now): a browser address can't ask for it.
-  var bar = window.cutoutNative && /[?&]titlebar=(inline|glass|windows)(&|$)/.exec(location.search);
+  var bar = window.cutoutNative && /[?&]titlebar=(inline|windows)(&|$)/.exec(location.search);
   if (bar) document.documentElement.dataset.titlebar = bar[1];
-  var mat = window.cutoutNative && /[?&]material=(mica|acrylic|flat|under-window|sidebar|titlebar|header|window|content|hud)(&|$)/.exec(location.search);
+  var mat = window.cutoutNative && /[?&]material=(mica|acrylic|flat|under-window)(&|$)/.exec(location.search);
   if (mat) document.documentElement.dataset.material = mat[1];
 })();
