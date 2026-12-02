@@ -137,7 +137,7 @@ The Pointer selects and moves layers.
 - **Arrow keys** move the selected layers 1 px, **Shift+arrow** 10 px. Rapid nudges count as one undo step.
 - **Double-click** a layer to edit its pixels: Cutout switches to the Marquee tool for that layer. Press **Esc** to go back to the Pointer.
 
-With one layer selected, the options bar shows **X, Y, W, H** (see [Scaling](#scaling-flipping-and-rotating)). With two or more, it shows the [alignment](#aligning-and-spacing) controls.
+With layers selected, the options bar shows **X, Y, W, H** (for several layers, those of the box around them; see [Scaling](#scaling-flipping-and-rotating)) and the [alignment](#aligning-and-spacing) controls.
 
 ## Selecting pixels
 
@@ -256,7 +256,7 @@ Select one layer with the Pointer to get scale handles and the X, Y, W, H fields
 - Hold **Alt** to scale from the center.
 - Edges snap to other layers and the artboard (hold Ctrl to turn snapping off).
 
-**Fields**: X and Y move the layer; W and H resize it. With the link button on, typing one keeps the original proportions. The percentage next to them shows the current scale compared with the original.
+**Fields**: X and Y move the layer; W and H resize it. With the link button on, typing one keeps the original proportions. The percentage next to them shows the current scale compared with the original. With several layers selected, the fields are those of the box around them, and the link button keeps the box's proportions (no percentage shows, since a group has no original size).
 
 **Scaling doesn't lose quality.** Each layer keeps its original pixels while you scale, and the result is always made fresh from them. Scale down, scale back up, and it's as sharp as before. **Original size** (button in the options bar, or right-click) returns to the original pixels. A pixel edit (erase, fill, delete, cut) makes the current size the new original.
 
@@ -294,7 +294,7 @@ There are no Cutout project files: layers aren't kept after closing. Save the re
 
 ## Number fields
 
-Every number field (sizes, positions, tolerance, spacing, dialogs) accepts math, like Sketch and Figma:
+Every number field (sizes, positions, tolerance, spacing) accepts math, like Sketch and Figma:
 
 - `60/2` gives 30, `(100+20)*2` gives 240.
 - Start with an operator to change the current value: `*2` doubles it, `/2` halves it, `+10` adds 10.
@@ -327,6 +327,7 @@ Cutout comes as a desktop app for Windows (x64 and ARM64, each with its own inst
 | Open with, from Explorer or Finder | Yes | No |
 | Drag a layer out as a file | Real file drag | Works in Chromium |
 | Window follows the theme, title bar included | Yes | Partly (the browser's own title bar and tabs don't) |
+| Appearance: Translucent or Solid | Yes (Windows 11 and Mac) | No |
 | Warning on closing with unsaved changes | Yes | Yes |
 
 Cutout needs a mouse (or trackpad) and a keyboard, so it doesn't work on phones and tablets; there the web version says so when it opens.
@@ -429,6 +430,7 @@ The canvas needs a pointer for drawing selections and moving things by hand, but
 - **Menus** (the Cutout menu, More, and the right-click menus) work with the arrow keys, Enter and Esc. **Control+Return** opens the canvas's right-click menu for what is selected: the pixel selection, the selected layer, or the artboard. On Windows the **Menu key** or **Shift+F10** does the same with the canvas focused.
 - **Layers panel**: Tab to a row and press Enter or Space to select it (Shift+Enter adds it to the selection). Each row has its eye button right after it. Before the rows, Tab reaches the panel's edge: the Left and Right arrows make the panel wider or narrower (Shift for bigger steps), Home and End go to the narrowest and widest, and Enter goes back to the default width.
 - **All the shortcuts** in this guide work as before, including the arrow keys for nudging and Ctrl+arrow for growing a selection.
+- **Scaling without a mouse**: the handles need a pointer, but typing in W or H scales the selected layer, or several selected layers together.
 - **Screen readers** hear each control's name and state (which tool is chosen, whether a lock is on, which layers are selected) and every message Cutout shows, such as "Copied" or "Selection is empty".
 - **Reduce motion**: when your system asks for less motion, the selection's marching ants stand still and the panels don't animate.
 

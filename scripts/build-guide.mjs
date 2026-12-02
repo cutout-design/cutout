@@ -52,7 +52,11 @@ const slug = text => {
 };
 // Images: copy the ones the guide uses next to the page; use the dark versions where there are some
 const darkOf = { 'window-light.png': 'window-dark.png' };
-const darkVideo = { 'cut-out-background': 'cut-out-background-dark' };
+const darkVideo = { 'cut-out-background': 'cut-out-background-dark', 'remove-notification': 'remove-notification-dark' };
+// Mac versions (light, dark): Mac visitors see the Mac app, everyone else the Windows app (the theme script picks)
+const macOf = { 'window-light.png': ['window-mac-light.png', 'window-mac-dark.png'] };
+const macVideo = { 'cut-out-background': ['cut-out-background-mac', 'cut-out-background-mac-dark'], 'remove-notification': ['remove-notification-mac', 'remove-notification-mac-dark'] };
+const has = name => fs.existsSync(imgSrc(name));
 // Images come from this checkout's docs (main) first, so a re-recorded picture shows without waiting for a
 // release, then the release's docs, then the site images. The text is the release's, but an image's alt text
 // comes from main's guide when main uses the same file, so the description matches the picture shown.
@@ -76,19 +80,20 @@ marked.use({
       if (mainAlt.has(name)) text = mainAlt.get(name);
       // An animation (GIF on GitHub, or WebP in older releases) with a video version (name.mp4) becomes
       // the site's pausable video, as on the home page
-      const vid = name.replace(/.(gif|webp)$/, ''), darkVid = darkVideo[vid];
+      const vid = name.replace(/.(gif|webp)$/, ''), darkVid = darkVideo[vid] && has(darkVideo[vid] + '.mp4') ? darkVideo[vid] : null;
+      const macVid = macVideo[vid] && macVideo[vid].every(b => has(b + '.mp4')) ? macVideo[vid] : null;
       if (/.(gif|webp)$/.test(name) && fs.existsSync(imgSrc(vid + '.mp4'))) {
-        for (const b of [vid, darkVid].filter(Boolean)) for (const f of ['.mp4', '-start.webp', '-end.webp']) copyImg(b + f);
+        for (const b of [vid, darkVid, ...(macVid || [])].filter(Boolean)) for (const f of ['.mp4', '-start.webp', '-end.webp']) copyImg(b + f);
         const id = 'anim' + ++animId, alt = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
         return `<div class="doc-anim"><div class="anim" role="button" tabindex="0" aria-label="Pause animation" aria-describedby="${id}">` +
-          `<video src="images/${vid}.mp4" poster="images/${vid}-start.webp" data-light="images/${vid}" data-dark="images/${darkVid || vid}" width="1280" height="800" muted loop playsinline preload="metadata"></video>` +
+          `<video src="images/${vid}.mp4" poster="images/${vid}-start.webp" data-light="images/${vid}" data-dark="images/${darkVid || vid}"${macVid ? ` data-mac-light="images/${macVid[0]}" data-mac-dark="images/${macVid[1]}"` : ''} width="1280" height="800" muted loop playsinline preload="metadata"></video>` +
           `<span class="anim-ic" aria-hidden="true"></span><span class="sr-only" id="${id}">${alt}</span></div></div>`;
       }
       fs.copyFileSync(imgSrc(name), path.join(out, 'guide/images', name));
-      const dark = darkOf[name];
-      if (dark) fs.copyFileSync(imgSrc(dark), path.join(out, 'guide/images', dark));
+      const dark = darkOf[name], mac = macOf[name] && macOf[name].every(has) ? macOf[name] : null;
+      for (const f of [dark, ...(mac || [])].filter(Boolean)) fs.copyFileSync(imgSrc(f), path.join(out, 'guide/images', f));
       const alt = text.replace(/"/g, '&quot;');
-      return dark ? `<img src="images/${name}" data-light="images/${name}" data-dark="images/${dark}" alt="${alt}" loading="lazy">`
+      return dark ? `<img src="images/${name}" data-light="images/${name}" data-dark="images/${dark}"${mac ? ` data-mac-light="images/${mac[0]}" data-mac-dark="images/${mac[1]}"` : ''} alt="${alt}" loading="lazy">`
         : `<img src="images/${name}" alt="${alt}" loading="lazy">`;
     },
   },
