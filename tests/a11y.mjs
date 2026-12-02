@@ -260,7 +260,8 @@ export default async function a11yTests({ send, ev, wait }) {
     check(`720 px, one layer (${theme}): every control fits, align / distribute / Flatten fold into More`, one.fold && one.over <= 0 && !one.cut.length && one.more && one.aligns === 0, JSON.stringify(one));
     await pick(3); await wait(60);
     const three = await bar();
-    check(`720 px, three layers in a row (${theme}): everything fits unfolded, spacing field on`, !three.fold && three.over <= 0 && !three.cut.length && !three.more && three.aligns === 6 && three.spacing, JSON.stringify(three));
+    // (several layers show X, Y, W, H for their box too, so align and distribute fold into More, as for one layer)
+    check(`720 px, three layers in a row (${theme}): every control fits, the box's fields and the spacing field shown, the rest in More`, three.over <= 0 && !three.cut.length && three.fold && three.more && three.spacing, JSON.stringify(three));
     await wideWin();
   }
   await pick(1);
