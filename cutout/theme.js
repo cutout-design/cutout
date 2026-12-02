@@ -13,6 +13,6 @@
   // Only in the desktop app (its preload has run by now): a browser address can't ask for it.
   var bar = window.cutoutNative && /[?&]titlebar=(inline|windows)(&|$)/.exec(location.search);
   if (bar) document.documentElement.dataset.titlebar = bar[1];
-  var mat = window.cutoutNative && /[?&]material=(mica|acrylic|flat|under-window)(&|$)/.exec(location.search);
+  var mat = window.cutoutNative && /[?&]material=(mica|acrylic|flat|under-window|under-page|content|window|sidebar|header|titlebar|sheet|popover|menu|hud|tooltip|fullscreen-ui|selection)(&|$)/.exec(location.search);
   if (mat) document.documentElement.dataset.material = mat[1];
 })();

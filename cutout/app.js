@@ -2340,7 +2340,9 @@
         { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
       ...(showsMaterial ? ['-', { heading: 'Materials' },
-        ...(IS_MAC ? [['under-window', 'Translucent'], ['flat', 'Solid']]
+        ...(IS_MAC ? [['under-window', 'Under Window'], ['under-page', 'Under Page'], ['content', 'Content'], ['window', 'Window'], ['sidebar', 'Sidebar'],
+            ['header', 'Header'], ['titlebar', 'Title Bar'], ['sheet', 'Sheet'], ['popover', 'Popover'], ['menu', 'Menu'], ['hud', 'HUD'],
+            ['tooltip', 'Tooltip'], ['fullscreen-ui', 'Full Screen UI'], ['selection', 'Selection'], ['flat', 'Solid']]
           : [['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Solid']]).map(([m, label]) =>
           ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) }))] : []),
       ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },

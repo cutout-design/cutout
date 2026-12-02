@@ -83,7 +83,8 @@ const material = () => (MATERIALS.includes(settings.material) ? settings.materia
 const winMaterial = m => ({ mica: 'tabbed', acrylic: 'acrylic', flat: 'none' })[m] || 'tabbed';
 // Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Materials: Translucent = Under Window,
 // the owner's pick of Electron's macOS materials; Solid = none).
-const MAC_MATERIALS = ['under-window', 'flat'];
+// On trial again: every macOS material Electron offers, to compare on a Mac before settling.
+const MAC_MATERIALS = ['under-window', 'under-page', 'content', 'window', 'sidebar', 'header', 'titlebar', 'sheet', 'popover', 'menu', 'hud', 'tooltip', 'fullscreen-ui', 'selection', 'flat'];
 const macMaterial = () => (MAC_MATERIALS.includes(settings.macMaterial) ? settings.macMaterial : 'under-window');
 const titleBar = () => 'inline';
 // The window buttons where other apps have them (within a point or two of Chrome, Finder and Office, measured on

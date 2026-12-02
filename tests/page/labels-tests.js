@@ -102,8 +102,8 @@ window.labelsTests = async () => {
     // Windows 11: the material main.js passes as ?material=
     const mm = /var mat = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src), mre = mm && new RegExp(mm[1]);
     const gotM = q => { const r = mre && mre.exec(q); return r ? r[1] : null; };
-    check('theme.js reads ?material=mica, acrylic, flat (Windows) and under-window (Mac), nothing else',
-      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=under-window') === 'under-window' && gotM('?material=tabbed') === null && gotM('?material=sidebar') === null,
+    check('theme.js reads ?material=mica, acrylic, flat (Windows) and the macOS materials, nothing else',
+      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=under-window') === 'under-window' && gotM('?material=sidebar') === 'sidebar' && gotM('?material=fullscreen-ui') === 'fullscreen-ui' && gotM('?material=tabbed') === null,
       mm ? mm[1] : 'pattern not found');
 
     // Off the artboard, layers are drawn faint and the empty canvas keeps its own color (on Windows it is
