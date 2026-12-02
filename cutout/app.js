@@ -1692,7 +1692,7 @@
   function readColors() {
     const cs = getComputedStyle(document.documentElement);
     const v = n => cs.getPropertyValue(n).trim();
-    colors = { stage: v('--stage'), dim: v('--stage-dim'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), muted: v('--muted') };
+    colors = { stage: v('--stage'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), muted: v('--muted') };
     const sz = Math.round(8 * dpr), p = makeCanvas(sz * 2, sz * 2), g = p.getContext('2d');
     g.fillStyle = colors.ca; g.fillRect(0, 0, sz * 2, sz * 2);
     g.fillStyle = colors.cb; g.fillRect(sz, 0, sz, sz); g.fillRect(0, sz, sz, sz);
@@ -1807,9 +1807,7 @@
     function drawPicture() {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.setLineDash([]);
-      g.clearRect(0, 0, W, H); // the stage color can be see-through (Windows: the window's material shows around the artboard)
-      g.fillStyle = colors.stage;
-      g.fillRect(0, 0, W, H);
+      g.clearRect(0, 0, W, H);
 
       if (A.bg) g.fillStyle = A.bg;
       else { checker.setTransform(new DOMMatrix().translate(ax, ay)); g.fillStyle = checker; }
@@ -1817,23 +1815,8 @@
 
       g.imageSmoothingEnabled = s < 1;
       g.imageSmoothingQuality = 'high';
-      // Layers in full on the artboard; outside it at 20%, so what hangs off reads as off canvas. (The
-      // same as washing the outside with 80% of the stage color, as this did before, but the empty
-      // canvas keeps its own color: on Windows it is see-through, and a wash made it flatter.)
-      g.save();
-      g.beginPath(); g.rect(ax, ay, aw, ah); g.clip();
-      drawLayers(false);
-      g.restore();
-      g.save();
-      g.beginPath(); g.rect(0, 0, W, H); g.rect(ax, ay, aw, ah); g.clip('evenodd');
-      g.globalAlpha = 0.2;
-      drawLayers(true);
-      g.restore();
-
-      function drawLayers(offOnly) {
       for (const l of state.layers) {
         if (!l.visible) continue;
-        if (offOnly) { const r0 = dispRect(l); if (l.x >= 0 && l.y >= 0 && l.x + r0.w <= A.w && l.y + r0.h <= A.h) continue; }
         const x = X(l.x), y = Y(l.y), r = dispRect(l);
         if (l.dw) { // live scale preview: draw the original pixels smoothly at the new size
           g.save();
@@ -1861,7 +1844,20 @@
           }
         }
       }
-      }
+
+      // Outside the artboard, what hangs off shows at 20% (clearly "off canvas"): erase 80% of it there, then
+      // paint the stage color behind everything. The same pixels as washing the outside with 80% stage color,
+      // as this did before, but a see-through stage (Windows and Mac materials) stays clean, not washed.
+      g.save();
+      g.globalCompositeOperation = 'destination-out';
+      g.globalAlpha = 0.8;
+      g.fillStyle = '#000';
+      g.beginPath(); g.rect(0, 0, W, H); g.rect(ax, ay, aw, ah); g.fill('evenodd');
+      g.globalCompositeOperation = 'destination-over';
+      g.globalAlpha = 1;
+      g.fillStyle = colors.stage;
+      g.fillRect(0, 0, W, H);
+      g.restore();
     }
     // The artboard's edge. (Layers outside it are already drawn faint: drawPicture.)
     function drawOffCanvas() {
@@ -2224,6 +2220,7 @@
     if (menuEl.hidden) return false;
     const hadFocus = menuEl.contains(document.activeElement);
     menuEl.hidden = true;
+    document.documentElement.classList.remove('menu-open');
     if (menuOpener) menuOpener.setAttribute('aria-expanded', 'false');
     menuOpener = null;
     // From the keyboard, focus goes back to where it was (a menu item that just vanished would drop it)
@@ -2236,6 +2233,9 @@
   function showMenu(items, cx, cy, opts = {}) {
     menuEl.textContent = '';
     menuEl.setAttribute('role', 'menu');
+    // (Mac: while a menu is open, the top bar's empty parts stop moving the window, so a click there reaches
+    // the page and closes the menu; a window-dragging area swallows clicks. styles.css .menu-open)
+    document.documentElement.classList.add('menu-open');
     menuReturn = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     menuOpener = opts.opener || null;
     if (menuOpener) menuOpener.setAttribute('aria-expanded', 'true');
@@ -2315,7 +2315,7 @@
     readColors(); // canvas colors (stage, checkerboard) come from the CSS variables
     changed();
   }
-  // Windows 11: the window's material (Mica Alt, Acrylic or none), kept by main.js
+  // The window's material (Windows 11: Mica Alt; Mac: Under Window) or none, kept by main.js: Translucent or Solid
   const showsMaterial = !!(Native && Native.setMaterial && document.documentElement.dataset.material);
   function setMaterial(m) {
     document.documentElement.dataset.material = m;
@@ -2339,11 +2339,9 @@
         { label: 'System', checked: t === 'system', run: () => setTheme('system') },
         { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
-      ...(showsMaterial ? ['-', { heading: 'Materials' },
-        ...(IS_MAC ? [['under-window', 'Under Window'], ['under-page', 'Under Page'], ['content', 'Content'], ['window', 'Window'], ['sidebar', 'Sidebar'],
-            ['header', 'Header'], ['titlebar', 'Title Bar'], ['sheet', 'Sheet'], ['popover', 'Popover'], ['menu', 'Menu'], ['hud', 'HUD'],
-            ['tooltip', 'Tooltip'], ['fullscreen-ui', 'Full Screen UI'], ['selection', 'Selection'], ['flat', 'Solid']]
-          : [['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Solid']]).map(([m, label]) =>
+      ...(showsMaterial ? ['-', { heading: 'Appearance' },
+        ...(IS_MAC ? [['under-window', 'Translucent'], ['flat', 'Solid']]
+          : [['mica', 'Translucent'], ['flat', 'Solid']]).map(([m, label]) =>
           ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) }))] : []),
       ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },
         { label: 'sRGB', checked: state.opts.outSpace === 'srgb', run: () => setOutSpace('srgb') },
@@ -4097,7 +4095,19 @@
   if (Native && Native.onTitleBar) {
     const relayout = () => window.dispatchEvent(new Event('resize'));
     Native.onTitleBar(style => { document.documentElement.dataset.titlebar = style; relayout(); });
-    Native.onFullScreen(on => { document.documentElement.classList.toggle('fullscreen', on); relayout(); });
+    // macOS reports full screen only once its animation ends, so the top bar kept room for window buttons that were
+    // already gone. Its report stays in charge; a window as big as the screen may only switch full screen on early,
+    // and a window smaller than it was when full screen began switches it off. (On a Mac with a notch a full screen
+    // window sits below the notch, shorter than the screen, so the size alone can't say it's full.)
+    const root = document.documentElement;
+    let fullSize = null; // the window's size when full screen began
+    const setFull = on => { root.classList.toggle('fullscreen', on); fullSize = on ? { w: window.innerWidth, h: window.innerHeight } : null; };
+    Native.onFullScreen(on => { setFull(on); relayout(); });
+    window.addEventListener('resize', () => {
+      if (root.dataset.titlebar !== 'inline') return;
+      if (!fullSize && window.innerWidth >= screen.width && window.innerHeight >= screen.height) setFull(true);
+      else if (fullSize && (window.innerWidth < fullSize.w || window.innerHeight < fullSize.h)) setFull(false);
+    });
   }
   for (const type of ['copy', 'cut']) {
     document.addEventListener(type, e => {

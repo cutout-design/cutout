@@ -102,8 +102,8 @@ window.labelsTests = async () => {
     // Windows 11: the material main.js passes as ?material=
     const mm = /var mat = [^/]*\/(.+)\/\.exec\(location\.search\)/.exec(src), mre = mm && new RegExp(mm[1]);
     const gotM = q => { const r = mre && mre.exec(q); return r ? r[1] : null; };
-    check('theme.js reads ?material=mica, acrylic, flat (Windows) and the macOS materials, nothing else',
-      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === 'acrylic' && gotM('?material=flat') === 'flat' && gotM('?material=under-window') === 'under-window' && gotM('?material=sidebar') === 'sidebar' && gotM('?material=fullscreen-ui') === 'fullscreen-ui' && gotM('?material=tabbed') === null,
+    check('theme.js reads ?material=mica, flat (Windows) and under-window (Mac), nothing else',
+      gotM('?titlebar=windows&material=mica') === 'mica' && gotM('?material=acrylic') === null && gotM('?material=flat') === 'flat' && gotM('?material=under-window') === 'under-window' && gotM('?material=tabbed') === null && gotM('?material=sidebar') === null,
       mm ? mm[1] : 'pattern not found');
 
     // Off the artboard, layers are drawn faint and the empty canvas keeps its own color (on Windows it is
@@ -118,19 +118,32 @@ window.labelsTests = async () => {
     S.layers[0].visible = true; C.changed();
     check('off the artboard: the layer shows faintly, not in full', off.join() !== inside.join() && off.join() !== offHidden.join(), `inside ${inside}, off ${off}, off without the layer ${offHidden}`);
     check('...and the empty canvas is just the canvas color', empty.join() === offHidden.join(), `${empty} vs ${offHidden}`);
+    // Two opaque layers overlapping off the artboard: the top one hides the bottom one there too (fading each
+    // layer on its own once let the lower one show through)
+    C.addImageLayer(image(100, 100, '#2040e0'), 'Blue', { x: aw + 50, y: 100 }); C.changed(); await wait(20);
+    const overlap = px(aw + 75, 150), blueAlone = px(aw + 130, 150);
+    check('off the artboard, the top layer hides the one under it', overlap.join() === blueAlone.join(), `over red ${overlap}, alone ${blueAlone}`);
+    S.layers.pop(); C.changed();
 
-    // Windows 11: Cutout ▾ → Materials, above Color profile
+    // Windows 11: Cutout ▾ → Appearance, above Color profile
     if (document.documentElement.dataset.titlebar === 'windows') {
       const before = document.documentElement.dataset.material;
       $('#appMenu').click(); await wait(50);
       const heads = [...document.querySelectorAll('.menu .menu-heading')].map(e => e.textContent.trim());
-      const acrylic = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === 'Acrylic');
-      check('Windows: a Materials group above Color profile', heads.indexOf('Materials') >= 0 && heads.indexOf('Materials') < heads.indexOf('Color profile'), heads.join(' / '));
-      if (acrylic) acrylic.click();
-      await wait(50);
-      check('...picking Acrylic switches the material', document.documentElement.dataset.material === 'acrylic');
+      const solid = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === 'Solid');
+      // opened from the keyboard, the first item has focus: it must be clearly marked
+      $('#appMenu').click(); await wait(30);
+      $('#appMenu').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })); await wait(50);
+      const fi = document.activeElement, fs = fi && fi.classList.contains('menu-item') ? getComputedStyle(fi) : null;
+      check('Windows: keyboard focus in a menu shows an accent ring', !!fs && fs.outlineStyle === 'solid' && parseFloat(fs.outlineWidth) >= 2, fs ? fs.outlineStyle + ' ' + fs.outlineWidth : 'no focused item');
+      key('Escape'); await wait(30);
       $('#appMenu').click(); await wait(50);
-      const back = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === (before === 'flat' ? 'Solid' : before === 'acrylic' ? 'Acrylic' : 'Mica'));
+      check('Windows: an Appearance group above Color profile', heads.indexOf('Appearance') >= 0 && heads.indexOf('Appearance') < heads.indexOf('Color profile'), heads.join(' / '));
+      if (solid) solid.click();
+      await wait(50);
+      check('...picking Solid switches the material', document.documentElement.dataset.material === 'flat');
+      $('#appMenu').click(); await wait(50);
+      const back = [...document.querySelectorAll('.menu .menu-item')].find(e => e.textContent.trim() === (before === 'flat' ? 'Solid' : 'Translucent'));
       if (back) back.click(); else key('Escape');
       await wait(50);
     }

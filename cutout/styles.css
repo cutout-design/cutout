@@ -15,7 +15,6 @@
   --accent-line: #0073e7;
   --accent-soft: #e6f0fd;
   --stage: #e6e6e6;
-  --stage-dim: rgba(230, 230, 230, 0.8);
   --artboard-edge: rgba(0, 0, 0, 0.14);
   --checker-a: #ffffff;
   --checker-b: #e8e8e8;
@@ -38,7 +37,6 @@
   --accent-line: #6cb4ff;
   --accent-soft: rgba(108, 180, 255, 0.18);
   --stage: #181818;
-  --stage-dim: rgba(24, 24, 24, 0.8);
   --artboard-edge: rgba(255, 255, 255, 0.14);
   --checker-a: #3c3c3c;
   --checker-b: #303030;
@@ -162,6 +160,7 @@ kbd {
 [data-titlebar="inline"] .topbar { -webkit-app-region: drag; }
 [data-titlebar="inline"] .topbar > * { -webkit-app-region: no-drag; }
 [data-titlebar="inline"] .topbar > .spacer { -webkit-app-region: drag; }
+[data-titlebar="inline"].menu-open .topbar, [data-titlebar="inline"].menu-open .topbar > .spacer { -webkit-app-region: no-drag; }
 /* Menus, dialogs and messages can lie over those areas (a long menu pushed up in a short window):
    they come later in the page, so marking them takes them out of the drag areas. */
 [data-titlebar="inline"] .menu, [data-titlebar="inline"] dialog, [data-titlebar="inline"] .toast { -webkit-app-region: no-drag; }
@@ -169,7 +168,7 @@ kbd {
    (measured on the owner's Mac: 26 and 34 px before). No negative margins: the buttons' hover areas must not overlap. */
 [data-titlebar="inline"]:not(.fullscreen) .topbar { padding-left: 96px; }
 [data-titlebar="inline"] .brand { margin-right: 0; }
-/* Windows 11 (22H2 and later; main.js sets data-titlebar="windows" and the window's material, Cutout ▾ → Materials).
+/* Windows 11 (22H2 and later; main.js sets data-titlebar="windows" and the window's material, Cutout ▾ → Appearance).
    Like Notepad, with Windows' own colors (WinUI Common_themeresources_any.xaml): the material bare in the title bar and
    on the canvas around the artboard; the bars and Layers on LayerOnMicaBaseAltFillColorDefault (white 70% / #3A3A3A 45%).
    Lines: see-through so they take on the tint under them; stronger than Windows' divider (black 6% / white 8%), which
@@ -213,6 +212,8 @@ kbd {
   border-color: var(--flyout-stroke); box-shadow: var(--flyout-shadow);
 }
 [data-titlebar="windows"] .menu-item:hover:not(:disabled), [data-titlebar="windows"] .menu-item:focus-visible { background: var(--hover); color: inherit; }
+/* Keyboard focus also gets an accent ring (as Windows' own menus do), or it would be just the faint hover fill */
+[data-titlebar="windows"] .menu-item:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
 [data-titlebar="windows"] .menu-item:hover:not(:disabled) .menu-key { color: var(--muted); }
 /* Flat (no material): today's solid surfaces, with the Windows controls and lines */
 [data-titlebar="windows"][data-material="flat"] { --stage: #e6e6e6; --bar-layer: var(--panel); }

@@ -74,31 +74,32 @@ let win = null;
 // see-through strip above the top bar ("Glass Strip", tried 2026-12-01).
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
-// Windows 11 22H2 (build 22621) and later: the window materials (Mica Alt, Acrylic). Earlier Windows keeps today's look.
+// Windows 11 22H2 (build 22621) and later: the window material (Mica Alt). Earlier Windows keeps today's look.
 const MATERIALS_ON = IS_WIN && Number(os.release().split('.')[2] || 0) >= 22621;
-// Windows 11: the window's material behind the page (Cutout ▾ → Materials).
-const MATERIALS = ['mica', 'acrylic', 'flat'];
+// Windows 11: the window's material behind the page (Cutout ▾ → Appearance).
+const MATERIALS = ['mica', 'flat']; // shown as Translucent and Solid, as on the Mac
 const material = () => (MATERIALS.includes(settings.material) ? settings.material : 'mica');
 // ('Mica' is Windows' Mica Alt, the stronger tint Notepad uses)
-const winMaterial = m => ({ mica: 'tabbed', acrylic: 'acrylic', flat: 'none' })[m] || 'tabbed';
-// Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Materials: Translucent = Under Window,
-// the owner's pick of Electron's macOS materials; Solid = none).
-// On trial again: every macOS material Electron offers, to compare on a Mac before settling.
-const MAC_MATERIALS = ['under-window', 'under-page', 'content', 'window', 'sidebar', 'header', 'titlebar', 'sheet', 'popover', 'menu', 'hud', 'tooltip', 'fullscreen-ui', 'selection', 'flat'];
+const winMaterial = m => (m === 'flat' ? 'none' : 'tabbed');
+// See-through for the material; Solid gets the theme's color, which shows where the page hasn't painted yet (a fast resize)
+const winBackground = m => (m === 'flat' ? (nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff') : '#00000000');
+// Mac: the window's material (macOS vibrancy) behind the page (Cutout ▾ → Appearance: Translucent = Under Window,
+// the owner's pick after trying all of Electron's macOS materials on a Mac; Solid = none).
+const MAC_MATERIALS = ['under-window', 'flat'];
 const macMaterial = () => (MAC_MATERIALS.includes(settings.macMaterial) ? settings.macMaterial : 'under-window');
-const titleBar = () => 'inline';
 // The window buttons where other apps have them (within a point or two of Chrome, Finder and Office, measured on
 // the owner's Mac), centered in the 44 px top bar.
-const buttonSpot = () => ({ x: 16, y: 15 });
-function applyTitleBar(style) {
+const BUTTON_SPOT = { x: 16, y: 15 };
+// Mac: the window buttons' spot and the material, and tells the page (app.js relayouts)
+function applyTitleBar() {
   if (!win || !IS_MAC) return;
-  win.setWindowButtonPosition(buttonSpot(style));
+  win.setWindowButtonPosition(BUTTON_SPOT);
   const mat = macMaterial();
   win.setVibrancy(mat === 'flat' ? null : mat);
-  // The material shows only through a see-through window; Flat keeps the themed color
+  // The material shows only through a see-through window; Solid keeps the themed color
   // (it shows while the window resizes, before the page catches up).
   win.setBackgroundColor(mat !== 'flat' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
-  win.webContents.send('titlebar:style', style);
+  win.webContents.send('titlebar:style', 'inline');
 }
 function createWindow() {
   const b = settings.bounds;
@@ -117,11 +118,11 @@ function createWindow() {
     autoHideMenuBar: true,
     ...(IS_MAC ? {
       titleBarStyle: 'hiddenInset',
-      trafficLightPosition: buttonSpot(titleBar()),
+      trafficLightPosition: BUTTON_SPOT,
       ...(macMaterial() !== 'flat' ? { vibrancy: macMaterial(), backgroundColor: '#00000000' } : {}),
     } : {}),
     // Windows 11: Mica in the title bar (the page itself stays solid, so only the title bar shows it)
-    ...(MATERIALS_ON ? { backgroundMaterial: winMaterial(material()), backgroundColor: '#00000000' } : {}),
+    ...(MATERIALS_ON ? { backgroundMaterial: winMaterial(material()), backgroundColor: winBackground(material()) } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -132,7 +133,7 @@ function createWindow() {
   });
   if (onScreen && settings.maximized) win.maximize();
   // The page reads the Mac title bar look before its first paint (theme.js); later changes come by IPC.
-  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: titleBar(), material: macMaterial() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
+  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: 'inline', material: macMaterial() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
   if (IS_MAC) {
     // Full screen hides the window buttons: the page drops the room it kept for them.
     win.on('enter-full-screen', () => win.webContents.send('titlebar:fullscreen', true));
@@ -257,13 +258,19 @@ listen('material:set', (_e, m) => {
   if (IS_MAC && MAC_MATERIALS.includes(m)) {
     settings.macMaterial = m;
     saveSettings();
-    applyTitleBar(titleBar());
+    applyTitleBar();
     return;
   }
   if (!MATERIALS_ON || !MATERIALS.includes(m)) return;
   settings.material = m;
   saveSettings();
-  if (win && !win.isDestroyed()) win.setBackgroundMaterial(winMaterial(m));
+  if (win && !win.isDestroyed()) { win.setBackgroundMaterial(winMaterial(m)); win.setBackgroundColor(winBackground(m)); }
+});
+// Solid follows the theme (light or dark) for that color too, on Windows and the Mac
+nativeTheme.on('updated', () => {
+  if (!win || win.isDestroyed()) return;
+  if (MATERIALS_ON) win.setBackgroundColor(winBackground(material()));
+  if (IS_MAC && macMaterial() === 'flat') applyTitleBar();
 });
 
 listen('theme:set', (_e, pref) => {
@@ -480,16 +487,7 @@ function buildMacMenu() {
         { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: toPage('selectAll') },
       ],
     },
-    {
-      role: 'windowMenu', // Minimize, Zoom, Close…
-      submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
-        { type: 'separator' },
-        { role: 'front' },
-        { role: 'close' },
-      ],
-    },
+    { role: 'windowMenu' }, // Minimize, Zoom, Close…
     {
       role: 'help', // macOS adds its menu search field here
       submenu: [

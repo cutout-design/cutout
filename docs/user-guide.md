@@ -307,8 +307,8 @@ Every number field (sizes, positions, tolerance, spacing, dialogs) accepts math,
 
 Open the **Cutout** menu (top-left):
 
-- **Theme**: System (follows your computer), Light or Dark. In the desktop app, the window's title bar follows it too.
-- **Materials** (desktop app on Windows 11 and Mac): what shows behind the window. On Windows, **Mica** (the default) tints the title bar and the canvas around the artboard with your desktop wallpaper's colors, and the bars and Layers panel let a little of it through; **Acrylic** shows what's behind the window, blurred. On the Mac, **Translucent** (the default) shows what's behind the window, softly blurred, around the artboard. **Solid** uses solid colors. Windows and macOS turn the material solid by themselves when the window isn't active, or when transparency is turned off (Windows: Transparency effects; Mac: Reduce transparency).
+- **Theme**: System (follows your computer), Light or Dark. In the desktop app it applies to the whole window, title bar included (on the Mac, the window buttons sit in Cutout's top bar).
+- **Appearance** (desktop app on Windows 11 and Mac): what shows behind the window. **Translucent** (the default) lets the desktop show through around the artboard, and a little of it through the bars and Layers panel: on Windows, the title bar and canvas take your wallpaper's colors (Windows' Mica); on the Mac, what's behind the window shows softly blurred. **Solid** uses solid colors. Windows and macOS turn the material solid by themselves when the window isn't active, or when transparency is turned off (Windows: Transparency effects; Mac: Reduce transparency).
 - **Check for Updates** (desktop app): asks GitHub right away whether a new version is out. On the Mac app it's in the menu bar instead (Cutout → Check for Updates). The Microsoft Store version has none: the Store updates it.
 - **About Cutout**: the version you're running, with links to the User Guide (this guide) and Cutout's privacy policy (cutout.design/privacy). On the Mac app, About is in the menu bar instead (Cutout → About Cutout), and both links are in the Help menu: User Guide and Privacy Policy.
 
@@ -327,7 +327,7 @@ Cutout comes as a desktop app for Windows (x64 and ARM64, each with its own inst
 | Save | System save dialog | Browser save dialog or download |
 | Open with, from Explorer or Finder | Yes | No |
 | Drag a layer out as a file | Real file drag | Works in Chromium |
-| Title bar follows the theme | Yes | Partly |
+| Window follows the theme, title bar included | Yes | Partly (the browser's own title bar and tabs don't) |
 | Warning on closing with unsaved changes | Yes | Yes |
 
 Cutout needs a mouse (or trackpad) and a keyboard, so it doesn't work on phones and tablets; there the web version says so when it opens.
