@@ -251,6 +251,8 @@ export default async function a11yTests({ send, ev, wait }) {
       spacing: !!document.querySelector('#gapNum').getClientRects().length && !document.querySelector('#gapNum').disabled };
   })())`).then(JSON.parse);
   const narrowBar = async () => { await send('Emulation.setDeviceMetricsOverride', { width: 720, height: vpo.h, deviceScaleFactor: 0, mobile: false }); await wait(250); };
+  // (a normal width, set explicitly: a test machine's window can be narrower than the bar)
+  const wideWin = async () => { await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: vpo.h, deviceScaleFactor: 0, mobile: false }); await wait(250); };
   for (const theme of ['light', 'dark']) {
     await ev(`(() => { const C = window.Cutout; C.state.opts.theme = '${theme}'; C.applyTheme(); })()`);
     await pick(1); await narrowBar();
@@ -259,7 +261,7 @@ export default async function a11yTests({ send, ev, wait }) {
     await pick(3); await wait(60);
     const three = await bar();
     check(`720 px, three layers in a row (${theme}): everything fits unfolded, spacing field on`, !three.fold && three.over <= 0 && !three.cut.length && !three.more && three.aligns === 6 && three.spacing, JSON.stringify(three));
-    await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+    await wideWin();
   }
   await pick(1);
   const wideBar = await bar();
@@ -277,7 +279,7 @@ export default async function a11yTests({ send, ev, wait }) {
   await key('Enter'); await key('Escape'); await wait(60);
   check('...Esc closes it and keeps focus on More', (await ev(`document.querySelector('#menu').hidden && document.activeElement.id`)) === 'barMore');
   // Focus on a button that folds away moves to More, and back to the first align button when it unfolds
-  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  await wideWin();
   check('...and when the window widens, focus goes from More to Align left', (await ev(`document.activeElement.dataset.align || document.activeElement.id`)) === 'left');
   await narrowBar();
   check('narrowing again moves focus from Align left to More', (await ev(`document.activeElement.id`)) === 'barMore');

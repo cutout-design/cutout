@@ -61,7 +61,10 @@ window.commandTests = async () => {
     want = ['Copy|Ctrl+C', 'Cut|Ctrl+X', 'Copy to new layer|Ctrl+J', 'Cut to new layer|Ctrl+Shift+J', '-', 'Delete pixels|Del', 'Fill with color|Alt+Backspace', 'Smart fill|Shift+Backspace',
       'Invert selection|Ctrl+Shift+I', 'Shrink to content', 'Straighten', 'Clear corners', '-', 'Save selection as…', 'Trim to selection', '-', 'Deselect|Ctrl+D'];
     check('selection menu', same(got, want.map(shown)), got.join(' / '));
+    // (at a width where nothing folds: a narrow test window would put the bar's folded controls on top)
+    $('.optionsbar').style.minWidth = '4000px'; C.changed();
     $('#selMore').click(); await wait(20); got = menuNow(); closeMenu(); await wait(10);
+    $('.optionsbar').style.minWidth = ''; C.changed();
     want = ['Invert selection|Ctrl+Shift+I', 'Shrink to content', 'Straighten', 'Clear corners', 'Save selection as…', 'Trim to selection', '-', 'Deselect|Ctrl+D'];
     check('More menu', same(got, want.map(shown)), got.join(' / '));
 
