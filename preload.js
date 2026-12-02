@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld('cutoutNative', {
   restartToUpdate: () => ipcRenderer.send('update:restart'),
   /** Starts an OS drag of a PNG file; icon: a small PNG of it for the pointer (at most 96 px). */
   startDrag: (name, bytes, icon) => ipcRenderer.send('drag:start', name, bytes, icon),
+  /** Windows: the window material behind the page: 'mica' (Mica Alt) | 'acrylic' | 'flat'. */
+  setMaterial: m => ipcRenderer.send('material:set', m),
+  /** Windows: the layout over the material: 'combined' | 'cards' | 'office'. */
+  setLayout: l => ipcRenderer.send('layout:set', l),
   /** Mac: the title bar look changed: cb('inline' | 'glass'). */
   onTitleBar: cb => { ipcRenderer.on('titlebar:style', (_e, style) => cb(style)); },
   /** Mac: the window entered (true) or left (false) full screen, which hides the window buttons. */

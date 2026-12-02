@@ -1807,6 +1807,7 @@
     function drawPicture() {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.setLineDash([]);
+      g.clearRect(0, 0, W, H); // the stage color can be see-through (Windows: the window's material shows around the artboard)
       g.fillStyle = colors.stage;
       g.fillRect(0, 0, W, H);
 
@@ -1816,8 +1817,23 @@
 
       g.imageSmoothingEnabled = s < 1;
       g.imageSmoothingQuality = 'high';
+      // Layers in full on the artboard; outside it at 20%, so what hangs off reads as off canvas. (The
+      // same as washing the outside with 80% of the stage color, as this did before, but the empty
+      // canvas keeps its own color: on Windows it is see-through, and a wash made it flatter.)
+      g.save();
+      g.beginPath(); g.rect(ax, ay, aw, ah); g.clip();
+      drawLayers(false);
+      g.restore();
+      g.save();
+      g.beginPath(); g.rect(0, 0, W, H); g.rect(ax, ay, aw, ah); g.clip('evenodd');
+      g.globalAlpha = 0.2;
+      drawLayers(true);
+      g.restore();
+
+      function drawLayers(offOnly) {
       for (const l of state.layers) {
         if (!l.visible) continue;
+        if (offOnly) { const r0 = dispRect(l); if (l.x >= 0 && l.y >= 0 && l.x + r0.w <= A.w && l.y + r0.h <= A.h) continue; }
         const x = X(l.x), y = Y(l.y), r = dispRect(l);
         if (l.dw) { // live scale preview: draw the original pixels smoothly at the new size
           g.save();
@@ -1845,14 +1861,10 @@
           }
         }
       }
+      }
     }
-    // Dim everything outside the artboard (still visible, clearly "off canvas").
+    // The artboard's edge. (Layers outside it are already drawn faint: drawPicture.)
     function drawOffCanvas() {
-      g.fillStyle = colors.dim;
-      g.beginPath();
-      g.rect(0, 0, W, H);
-      g.rect(ax, ay, aw, ah);
-      g.fill('evenodd');
       g.strokeStyle = colors.edge;
       g.lineWidth = 1;
       g.strokeRect(ax - 0.5, ay - 0.5, aw + 1, ah + 1);
@@ -2303,6 +2315,19 @@
     readColors(); // canvas colors (stage, checkerboard) come from the CSS variables
     changed();
   }
+  // Windows 11: the window's material (Mica Alt, Acrylic or none), kept by main.js
+  const showsMaterial = !!(Native && Native.setMaterial && document.documentElement.dataset.material);
+  function setMaterial(m) {
+    document.documentElement.dataset.material = m;
+    Native.setMaterial(m);
+    applyTheme(); // canvas colors come from the CSS variables
+  }
+  function setLayout(l) {
+    document.documentElement.dataset.layout = l;
+    Native.setLayout(l);
+    applyTheme();
+    window.dispatchEvent(new Event('resize')); // the canvas's size changes
+  }
   function setTheme(t) {
     state.opts.theme = t;
     savePrefs();
@@ -2320,6 +2345,12 @@
         { label: 'System', checked: t === 'system', run: () => setTheme('system') },
         { label: 'Light', checked: t === 'light', run: () => setTheme('light') },
         { label: 'Dark', checked: t === 'dark', run: () => setTheme('dark') }] : []),
+      ...(showsMaterial ? ['-', { heading: 'Materials' },
+        ...[['mica', 'Mica'], ['acrylic', 'Acrylic'], ['flat', 'Flat']].map(([m, label]) =>
+          ({ label, checked: document.documentElement.dataset.material === m, run: () => setMaterial(m) })),
+        '-', { heading: 'Window layout' },
+        ...[['combined', 'Combined'], ['cards', 'Cards'], ['office', 'Office']].map(([l, label]) =>
+          ({ label, checked: document.documentElement.dataset.layout === l, run: () => setLayout(l) }))] : []),
       ...(showsOutSpace ? [...(can('theme') ? ['-'] : []), { heading: 'Color profile' },
         { label: 'sRGB', checked: state.opts.outSpace === 'srgb', run: () => setOutSpace('srgb') },
         { label: 'Display P3', checked: state.opts.outSpace === 'display-p3', run: () => setOutSpace('display-p3') }] : []),
