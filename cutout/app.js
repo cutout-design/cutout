@@ -2491,6 +2491,7 @@
       for (let i = units.length - 1; i >= 0 && over(); i--) { units[i].classList.add('folded'); tidyFolds(); }
       if (!foldedItems().length) $('#overflow').classList.remove('show'); // (only things with no menu item folded)
     }
+    barEl.classList.toggle('overflowing', over()); // (still too wide: More then covers what scrolls under it)
     // An open More menu lists what was folded when it opened: close it when that changes.
     const after = [...barEl.querySelectorAll('[data-fold].folded')];
     if (!menuEl.hidden && menuOpener && menuOpener.matches('#barMore, #selMore') && (after.length !== before.length || after.some((u, i) => u !== before[i]))) closeMenu();

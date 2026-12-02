@@ -260,10 +260,12 @@ kbd {
 .opt.show:not(.folded) ~ .opt.show:not(.folded)::before { content: ""; width: 1px; height: 18px; background: var(--border); }
 /* Too narrow for everything: controls marked data-fold move into a More menu, the last ones first (app.js fitOptionsBar). */
 .optionsbar .folded, .optionsbar .opt.show.folded { display: none; }
-/* ...and More stays in view where even the rest is too wide (a browser or the Figma plugin below 720 px) */
-.optionsbar .more { position: sticky; right: 0; background: var(--panel); box-shadow: -6px 0 0 var(--panel); }
-.optionsbar .more:hover:not(:disabled) { background: linear-gradient(var(--hover), var(--hover)), var(--panel); }
-.optionsbar .more:active:not(:disabled) { background: linear-gradient(var(--pressed), var(--pressed)), var(--panel); }
+/* ...and More stays in view where even the rest is too wide (a browser or the Figma plugin below 720 px); covering
+   what scrolls under it only then, so a translucent bar (Mica, vibrancy) keeps its look */
+.optionsbar .more { position: sticky; right: 0; }
+.optionsbar.overflowing .more { background: var(--panel); box-shadow: -6px 0 0 var(--panel); }
+.optionsbar.overflowing .more:hover:not(:disabled) { background: linear-gradient(var(--hover), var(--hover)), var(--panel); }
+.optionsbar.overflowing .more:active:not(:disabled) { background: linear-gradient(var(--pressed), var(--pressed)), var(--panel); }
 .grp { display: flex; align-items: center; gap: 6px; }
 .grp.tight { gap: 2px; }
 /* bordered buttons in a tight group (Trim, Fit) need the normal cluster spacing, or their borders touch */
