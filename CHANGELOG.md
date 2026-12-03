@@ -2,9 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
-## Unreleased
+## 2.3.1 (2026-12-02)
 
-- Cutout is smaller: about 7% less to download and about 50 MB less space once installed. It now includes only English, the language Cutout is written in. Screens drawn by the system or the engine Cutout is built on, such as the color picker and, on a Mac, the Save panel, show in English too.
+- Windows: Cutout is smaller to download and takes less space once installed. It now includes only English, the language Cutout is written in, so screens drawn by the engine Cutout is built on, such as the color picker, show in English too.
+- Mac: Cutout is smaller to download and takes less space once installed. It now includes only English, the language Cutout is written in, so the color picker and system screens such as the Save panel show in English too.
 - Built on Electron 45.6.0, with a newer Chromium that includes its latest security fixes.
 
 ## 2.3.0 (2026-12-02)
