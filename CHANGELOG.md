@@ -4,7 +4,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 
 ## Unreleased
 
-- Cutout takes about 50 MB less space once installed: it now includes only English, the language Cutout is written in. Screens drawn by the system or the engine Cutout is built on, such as the color picker and, on a Mac, the Save panel, show in English too.
+- Cutout is smaller: about 7% less to download and about 50 MB less space once installed. It now includes only English, the language Cutout is written in, and its downloads are packed more tightly. Screens drawn by the system or the engine Cutout is built on, such as the color picker and, on a Mac, the Save panel, show in English too.
 
 ## 2.3.0 (2026-12-02)
 

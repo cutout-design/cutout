@@ -23,6 +23,7 @@
     "productName": "Cutout",
     "copyright": "",
     "electronLanguages": ["en", "en-US"],
+    "compression": "maximum",
     "publish": {
       "provider": "github",
       "owner": "cutout-design",
