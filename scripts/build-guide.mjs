@@ -51,10 +51,10 @@ const slug = text => {
   return n ? `${base}-${n}` : base;
 };
 // Images: copy the ones the guide uses next to the page; use the dark versions where there are some
-const darkOf = { 'window-light.png': 'window-dark.png' };
+const darkOf = { 'window-light.png': 'window-dark.png', 'appearance.png': 'appearance.png' }; // Appearance: light only
 const darkVideo = { 'cut-out-background': 'cut-out-background-dark', 'remove-notification': 'remove-notification-dark' };
 // Mac versions (light, dark): Mac visitors see the Mac app, everyone else the Windows app (the theme script picks)
-const macOf = { 'window-light.png': ['window-mac-light.png', 'window-mac-dark.png'] };
+const macOf = { 'window-light.png': ['window-mac-light.png', 'window-mac-dark.png'], 'appearance.png': ['appearance-mac.png', 'appearance-mac.png'] };
 const macVideo = { 'cut-out-background': ['cut-out-background-mac', 'cut-out-background-mac-dark'], 'remove-notification': ['remove-notification-mac', 'remove-notification-mac-dark'] };
 const has = name => fs.existsSync(imgSrc(name));
 // Images come from this checkout's docs (main) first, so a re-recorded picture shows without waiting for a

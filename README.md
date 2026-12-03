@@ -43,11 +43,11 @@ Download the latest version from [Releases](../../releases).
 - **Work with selections**: copy or cut to a new layer, delete, fill with a color, or Smart fill to remove things (the background, a gradient or a texture continues through), save just the selection, trim the artboard to it. With a selection, right-click anywhere for its menu.
 - **Paint and erase**: paint bucket with tolerance, eraser with adjustable size, fill color picked from anywhere on screen.
 - **Layers**: move, duplicate (Alt+drag), rename, reorder, hide, flip, rotate 90°, flatten into one, and drag a layer out as a PNG file into Figma, Explorer or Finder.
-- **Lossless scaling**: handles and W/H fields; layers keep their original pixels until edited, and "Original size" brings them back.
+- **Lossless scaling**: handles and W/H fields, for one layer or several together; layers keep their original pixels until edited, and "Original size" brings them back.
 - **Align and space** like Figma: align and distribute with Figma's shortcuts, smart guides, equal-spacing snapping, and spacing handles for rows and columns.
 - **Artboard**: width and height, edge handles, trim to content, fit to layers, background color or transparent.
 - **Copy and save**: copy a selection, layers, or the whole artboard as PNG; save as PNG or JPEG in the system's Save dialog, with silent re-save after the first time.
-- **Comfort**: math in every number field (`60/2`, `*2`, `50%`), light and dark themes, Mac-native shortcuts and menu bar on a Mac.
+- **Comfort**: math in every number field (`60/2`, `*2`, `50%`), light and dark themes, a translucent or solid window on Windows 11 and Mac, Mac-native shortcuts and menu bar on a Mac.
 
 Everything is explained in the **[user guide](docs/user-guide.md)**, including every shortcut.
 
