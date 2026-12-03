@@ -22,7 +22,10 @@
     "appId": "app.cutout",
     "productName": "Cutout",
     "copyright": "",
-    "electronLanguages": ["en", "en-US"],
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
     "publish": {
       "provider": "github",
       "owner": "cutout-design",
@@ -153,10 +156,10 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
-    "electron": "^45.5.0",
+    "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "typescript": "^7.0.2"
   },
   "allowScripts": {

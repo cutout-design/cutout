@@ -5,6 +5,7 @@ What's new in each version of Cutout. The section for a version becomes its rele
 ## Unreleased
 
 - Cutout is smaller: about 7% less to download and about 50 MB less space once installed. It now includes only English, the language Cutout is written in. Screens drawn by the system or the engine Cutout is built on, such as the color picker and, on a Mac, the Save panel, show in English too.
+- Built on Electron 45.6.0, with a newer Chromium that includes its latest security fixes.
 
 ## 2.3.0 (2026-12-02)
 
