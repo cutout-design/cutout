@@ -1,6 +1,7 @@
 Third-party code copied into this folder, and the upstream version each copy came from.
-Nothing updates these automatically (Dependabot only sees package.json). To check for fixes,
-compare the version below with the latest on npm and read the project's changelog.
+Both packages are also dev dependencies in package.json (exact versions), so Dependabot opens a pull
+request when a new version is out; npm test (tests/versions.mjs) then fails until the copy here is redone
+from that version. Read the project's changelog before taking it.
 
 fzstd.js
   Upstream: fzstd 0.1.1, https://github.com/101arrowz/fzstd (npm: fzstd), MIT, Arjun Barrett.

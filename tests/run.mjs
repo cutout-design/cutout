@@ -187,6 +187,12 @@ try {
       report('figjam (the plugin on a FigJam board, FigJam played by a stand-in)', await figjam({ root: path.join(here, '..') }));
     } catch (e) { report('figjam', [`FAIL  the suite stopped: ${e.message}`]); }
   }
+  if (wanted('versions')) { // vendored copies and the guide builder match what Dependabot watches (Node only)
+    try {
+      const versions = (await import('./versions.mjs')).default;
+      report('versions (vendored code and the guide builder)', versions({ root: path.join(here, '..') }));
+    } catch (e) { report('versions', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;

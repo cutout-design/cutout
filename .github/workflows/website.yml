@@ -52,7 +52,9 @@ jobs:
           sed -i "s/__VERSION__/$version/g" _site/index.html
           if grep -q "__VERSION__" _site/index.html; then echo "placeholder left" && exit 1; fi
           # The user guide page (/guide/), from the release's docs/ so it matches the downloads, and the privacy page (/privacy/)
-          npm install --prefix "$RUNNER_TEMP/marked" --no-save --no-audit --no-fund marked@18.2.1
+          # marked at the version package-lock.json pins (a dev dependency, so Dependabot keeps it current and npm test builds the guide with it)
+          marked=$(node -p "require('./package-lock.json').packages['node_modules/marked'].version")
+          npm install --prefix "$RUNNER_TEMP/marked" --no-save --no-audit --no-fund "marked@$marked"
           git archive "$tag" docs | tar -x -C "$RUNNER_TEMP"
           MARKED="$RUNNER_TEMP/marked/node_modules/marked" GUIDE_DOCS="$RUNNER_TEMP/docs" node scripts/build-guide.mjs _site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

@@ -2,7 +2,7 @@
 # Each pull request gets a Windows + Mac test build (release.yml), so an update is only merged once it builds.
 version: 2
 updates:
-  - package-ecosystem: npm # electron, electron-builder
+  - package-ecosystem: npm # every package in package.json: electron, electron-updater, electron-builder, lint tools, marked (the website guide), fzstd and kiwi-schema (copied into cutout/vendor)
     directory: /
     schedule:
       interval: weekly
