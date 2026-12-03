@@ -106,7 +106,7 @@ Windows "Open with": Windows 11 lists a per-user desktop app only with the full 
 
 ## Decision: native app with Electron
 
-Chosen over Tauri. Reasons: identical Chromium engine on Windows/Mac/Linux, so everything Cutout already uses (EyeDropper, ClipboardItem PNG, drag-out, save picker) works unchanged on Mac; roughly half the build effort; least risk. Accepted cost: ~90 MB download / ~250 MB installed, ~70–100 MB more RAM than Tauri. The Platform layer keeps a later switch to Tauri contained if size ever matters.
+Chosen over Tauri. Reasons: identical Chromium engine on Windows/Mac/Linux, so everything Cutout already uses (EyeDropper, ClipboardItem PNG, drag-out, save picker) works unchanged on Mac; roughly half the build effort; least risk. Accepted cost: ~90 MB download / ~250 MB installed at the time (2.2.0 measured: 116 MB Windows installer and Mac .dmg, 361 MB installed on Windows, of which Cutout's own files are under 3 MB; the rest is Chromium, 49 MB of it the `locales` translations), ~70–100 MB more RAM than Tauri. The Platform layer keeps a later switch to Tauri contained if size ever matters.
 
 ## Roadmap
 
