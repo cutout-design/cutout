@@ -239,7 +239,7 @@
       <p class="fine">Free for Windows and Mac</p>
       <div class="shot">
         <div class="anim" role="button" tabindex="0" aria-label="Pause animation" aria-describedby="heroDesc">
-          <video src="images/hero-light.mp4" poster="images/hero-light-start.webp" data-light="images/hero-light" data-dark="images/hero-dark" data-mac-light="images/hero-mac-light" data-mac-dark="images/hero-mac-dark" width="1280" height="800" muted loop playsinline preload="auto"></video>
+          <video poster="images/hero-light-start.webp" data-light="images/hero-light" data-dark="images/hero-dark" data-mac-light="images/hero-mac-light" data-mac-dark="images/hero-mac-dark" width="1280" height="800" muted loop playsinline preload="auto"></video>
           <span class="anim-ic" aria-hidden="true"></span>
           <span class="sr-only" id="heroDesc">Cutout at work in two quick fixes. First an app screenshot: pasting it, removing a toast with Smart fill, trimming away the sidebar, and copying the result. Then three phone screens: pasting them, removing the background with the magic wand, cutting each phone to its own layer, aligning them and evening out the gaps, fitting the artboard, and copying the result</span>
         </div>
@@ -401,6 +401,7 @@
       const dark = current() === 'dark';
       for (const img of document.querySelectorAll('img[data-dark]')) { const mac = MAC && img.dataset.macDark, src = dark ? (mac ? img.dataset.macDark : img.dataset.dark) : (mac ? img.dataset.macLight : img.dataset.light); if (img.getAttribute('src') !== src) img.setAttribute('src', src); }
       // Videos: same place in the animation, same playing or paused state; a still while not started.
+      // (The hero has no src in the page, so a Mac visitor never downloads the Windows video first.)
       // Mac visitors see the Mac app (window buttons in its top bar), everyone else the Windows app.
       for (const v of document.querySelectorAll('video[data-dark]')) {
         const mac = MAC && v.dataset.macDark;
