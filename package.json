@@ -22,6 +22,7 @@
     "appId": "app.cutout",
     "productName": "Cutout",
     "copyright": "",
+    "electronLanguages": ["en", "en-US"],
     "publish": {
       "provider": "github",
       "owner": "cutout-design",

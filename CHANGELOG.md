@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Cutout takes about 50 MB less space once installed: it now includes only English, the language Cutout is written in. Screens drawn by the system or the engine Cutout is built on, such as the color picker and, on a Mac, the Save panel, show in English too.
+
 ## 2.3.0 (2026-12-02)
 
 - Windows: on Windows 11, Cutout takes on the window material Windows apps use. Mica, tinted by your desktop wallpaper, shows in the title bar and around the artboard, and the bars and Layers panel let a little of it through. Pick Translucent or Solid in the Cutout menu under Appearance.
