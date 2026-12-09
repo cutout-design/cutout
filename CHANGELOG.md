@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Built on Electron 45.6.2, with a newer Chromium and its latest security fixes.
+
 ## 2.3.1 (2026-12-02)
 
 - Windows: Cutout is smaller to download and takes less space once installed. It now includes only English, the language Cutout is written in, so screens drawn by the engine Cutout is built on, such as the color picker, show in English too.
