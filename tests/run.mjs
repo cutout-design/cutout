@@ -193,6 +193,12 @@ try {
       report('versions (vendored code and the guide builder)', versions({ root: path.join(here, '..') }));
     } catch (e) { report('versions', [`FAIL  the suite stopped: ${e.message}`]); }
   }
+  if (wanted('load')) { // starts a Cutout of its own whose first loads go wrong
+    try {
+      const load = (await import('./load.mjs')).default;
+      report('load (the page comes up even when its first load goes wrong)', await load({ electron, here, wait }));
+    } catch (e) { report('load', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;

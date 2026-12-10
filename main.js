@@ -101,6 +101,41 @@ function applyTitleBar() {
   win.setBackgroundColor(mat !== 'flat' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
   win.webContents.send('titlebar:style', 'inline');
 }
+/** If Cutout's page doesn't come up, load it again (twice at most). Seen once on a Mac on the first start
+ *  after an update: the window showed, empty, and nothing had crashed; the next start was fine. Covers a
+ *  load that fails, a page whose code never starts (no `window.Cutout` a few seconds after loading),
+ *  no load at all within 15 s, and a page process that dies. */
+function watchPageLoad(w, load) {
+  const wc = w.webContents;
+  let tries = 0, timer = null, good = false;
+  const stop = () => clearTimeout(timer);
+  const retry = why => {
+    stop();
+    if (w.isDestroyed() || tries >= 2) return;
+    tries++;
+    console.warn(`Cutout: the page did not come up (${why}); loading it again`);
+    good = false;
+    setTimeout(() => {
+      if (w.isDestroyed()) return;
+      load().catch(() => { /* did-fail-load retries */ });
+      arm();
+    }, 300);
+  };
+  const arm = () => { stop(); timer = setTimeout(() => check('nothing loaded in 15 s'), 15000); };
+  const check = async why => {
+    if (w.isDestroyed() || good) return;
+    // (a hung page never answers: count that as not up)
+    const up = await Promise.race([
+      wc.executeJavaScript('!!window.Cutout').catch(() => false),
+      new Promise(r => setTimeout(() => r(false), 3000)),
+    ]);
+    if (up) { good = true; stop(); } else retry(why);
+  };
+  wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => { if (isMainFrame && code !== -3) retry(`${code} ${desc}`); }); // -3: replaced by a newer load
+  wc.on('did-finish-load', () => { stop(); timer = setTimeout(() => check("the page's code did not start"), 3000); });
+  wc.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') { good = false; retry(d.reason); } });
+  arm();
+}
 function createWindow() {
   const b = settings.bounds;
   const onScreen = b && screen.getAllDisplays().some(d => {
@@ -133,7 +168,16 @@ function createWindow() {
   });
   if (onScreen && settings.maximized) win.maximize();
   // The page reads the Mac title bar look before its first paint (theme.js); later changes come by IPC.
-  win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: 'inline', material: macMaterial() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
+  const loadPage = () => win.loadFile(path.join(__dirname, 'cutout', 'index.html'), IS_MAC ? { query: { titlebar: 'inline', material: macMaterial() } } : MATERIALS_ON ? { query: { titlebar: 'windows', material: material() } } : {});
+  // Tests only (from source): the first N loads fail or come up empty, as the one seen on a Mac did
+  let testBad = !app.isPackaged && Number(process.env.CUTOUT_TEST_BAD_LOADS) || 0;
+  const testMode = process.env.CUTOUT_TEST_BAD_LOAD_MODE === 'empty' ? 'empty' : 'fail';
+  const load = () => {
+    if (testBad > 0) { testBad--; return testMode === 'empty' ? win.loadURL('data:text/html,<title>Cutout</title>') : win.loadFile(path.join(__dirname, 'cutout', 'missing.html')); }
+    return loadPage();
+  };
+  load().catch(() => { /* did-fail-load handles it (watchPageLoad) */ });
+  watchPageLoad(win, load);
   if (IS_MAC) {
     // Full screen hides the window buttons: the page drops the room it kept for them.
     win.on('enter-full-screen', () => win.webContents.send('titlebar:fullscreen', true));
