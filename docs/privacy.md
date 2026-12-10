@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: November 30, 2026
+Effective date: December 10, 2026
 
 **Cutout collects nothing about you.** There's no account, no analytics, no ads, and no tracking. Nothing you open, paste, or make is sent to us or to anyone else.
 
@@ -23,6 +23,8 @@ The Figma images and the update check are the only times the app goes online. Th
 ## Settings
 
 Your settings (theme, tolerances, eraser size, window size, the last folder you saved to, and similar) are stored on your computer only. In the browser version, they're stored in your browser.
+
+If Cutout's window ever fails to start properly, Cutout notes the time and the technical reason in a small file next to its settings. It never leaves your computer.
 
 ## Dragging a layer out
 
