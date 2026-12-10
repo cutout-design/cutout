@@ -101,41 +101,49 @@ function applyTitleBar() {
   win.setBackgroundColor(mat !== 'flat' ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#2b2b2b' : '#ffffff');
   win.webContents.send('titlebar:style', 'inline');
 }
+/** A short local record of start-up trouble (load retries, a dead graphics or page process), so an empty
+ *  window can be explained afterwards: `launch.log` in the settings folder, the last 20 lines, time and
+ *  reason only. It stays on this computer; nothing is sent anywhere. */
+function launchLog(line) {
+  try {
+    const file = path.join(app.getPath('userData'), 'launch.log');
+    let lines = [];
+    try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch (_) { /* first line */ }
+    lines.push(`${new Date().toISOString()} ${app.getVersion()} ${line}`);
+    fs.writeFileSync(file, lines.slice(-20).join('\n') + '\n');
+  } catch (_) { /* a log must never stop the app */ }
+}
+let pageUp = null; // called when the page asks for its start-up files (files:startup): its code is running
 /** If Cutout's page doesn't come up, load it again (twice at most). Seen once on a Mac on the first start
- *  after an update: the window showed, empty, and nothing had crashed; the next start was fine. Covers a
- *  load that fails, a page whose code never starts (no `window.Cutout` a few seconds after loading),
- *  no load at all within 15 s, and a page process that dies. */
+ *  after an update: the window showed, empty, and nothing had crashed; the next start was fine. Up means
+ *  the page's code ran far enough to ask for its start-up files (files:startup, the same handshake that
+ *  hands it files opened from Finder or Explorer), so a page busy with a big file is never reloaded.
+ *  Covers a load that fails, a page that isn't up 8 s after a load starts, and a page process that dies. */
 function watchPageLoad(w, load) {
   const wc = w.webContents;
-  let tries = 0, timer = null, good = false;
+  let tries = 0, timer = null;
   const stop = () => clearTimeout(timer);
   const retry = why => {
     stop();
-    if (w.isDestroyed() || tries >= 2) return;
+    rendererReady = false; // (files opened meanwhile wait for the new page to ask for them)
+    if (w.isDestroyed()) return;
+    if (tries >= 2) { launchLog(`page not up (${why}); no more retries`); return; }
     tries++;
-    console.warn(`Cutout: the page did not come up (${why}); loading it again`);
-    good = false;
+    launchLog(`page not up (${why}); loading it again`);
     setTimeout(() => {
       if (w.isDestroyed()) return;
       load().catch(() => { /* did-fail-load retries */ });
       arm();
     }, 300);
   };
-  const arm = () => { stop(); timer = setTimeout(() => check('nothing loaded in 15 s'), 15000); };
-  const check = async why => {
-    if (w.isDestroyed() || good) return;
-    // (a hung page never answers: count that as not up)
-    const up = await Promise.race([
-      wc.executeJavaScript('!!window.Cutout').catch(() => false),
-      new Promise(r => setTimeout(() => r(false), 3000)),
-    ]);
-    if (up) { good = true; stop(); } else retry(why);
-  };
-  wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => { if (isMainFrame && code !== -3) retry(`${code} ${desc}`); }); // -3: replaced by a newer load
-  wc.on('did-finish-load', () => { stop(); timer = setTimeout(() => check("the page's code did not start"), 3000); });
-  wc.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') { good = false; retry(d.reason); } });
+  const arm = () => { stop(); timer = setTimeout(() => { if (!rendererReady) retry('not up 8 s after loading started'); }, 8000); };
+  pageUp = () => { stop(); if (tries) launchLog('page up'); };
+  wc.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => { if (isMainFrame && code !== -3) retry(`load failed: ${code} ${desc}`); }); // -3: replaced by a newer load
+  wc.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') retry(`page process gone: ${d.reason}`); });
   arm();
 }
+// The graphics process drawing the window: when it dies, the page may be up but show nothing
+app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit') launchLog(`graphics process gone: ${d.reason} (${d.exitCode})`); });
 function createWindow() {
   const b = settings.bounds;
   const onScreen = b && screen.getAllDisplays().some(d => {
@@ -326,6 +334,7 @@ listen('theme:set', (_e, pref) => {
 
 handle('files:startup', () => {
   rendererReady = true;
+  if (pageUp) pageUp();
   scheduleUpdateChecks();
   if (update.waiting) { // found while no window was open: offer it now (the page listens already)
     const r = update.waiting;
