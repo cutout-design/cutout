@@ -54,8 +54,11 @@ jobs:
           # (the Partner Center ID in package.json), not the certificate's name.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Show the package manifest
-        shell: bash
-        run: unzip -p dist/Cutout-*-x64.appx AppxManifest.xml | head -60
+        shell: pwsh # the runner image no longer has unzip
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Get-Item dist/Cutout-*-x64.appx).FullName)
+          try { (New-Object IO.StreamReader ($zip.GetEntry('AppxManifest.xml').Open())).ReadToEnd() -split "`n" | Select-Object -First 60 } finally { $zip.Dispose() }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cutout-store-${{ inputs.tag }}
