@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Built on Electron 45.7.0, with Chromium's latest fixes.
+
 ## 2.3.3 (2026-12-10)
 
 - If Cutout's window ever opens empty, Cutout now loads its page again by itself.
