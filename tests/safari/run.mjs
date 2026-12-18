@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
       // the bridge: a script element made here, by the page's own code, runs in the page's world
       + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; const id = document.documentElement.getAttribute('data-cutout-run'); s.onload = () => s.remove(); s.onerror = () => { s.remove(); window.__cutoutPost(id, JSON.stringify({ e: 'the test code did not load' })); }; window.__cutoutJob = id; document.head.appendChild(s); });"
       // a syntax error in the test code shows only as an error event: answer for that job
-      + "addEventListener('error', e => { if (window.__cutoutJob && /\\/__run\\//.test(e.filename || '')) window.__cutoutPost(window.__cutoutJob, JSON.stringify({ e: 'SyntaxError in the test code: ' + e.message })); });");
+      + "addEventListener('error', e => { if (window.__cutoutJob && /^SyntaxError/.test(e.message || '') && /\\/__run\\//.test(e.filename || '')) window.__cutoutPost(window.__cutoutJob, JSON.stringify({ e: 'SyntaxError in the test code: ' + e.message })); });");
     return;
   }
   let file;
