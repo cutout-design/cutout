@@ -93,7 +93,22 @@ for (const l of locs) {
   }
 }
 
-// 5. Submit for review (reusing a review submission that was started but not sent)
+// 5. Submit for review. A rejected version stays in the submission Apple rejected (state UNRESOLVED_ISSUES) and
+// can't be added to another one (409 ITEM_PART_OF_ANOTHER_SUBMISSION, 2.3.6): resubmit that submission, as
+// App Store Connect's Resubmit to App Review does. Otherwise reuse a submission started but not sent, or start one.
+const holding = async state => {
+  for (const s of (await api('GET', `/reviewSubmissions?filter[app]=${APP_ID}&filter[platform]=MAC_OS&filter[state]=${state}`)).data) {
+    const its = (await api('GET', `/reviewSubmissions/${s.id}/items?include=appStoreVersion`)).data;
+    if (its.some(i => i.relationships?.appStoreVersion?.data?.id === ver.id)) return s;
+  }
+};
+// Only reads; if Apple refuses the lookup, carry on as before rather than stop the release here.
+const rejected = ver.id === '(dry run)' ? undefined : await holding('UNRESOLVED_ISSUES').catch(e => { console.log(`Could not look for a rejected submission: ${e.message}`); });
+if (rejected) {
+  await write(`resubmit ${version} in the rejected review submission ${rejected.id}`, 'PATCH', `/reviewSubmissions/${rejected.id}`, { data: { type: 'reviewSubmissions', id: rejected.id, attributes: { submitted: true } } });
+  console.log(dry ? 'Dry run done: nothing changed.' : `Resubmitted ${version} for review. It goes live by itself once Apple approves it.`);
+  process.exit(0);
+}
 const open = (await api('GET', `/reviewSubmissions?filter[app]=${APP_ID}&filter[platform]=MAC_OS&filter[state]=READY_FOR_REVIEW`)).data[0];
 const sub = open || (await write('start a review submission', 'POST', '/reviewSubmissions', {
   data: { type: 'reviewSubmissions', attributes: { platform: 'MAC_OS' }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } },
