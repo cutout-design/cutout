@@ -191,8 +191,6 @@ try {
     savePicker: 'showSaveFilePicker' in window })`)));
 
   for (const [file, fn] of SUITES) if (wanted(fn)) await suite(fn, file, fn);
-  // TEMPORARY probe
-  try { await run(fs.readFileSync(path.join(here, 'probe-app.js'), 'utf8') + '\nreturn true;'); report('probeApp', await ev('probeApp()')); } catch (e) { report('probeApp', ['FAIL  ' + e.message]); }
   if (wanted('figma')) {
     try { report('figma paste (copies built from scratch)', await (await import('../figma.mjs')).default({ ev: expr => ev(expr, 60000), wait })); } catch (e) { report('figma', [`FAIL  the suite stopped: ${e.message}`]); }
   }
@@ -206,8 +204,6 @@ try {
     try {
       if (!fs.existsSync(path.join(root, 'figma-plugin', 'dist', 'ui.html'))) throw new Error('build the plugin first: node figma-plugin/build.mjs');
       await open(`${base}/figma-plugin/dist/ui.html`, '!!(window.Cutout && window.cutoutHost && document.readyState === "complete")');
-      // TEMPORARY probe
-      try { await run(fs.readFileSync(path.join(here, 'probe-plugin.js'), 'utf8') + '\nreturn true;'); report('probePlugin', await ev('probePlugin()')); } catch (e) { report('probePlugin', ['FAIL  ' + e.message]); }
       await suite('pluginTests (the Figma plugin window, Figma played by the suite)', 'plugin-tests.js', 'pluginTests');
     } catch (e) { report('pluginTests', [`FAIL  the suite stopped: ${e.message}`]); }
   }
