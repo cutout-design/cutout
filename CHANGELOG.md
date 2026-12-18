@@ -2,7 +2,7 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
-## Unreleased
+## 2.3.6 (2026-12-18)
 
 - Mac: after you close Cutout's window, Window → Cutout opens it again.
 - Built on Electron 45.8.2, with Chromium's latest fixes.
