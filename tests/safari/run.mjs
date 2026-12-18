@@ -99,6 +99,24 @@ const open = async (url, ready) => {
     const direct = await wd('POST', '/execute/sync', { args: [], script: `return { attrs: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), cutout: typeof window.Cutout, errors: typeof window.__errors, scripts: [...document.scripts].map(s => s.getAttribute('src')).join(' ') }` }).catch(e => e.message);
     console.log('direct:', JSON.stringify(direct));
     const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors, html: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), loaded: performance.getEntriesByType('resource').map(r => r.name.split('/').pop() + ':' + (r.responseStatus || '') + ':' + Math.round(r.duration)).join(' '), csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content })`, 3000).catch(e => 'unreadable: ' + e.message);
+    const probe = await ev(`(() => {
+      const t = f => { try { const r = f(); return r === null ? 'null' : r === undefined ? 'ok' : typeof r === 'object' ? (r.constructor && r.constructor.name) : String(r); } catch (e) { return e.name + ': ' + e.message; } };
+      const src = (w, h, opts) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', opts); g.fillStyle = '#f00'; g.fillRect(0, 0, w, h); return c; };
+      const view = document.querySelector('#view');
+      const g = document.createElement('canvas').getContext('2d');
+      return {
+        view: view && (view.width + 'x' + view.height), dpr: devicePixelRatio,
+        pattern16: t(() => g.createPattern(src(16, 16), 'repeat')),
+        patternOnView: t(() => view.getContext('2d').createPattern(src(16, 16), 'repeat')),
+        patternWRF: t(() => g.createPattern(src(16, 16, { willReadFrequently: true }), 'repeat')),
+        patternP3: t(() => g.createPattern(src(16, 16, { colorSpace: 'display-p3' }), 'repeat')),
+        patternEmptyCtx: t(() => { const c = document.createElement('canvas'); c.width = c.height = 16; return g.createPattern(c, 'repeat'); }),
+        drawImage: t(() => g.drawImage(src(16, 16), 0, 0)),
+        getImageData: t(() => src(4, 4).getContext('2d').getImageData(0, 0, 1, 1).data.join(',')),
+        bitmap: t(() => typeof createImageBitmap),
+      };
+    })()`, 3000).catch(e => 'probe failed: ' + e.message);
+    console.log('probe:', JSON.stringify(probe));
     throw new Error('the page did not open: ' + url + '\n  last check: ' + (last || 'false') + '\n  page: ' + JSON.stringify(info));
   }
   await wait(1200); // the Smart fill worker warms up at idle after launch
