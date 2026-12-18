@@ -102,7 +102,7 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
   wd('POST', '/execute/sync', { args: [], script: `document.documentElement.setAttribute('data-cutout-run', '${id}'); document.dispatchEvent(new Event('cutout-run'));` })
     .catch(e => { clearTimeout(timer); jobs.delete(id); fail(e); });
 });
-const ev = (expr, ms) => run(`return (${expr});`, ms);
+const ev = (expr, ms) => run(`return (${expr}\n);`, ms); // (the line break: an expression may end with a comment)
 const open = async (url, ready) => {
   await ev('window.Cutout && (Cutout.state.layers.length = 0), true', 3000).catch(() => {}); // nothing unsaved: no prompt
   await wd('POST', '/url', { url });
