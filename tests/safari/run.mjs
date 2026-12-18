@@ -60,7 +60,8 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
-    res.end(CPU_CANVASES + "document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
+    res.end(CPU_CANVASES + "{ const post = window.fetch.bind(window); Object.defineProperty(window, '__cutoutPost', { value: (id, body) => post('/__result/' + id, { method: 'POST', body }) }); }" // (tests replace fetch)
+      + "document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
       // the bridge: a script element made here, by the page's own code, runs in the page's world
       + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
     return;
@@ -71,6 +72,9 @@ const server = http.createServer((req, res) => {
   if (file.endsWith('.html')) {
     const first = url.searchParams.has('host') ? '<script src="/__errors.js"></script>\n<script src="../tests/host-stub.js"></script>\n' : '<script src="/__errors.js"></script>\n';
     body = body.toString().replace(/<script\b/, first + '<script');
+    // The plugin's page allows only its own inline scripts and no connections: this test copy also allows
+    // the local server, for the bridge and the results (the real plugin is unchanged)
+    if (file.includes('figma-plugin')) body = body.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'").replace('connect-src data: blob:', "connect-src 'self' data: blob:");
   }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(body);
@@ -91,8 +95,8 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
   const id = nextJob++;
   const timer = setTimeout(() => { jobs.delete(id); fail(new Error('no answer from the page')); }, ms);
   jobs.set(id, {
-    code: `document.documentElement.setAttribute('data-bridge', 'ran ${id}'); (async () => { ${body}\n})().then(v => ({ v }), e => ({ e: String(e && e.stack || e) }))
-      .then(r => fetch('/__result/${id}', { method: 'POST', body: JSON.stringify(r === undefined ? {} : r) }));`,
+    code: `document.documentElement.setAttribute('data-bridge', 'ran ${id}'); (async () => { ${body}\n})().then(v => ({ v }), e => ({ e: e && e.message ? e.name + ': ' + e.message + ' ' + String(e.stack || '').split('\\n')[0] : String(e) }))
+      .then(r => window.__cutoutPost(${id}, JSON.stringify(r === undefined ? {} : r)));`,
     done: r => { clearTimeout(timer); if (r.e) fail(new Error(r.e.split('\n')[0])); else done(r.v); },
   });
   wd('POST', '/execute/sync', { args: [], script: `document.documentElement.setAttribute('data-cutout-run', '${id}'); document.dispatchEvent(new Event('cutout-run'));` })
