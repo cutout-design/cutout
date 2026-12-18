@@ -1,6 +1,7 @@
 # Publishes the website (cutout.design) with GitHub Pages from site/, plus the user guide page at /guide/
 # (from the latest release's docs/user-guide.md) and the privacy page at /privacy/ (from main's
-# docs/privacy.md), both built by scripts/build-guide.mjs, which also writes 404.html (GitHub Pages serves it
+# docs/privacy.md) and the support page at /support/ (from docs/support.md), all built by
+# scripts/build-guide.mjs, which also writes 404.html (GitHub Pages serves it
 # for any missing address). The version placeholders in
 # site/index.html become the latest release's version (download links, text). site/app/ only forwards
 # the old cutout.design/app address to app.cutout.design.
@@ -17,7 +18,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/privacy.md', 'docs/images/**', 'scripts/build-guide.mjs', '.github/workflows/website.yml']
+    paths: ['site/**', 'docs/privacy.md', 'docs/support.md', 'docs/images/**', 'scripts/build-guide.mjs', '.github/workflows/website.yml']
     tags: ['v*']
   workflow_dispatch:
 

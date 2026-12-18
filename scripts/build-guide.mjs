@@ -1,9 +1,11 @@
 // Builds the user guide page of the website (cutout.design/guide/) from docs/user-guide.md, the
-// privacy page (cutout.design/privacy/) from docs/privacy.md, and the page-not-found page (/404.html). The pages reuse site/index.html's
+// privacy page (cutout.design/privacy/) from docs/privacy.md, the support page (cutout.design/support/)
+// from docs/support.md, and the page-not-found page (/404.html). The pages reuse site/index.html's
 // styles, header, footer and theme switch, so they always match the site. Run by .github/workflows/website.yml:
 //   MARKED=<folder of the marked package> GUIDE_DOCS=<docs folder> node scripts/build-guide.mjs <site output folder>
 // GUIDE_DOCS is the latest release's docs/ folder, so the guide's text matches the downloads (default: this
-// checkout's docs/). Its images come from this checkout's docs/images when they exist (see imgSrc). The privacy page always comes from this checkout's docs/ (main), so a change to
+// checkout's docs/). Its images come from this checkout's docs/images when they exist (see imgSrc).
+// The privacy and support pages always come from this checkout's docs/ (main), so a change to
 // it goes live without waiting for a release. marked (MIT) is installed only for this step, outside the app.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,18 +22,18 @@ const docs = process.env.GUIDE_DOCS || path.join(root, 'docs');
 const md = fs.readFileSync(path.join(docs, 'user-guide.md'), 'utf8');
 const between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`site/index.html: no ${a}…${b}`); return s.slice(i, j + b.length); };
 
-// Pieces of the home page, with links made to work one folder down (/guide/, /privacy/)
+// Pieces of the home page, with links made to work one folder down (/guide/, /privacy/, /support/)
 const oneDown = (html, here) => html
   .replace(/href="#"/g, 'href="../"')
   .replace(/href="#([^"]+)"/g, 'href="../#$1"')
   .replace(/src="images\//g, 'src="../images/')
   .replace(/href="https:\/\/github\.com\/cutout-design\/cutout\/blob\/main\/docs\/user-guide\.md"/g, 'href="guide/"')
-  .replace(/href="(guide|privacy)\/"/g, (m, p) => (p === here ? 'href="./" aria-current="page"' : `href="../${p}/"`));
+  .replace(/href="(guide|privacy|support)\/"/g, (m, p) => (p === here ? 'href="./" aria-current="page"' : `href="../${p}/"`));
 const style = between(site, '<style>', '</style>');
 const header = oneDown(between(site, '<header class="nav">', '</header>'), 'guide');
 const footer = oneDown(between(site, '<footer>', '</footer>'), 'guide');
 const theme = between(site, '  // Light / dark switch', '  })();');
-// Text styles shared by the guide and the privacy page
+// Text styles shared by the guide, the privacy page and the support page
 const docStyle = `  .doc { max-width: 72ch; }
   .doc h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 20px; }
   .doc h2 { font-size: 26px; letter-spacing: -.01em; margin: 56px 0 14px; scroll-margin-top: 88px; }
@@ -174,9 +176,9 @@ ${theme}
 fs.writeFileSync(path.join(out, 'guide/index.html'), page);
 console.log(`guide: ${toc.length} sections, ${used.size} headings -> ${path.join(out, 'guide/index.html')}`);
 
-// The privacy page (/privacy/): one column, no contents list
-{
-  const md = fs.readFileSync(path.join(root, 'docs/privacy.md'), 'utf8');
+// The privacy page (/privacy/) and the support page (/support/): one column, no contents list, from main's docs/
+function docPage(name, title, desc) {
+  const md = fs.readFileSync(path.join(root, `docs/${name}.md`), 'utf8');
   const ids = new Map();
   const marked = new Marked({ gfm: true });
   marked.use({
@@ -189,20 +191,19 @@ console.log(`guide: ${toc.length} sections, ${used.size} headings -> ${path.join
       },
     },
   });
-  const desc = 'Cutout collects nothing about you: no account, no analytics, no tracking, and no uploads.';
   const page = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cutout Privacy Policy</title>
+<title>${title}</title>
 <meta name="description" content="${desc}">
 <link rel="icon" type="image/png" sizes="32x32" href="../images/icon-32.png">
-<link rel="canonical" href="https://cutout.design/privacy/">
+<link rel="canonical" href="https://cutout.design/${name}/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Cutout">
-<meta property="og:url" content="https://cutout.design/privacy/">
-<meta property="og:title" content="Cutout Privacy Policy">
+<meta property="og:url" content="https://cutout.design/${name}/">
+<meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="https://cutout.design/images/share.png">
 <meta property="og:image:width" content="1200">
@@ -210,7 +211,7 @@ console.log(`guide: ${toc.length} sections, ${used.size} headings -> ${path.join
 <meta name="twitter:card" content="summary_large_image">
 ${preTheme}
 ${style.replace('</style>', `
-  /* Privacy page (scripts/build-guide.mjs) */
+  /* Privacy and support pages (scripts/build-guide.mjs) */
   .policy { padding-top: 48px; padding-bottom: 96px; }
 ${docStyle}
   .doc h1 + p { color: var(--muted); margin-top: -8px; }
@@ -219,23 +220,26 @@ ${docStyle}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-${oneDown(between(site, '<header class="nav">', '</header>'), 'privacy')}
+${oneDown(between(site, '<header class="nav">', '</header>'), name)}
 <main class="wrap policy" id="main">
   <article class="doc">
 ${marked.parse(md)}
   </article>
 </main>
-${oneDown(between(site, '<footer>', '</footer>'), 'privacy')}
+${oneDown(between(site, '<footer>', '</footer>'), name)}
 <script>
 ${theme}
 </script>
 </body>
 </html>
 `;
-  fs.mkdirSync(path.join(out, 'privacy'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'privacy/index.html'), page);
-  console.log(`privacy: ${ids.size} headings -> ${path.join(out, 'privacy/index.html')}`);
+  fs.mkdirSync(path.join(out, name), { recursive: true });
+  fs.writeFileSync(path.join(out, name, 'index.html'), page);
+  console.log(`${name}: ${ids.size} headings -> ${path.join(out, name, 'index.html')}`);
 }
+
+docPage('privacy', 'Cutout Privacy Policy', 'Cutout collects nothing about you: no account, no analytics, no tracking, and no uploads.');
+docPage('support', 'Cutout Support', 'How to get help with Cutout: the user guide, questions and problem reports on GitHub, and private security reports.');
 
 // The page-not-found page (/404.html): GitHub Pages serves it for any missing address, at any depth,
 // so every link and image is root-absolute. A real page, never a redirect home (that counts as a soft 404).
@@ -244,7 +248,7 @@ ${theme}
     .replace(/href="#"/g, 'href="/"')
     .replace(/href="#([^"]+)"/g, 'href="/#$1"')
     .replace(/src="images\//g, 'src="/images/')
-    .replace(/href="(guide|privacy)\/"/g, 'href="/$1/"');
+    .replace(/href="(guide|privacy|support)\/"/g, 'href="/$1/"');
   const page = `<!doctype html>
 <html lang="en">
 <head>
