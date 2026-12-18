@@ -53,9 +53,9 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
-    res.end("window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
+    res.end("document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
       // the bridge: a script element made here, by the page's own code, runs in the page's world
-      + "document.addEventListener('cutout-run', () => { const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
+      + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
     return;
   }
   let body = fs.readFileSync(file);
@@ -82,7 +82,7 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
   const id = nextJob++;
   const timer = setTimeout(() => { jobs.delete(id); fail(new Error('no answer from the page')); }, ms);
   jobs.set(id, {
-    code: `(async () => { ${body}\n})().then(v => ({ v }), e => ({ e: String(e && e.stack || e) }))
+    code: `document.documentElement.setAttribute('data-bridge', 'ran ${id}'); (async () => { ${body}\n})().then(v => ({ v }), e => ({ e: String(e && e.stack || e) }))
       .then(r => fetch('/__result/${id}', { method: 'POST', body: JSON.stringify(r === undefined ? {} : r) }));`,
     done: r => { clearTimeout(timer); if (r.e) fail(new Error(r.e.split('\n')[0])); else done(r.v); },
   });
@@ -96,6 +96,8 @@ const open = async (url, ready) => {
   let ok = false, last = '';
   for (let i = 0; i < 100 && !(ok = await ev(ready, 3000).catch(e => { last = e.message; return false; })); i++) await wait(200);
   if (!ok) {
+    const direct = await wd('POST', '/execute/sync', { args: [], script: `return { attrs: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), cutout: typeof window.Cutout, errors: typeof window.__errors, scripts: [...document.scripts].map(s => s.getAttribute('src')).join(' ') }` }).catch(e => e.message);
+    console.log('direct:', JSON.stringify(direct));
     const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors, html: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), loaded: performance.getEntriesByType('resource').map(r => r.name.split('/').pop() + ':' + (r.responseStatus || '') + ':' + Math.round(r.duration)).join(' '), csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content })`, 3000).catch(e => 'unreadable: ' + e.message);
     throw new Error('the page did not open: ' + url + '\n  last check: ' + (last || 'false') + '\n  page: ' + JSON.stringify(info));
   }
