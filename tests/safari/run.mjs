@@ -30,8 +30,25 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // This checkout over http (Safari won't run the app's scripts from file:// pages). With ?host the app's
 // page gets the stand-in host first, the way the plugin's page sets window.cutoutHost before app.js.
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon' };
+// Safari's automation runs its scripts in a world of its own, which can't see the page's variables
+// (window.Cutout), so test code reaches the page as a script file (/__run/<id>.js, allowed by the app's
+// script-src 'self') and the page posts its result back (/__result/<id>, allowed by connect-src 'self').
+const jobs = new Map();
+let nextJob = 1;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  let m;
+  if ((m = /^\/__run\/(\d+)\.js$/.exec(url.pathname)) && jobs.has(+m[1])) {
+    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
+    res.end(jobs.get(+m[1]).code);
+    return;
+  }
+  if ((m = /^\/__result\/(\d+)$/.exec(url.pathname)) && req.method === 'POST' && jobs.has(+m[1])) {
+    let data = '';
+    req.on('data', d => { data += d; });
+    req.on('end', () => { res.writeHead(204); res.end(); const j = jobs.get(+m[1]); jobs.delete(+m[1]); j.done(JSON.parse(data)); });
+    return;
+  }
   const file = path.join(root, decodeURIComponent(url.pathname));
   if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   if (url.pathname === '/__errors.js') { // records page errors from the first script on, for the diagnostics below
@@ -58,21 +75,26 @@ const wd = async (method, p, body) => {
   if (j.value && j.value.error) throw new Error(`${j.value.error}: ${String(j.value.message).slice(0, 500)}`);
   return j.value;
 };
-// Runs page code as an async function body; returns its value (WebDriver scripts aren't page code, so
-// the app's content security policy, which forbids eval, doesn't apply to them)
-const run = body => wd('POST', '/execute/async', { args: [], script: `const done = arguments[arguments.length - 1];
-  (async () => { ${body} })().then(v => done({ v }), e => done({ e: String(e && e.stack || e) }));` }).then(r => {
-  if (r && r.e) throw new Error(r.e.split('\n')[0]);
-  return r && r.v;
+// Runs page code as an async function body in the page itself; returns its value
+const run = (body, ms = 600000) => new Promise((done, fail) => {
+  const id = nextJob++;
+  const timer = setTimeout(() => { jobs.delete(id); fail(new Error('no answer from the page')); }, ms);
+  jobs.set(id, {
+    code: `(async () => { ${body}\n})().then(v => ({ v }), e => ({ e: String(e && e.stack || e) }))
+      .then(r => fetch('/__result/${id}', { method: 'POST', body: JSON.stringify(r === undefined ? {} : r) }));`,
+    done: r => { clearTimeout(timer); if (r.e) fail(new Error(r.e.split('\n')[0])); else done(r.v); },
+  });
+  wd('POST', '/execute/sync', { args: [], script: `const s = document.createElement('script'); s.src = '/__run/${id}.js'; document.head.appendChild(s); s.onload = () => s.remove();` })
+    .catch(e => { clearTimeout(timer); jobs.delete(id); fail(e); });
 });
-const ev = expr => run(`return (${expr});`);
+const ev = (expr, ms) => run(`return (${expr});`, ms);
 const open = async (url, ready) => {
-  await ev('window.Cutout && (Cutout.state.layers.length = 0), true').catch(() => {}); // nothing unsaved: no prompt
+  await ev('window.Cutout && (Cutout.state.layers.length = 0), true', 3000).catch(() => {}); // nothing unsaved: no prompt
   await wd('POST', '/url', { url });
   let ok = false, last = '';
-  for (let i = 0; i < 100 && !(ok = await ev(ready).catch(e => { last = e.message; return false; })); i++) await wait(200);
+  for (let i = 0; i < 100 && !(ok = await ev(ready, 3000).catch(e => { last = e.message; return false; })); i++) await wait(200);
   if (!ok) {
-    const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors, html: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), loaded: performance.getEntriesByType('resource').map(r => r.name.split('/').pop() + ':' + (r.responseStatus || '') + ':' + Math.round(r.duration)).join(' '), csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content })`).catch(e => 'unreadable: ' + e.message);
+    const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors, html: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), loaded: performance.getEntriesByType('resource').map(r => r.name.split('/').pop() + ':' + (r.responseStatus || '') + ':' + Math.round(r.duration)).join(' '), csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content })`, 3000).catch(e => 'unreadable: ' + e.message);
     throw new Error('the page did not open: ' + url + '\n  last check: ' + (last || 'false') + '\n  page: ' + JSON.stringify(info));
   }
   await wait(1200); // the Smart fill worker warms up at idle after launch
