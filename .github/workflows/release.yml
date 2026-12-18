@@ -151,12 +151,27 @@ jobs:
           rm -f "$APPLE_API_KEY"
       - name: Check signature and notarization (Mac)
         if: env.MAC_SIGN == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           app=dist/mac-arm64/Cutout.app
+          dmg=$(ls dist/*.dmg)
+          # Signed by our own Developer ID, not just by someone: the team in each signature must be ours.
+          # Nothing from the signature is printed (it names the certificate holder).
+          for f in "$app" "$dmg"; do
+            info=$(codesign -dv --verbose=4 "$f" 2>&1)
+            team=$(printf '%s\n' "$info" | sed -n 's/^TeamIdentifier=//p')
+            if [ -z "$APPLE_TEAM_ID" ] || [ "$team" != "$APPLE_TEAM_ID" ]; then
+              echo "$(basename "$f"): signed by a different team" >&2; exit 1
+            fi
+            if ! printf '%s\n' "$info" | grep -q '^Authority=Developer ID Application: '; then
+              echo "$(basename "$f"): not signed with a Developer ID Application certificate" >&2; exit 1
+            fi
+          done
+          echo "App and disk image signed by our Developer ID team"
           codesign --verify --deep --strict "$app"
           spctl --assess --type execute "$app" # exit code only: its verbose output names the signer
           xcrun stapler validate "$app" > /dev/null
-          dmg=$(ls dist/*.dmg)
           codesign --verify "$dmg"
           spctl --assess --type open --context context:primary-signature "$dmg"
           xcrun stapler validate "$dmg" > /dev/null
