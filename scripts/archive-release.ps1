@@ -15,6 +15,9 @@
 # after copying. The folder is read from `.release-folder` in the repo root (git-ignored,
 # one line with a full path), so no local path is ever committed.
 
+#Requires -Version 7.0
+# (Windows PowerShell 5.1's Compress-Archive writes backslash paths that open wrongly on a Mac.)
+
 param(
     [Parameter(Mandatory)][string]$Version,
     [switch]$Force
@@ -41,14 +44,20 @@ if ((Test-Path $dest) -and (Get-ChildItem $dest -Recurse -File)) {
 # 1. Wait for the Release run on the tag.
 $runId = $null
 for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
-    $runId = gh run list -R $repo --workflow release.yml --branch $tag --limit 1 --json databaseId --jq '.[0].databaseId'
+    $runId = gh run list -R $repo --workflow release.yml --branch $tag --event push --limit 1 --json databaseId --jq '.[0].databaseId'
     if (-not $runId) { Start-Sleep -Seconds 5 }
 }
 if (-not $runId) { throw "No Release run found for $tag. Was the tag pushed?" }
-Write-Host "Waiting for Release run $runId..."
-gh run watch $runId -R $repo --exit-status --interval 30 | Out-Null
-$jobs = gh run view $runId -R $repo --json jobs | ConvertFrom-Json
-$publish = $jobs.jobs | Where-Object name -eq 'release'
+Write-Host "Waiting for the release job of run $runId..."
+# Only the release job matters here; the store channels run on long after it.
+while ($true) {
+    $jobs = (gh run view $runId -R $repo --json jobs | ConvertFrom-Json).jobs
+    $publish = $jobs | Where-Object name -eq 'release'
+    $failedBuild = $jobs | Where-Object { $_.name -like 'build*' -and $_.status -eq 'completed' -and $_.conclusion -ne 'success' }
+    if ($failedBuild) { $publish = $null; break }
+    if ($publish -and $publish.status -eq 'completed') { break }
+    Start-Sleep -Seconds 30
+}
 if (-not $publish -or $publish.conclusion -ne 'success') {
     throw "The release job of run $runId did not succeed: gh run view $runId -R $repo --log-failed"
 }
@@ -88,7 +97,8 @@ try {
     if (-not (Test-Path (Join-Path $app 'index.html'))) { throw "No cutout\index.html in the source of $tag" }
     Compress-Archive -Path $app -DestinationPath (Join-Path $tmp "Cutout-$Version-web.zip")
 
-    # 3. Copy into place and check the copies.
+    # 3. Copy into place and check the copies. -Force starts from an empty version folder.
+    if ($Force -and (Test-Path $dest)) { Remove-Item $dest -Recurse -Force }
     $files = [ordered]@{}
     foreach ($name in $installers.Keys) { $files[$name] = $installers[$name] }
     $files["Cutout-$Version-web.zip"] = 'Web'
