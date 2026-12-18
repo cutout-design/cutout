@@ -155,8 +155,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.11",
-    "electron": "^45.8.1",
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
     "fzstd": "0.1.1",
