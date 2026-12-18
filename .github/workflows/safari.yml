@@ -1,14 +1,24 @@
-# Cutout's page tests in real Safari on GitHub's Mac (tests/safari/run.mjs). Safari isn't a supported
-# browser; this shows how Cutout does on WebKit: Safari-based Figma running the plugin, or a possible
-# Tauri app on the Mac. Started by hand (Actions tab or `gh workflow run safari.yml`), never on pushes,
-# so a Safari failure never blocks a merge. The results are in the run's summary.
+# Cutout in real Safari on GitHub's Mac. Safari isn't a supported browser for the app; this shows how
+# Cutout does on WebKit (Safari-based Figma running the plugin, a possible Tauri app on the Mac), and
+# what a Mac visitor gets on the website. Started by hand (Actions tab or `gh workflow run safari.yml`,
+# `-f check=site` for the website), never on pushes, so a Safari failure never blocks a merge. The
+# results are in the run's summary.
+#   app: Cutout's page tests (tests/safari/run.mjs)
+#   site: the live website, with screenshots kept for a day (tests/safari/site.mjs)
 name: Safari check
 
 on:
+  push: # TEMPORARY: runs the site check on this branch while it's tried out; removed before merging
+    branches: [claude/safari-site]
   workflow_dispatch:
     inputs:
+      check:
+        description: 'What to check'
+        type: choice
+        options: [app, site]
+        default: app
       suites:
-        description: 'Suites to run (space separated, part of a name); empty runs all'
+        description: 'app: suites to run (space separated, part of a name); empty runs all. site: the address (default https://cutout.design)'
         required: false
         default: ''
 
@@ -27,6 +37,7 @@ jobs:
         with:
           node-version: lts/*
       - name: Build the Figma plugin's window
+        if: inputs.check != 'site' && github.event_name != 'push'
         run: node figma-plugin/build.mjs
       - name: Turn on Safari automation
         run: |
@@ -35,6 +46,7 @@ jobs:
           for i in $(seq 30); do curl -s http://127.0.0.1:4444/status >/dev/null && break; sleep 1; done
           sw_vers
       - name: Run the tests in Safari
+        if: inputs.check != 'site' && github.event_name != 'push'
         env:
           SUITES: ${{ inputs.suites }}
         run: |
@@ -42,7 +54,22 @@ jobs:
           set -f # no globbing in the suite names
           # shellcheck disable=SC2086 # the suite names are separate words
           node tests/safari/run.mjs $SUITES 2>&1 | tee safari.txt
+      - name: Check the website in Safari
+        if: inputs.check == 'site' || github.event_name == 'push'
+        env:
+          SITE: ${{ inputs.suites }}
+        run: |
+          set -o pipefail
+          node tests/safari/site.mjs "${SITE:-https://cutout.design}" 2>&1 | tee safari.txt
+      - name: Keep the screenshots
+        if: always() && (inputs.check == 'site' || github.event_name == 'push')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safari-site-screenshots
+          path: safari-site/
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Summary
         if: always()
         run: |
-          { echo '### Cutout in Safari'; echo '```'; grep -E '^(Safari|page:|==|FAIL|   [0-9]+ passed|[0-9]+ passed)' safari.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Cutout in Safari'; echo '```'; grep -E '^(Safari|page:|==|PASS|FAIL|   [0-9]+ passed|[0-9]+ passed)' safari.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
