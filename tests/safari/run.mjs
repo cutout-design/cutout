@@ -102,7 +102,18 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
   wd('POST', '/execute/sync', { args: [], script: `document.documentElement.setAttribute('data-cutout-run', '${id}'); document.dispatchEvent(new Event('cutout-run'));` })
     .catch(e => { clearTimeout(timer); jobs.delete(id); fail(e); });
 });
-const ev = (expr, ms) => run(`return (${expr}\n);`, ms); // (the line break: an expression may end with a comment)
+// An expression the way DevTools takes one: it may be several statements (`a = 1; b; true`), whose last
+// value is returned, and may end with a comment (hence the line breaks). Node only checks the syntax here.
+const parses = code => { try { new Function(`return async () => { ${code}\n}`); return true; } catch (_) { return false; } }; // eslint-disable-line no-new-func
+const asBody = expr => {
+  if (parses(`return (${expr}\n);`)) return `return (${expr}\n);`;
+  for (let i = expr.lastIndexOf(';'); i > 0; i = expr.lastIndexOf(';', i - 1)) {
+    const body = `${expr.slice(0, i + 1)}\nreturn (${expr.slice(i + 1)}\n);`;
+    if (expr.slice(i + 1).trim() && parses(body)) return body;
+  }
+  return `return (${expr}\n);`;
+};
+const ev = (expr, ms) => run(asBody(expr), ms);
 const open = async (url, ready) => {
   await ev('window.Cutout && (Cutout.state.layers.length = 0), true', 3000).catch(() => {}); // nothing unsaved: no prompt
   await wd('POST', '/url', { url });
