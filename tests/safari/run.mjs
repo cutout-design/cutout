@@ -104,7 +104,7 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
 });
 // An expression the way DevTools takes one: it may be several statements (`a = 1; b; true`), whose last
 // value is returned, and may end with a comment (hence the line breaks). Node only checks the syntax here.
-const parses = code => { try { new Function(`return async () => { ${code}\n}`); return true; } catch (_) { return false; } }; // eslint-disable-line no-new-func
+const parses = code => { try { new Function(`return async () => { ${code}\n}`); return true; } catch (_) { return false; } };
 const asBody = expr => {
   if (parses(`return (${expr}\n);`)) return `return (${expr}\n);`;
   for (let i = expr.lastIndexOf(';'); i > 0; i = expr.lastIndexOf(';', i - 1)) {
