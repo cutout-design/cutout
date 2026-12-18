@@ -5,6 +5,8 @@
 name: Safari check
 
 on:
+  push: # TEMPORARY: one probe run
+    branches: [claude/safari-check]
   workflow_dispatch:
     inputs:
       suites:
@@ -36,7 +38,7 @@ jobs:
           sw_vers
       - name: Run the tests in Safari
         env:
-          SUITES: ${{ inputs.suites }}
+          SUITES: ${{ inputs.suites || 'pixelsTests plugin' }}
         run: |
           set -o pipefail
           set -f # no globbing in the suite names
