@@ -93,7 +93,7 @@ const wd = async (method, p, body) => {
 // Runs page code as an async function body in the page itself; returns its value
 const run = (body, ms = 600000) => new Promise((done, fail) => {
   const id = nextJob++;
-  const timer = setTimeout(() => { jobs.delete(id); fail(new Error('no answer from the page')); }, ms);
+  const timer = setTimeout(() => { jobs.delete(id); fail(new Error('no answer from the page in ' + Math.round(ms / 1000) + ' s to: ' + body.replace(/\s+/g, ' ').slice(0, 160))); }, ms);
   jobs.set(id, {
     code: `document.documentElement.setAttribute('data-bridge', 'ran ${id}'); (async () => { ${body}\n})().then(v => ({ v }), e => ({ e: e && e.message ? e.name + ': ' + e.message + ' ' + String(e.stack || '').split('\\n')[0] : String(e) }))
       .then(r => window.__cutoutPost(${id}, JSON.stringify(r === undefined ? {} : r)));`,
@@ -168,7 +168,7 @@ try {
 
   for (const [file, fn] of SUITES) if (wanted(fn)) await suite(fn, file, fn);
   if (wanted('figma')) {
-    try { report('figma paste (copies built from scratch)', await (await import('../figma.mjs')).default({ ev, wait })); } catch (e) { report('figma', [`FAIL  the suite stopped: ${e.message}`]); }
+    try { report('figma paste (copies built from scratch)', await (await import('../figma.mjs')).default({ ev: expr => ev(expr, 60000), wait })); } catch (e) { report('figma', [`FAIL  the suite stopped: ${e.message}`]); }
   }
   if (wanted('host')) {
     try {
