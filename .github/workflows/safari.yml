@@ -4,12 +4,11 @@
 # `-f check=site` for the website), never on pushes, so a Safari failure never blocks a merge. The
 # results are in the run's summary.
 #   app: Cutout's page tests (tests/safari/run.mjs)
-#   site: the live website, with screenshots kept for a day (tests/safari/site.mjs)
+#   site: the live website, as a Mac visitor gets it (tests/safari/site.mjs; no screenshots: Safari
+#         paints only backgrounds and videos on GitHub's virtual Mac)
 name: Safari check
 
 on:
-  push: # TEMPORARY: runs the site check on this branch while it's tried out; removed before merging
-    branches: [claude/safari-site]
   workflow_dispatch:
     inputs:
       check:
@@ -37,7 +36,7 @@ jobs:
         with:
           node-version: lts/*
       - name: Build the Figma plugin's window
-        if: inputs.check != 'site' && github.event_name != 'push'
+        if: inputs.check != 'site'
         run: node figma-plugin/build.mjs
       - name: Turn on Safari automation
         run: |
@@ -46,7 +45,7 @@ jobs:
           for i in $(seq 30); do curl -s http://127.0.0.1:4444/status >/dev/null && break; sleep 1; done
           sw_vers
       - name: Run the tests in Safari
-        if: inputs.check != 'site' && github.event_name != 'push'
+        if: inputs.check != 'site'
         env:
           SUITES: ${{ inputs.suites }}
         run: |
@@ -55,20 +54,12 @@ jobs:
           # shellcheck disable=SC2086 # the suite names are separate words
           node tests/safari/run.mjs $SUITES 2>&1 | tee safari.txt
       - name: Check the website in Safari
-        if: inputs.check == 'site' || github.event_name == 'push'
+        if: inputs.check == 'site'
         env:
           SITE: ${{ inputs.suites }}
         run: |
           set -o pipefail
           node tests/safari/site.mjs "${SITE:-https://cutout.design}" 2>&1 | tee safari.txt
-      - name: Keep the screenshots
-        if: always() && (inputs.check == 'site' || github.event_name == 'push')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: safari-site-screenshots
-          path: safari-site/
-          retention-days: 1
-          if-no-files-found: ignore
       - name: Summary
         if: always()
         run: |
