@@ -51,9 +51,11 @@ const server = http.createServer((req, res) => {
   }
   const file = path.join(root, decodeURIComponent(url.pathname));
   if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
-  if (url.pathname === '/__errors.js') { // records page errors from the first script on, for the diagnostics below
+  if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
-    res.end("window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));");
+    res.end("window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
+      // the bridge: a script element made here, by the page's own code, runs in the page's world
+      + "document.addEventListener('cutout-run', () => { const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
     return;
   }
   let body = fs.readFileSync(file);
@@ -84,7 +86,7 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
       .then(r => fetch('/__result/${id}', { method: 'POST', body: JSON.stringify(r === undefined ? {} : r) }));`,
     done: r => { clearTimeout(timer); if (r.e) fail(new Error(r.e.split('\n')[0])); else done(r.v); },
   });
-  wd('POST', '/execute/sync', { args: [], script: `const s = document.createElement('script'); s.src = '/__run/${id}.js'; document.head.appendChild(s); s.onload = () => s.remove();` })
+  wd('POST', '/execute/sync', { args: [], script: `document.documentElement.setAttribute('data-cutout-run', '${id}'); document.dispatchEvent(new Event('cutout-run'));` })
     .catch(e => { clearTimeout(timer); jobs.delete(id); fail(e); });
 });
 const ev = (expr, ms) => run(`return (${expr});`, ms);
