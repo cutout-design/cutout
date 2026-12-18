@@ -338,7 +338,7 @@ The web version has also been lightly tested in Firefox and in WebKit, the engin
 
 On a Mac, Cutout updates itself only from the Applications folder. If you open it from somewhere else (such as Downloads), it asks whether to move itself there. If you choose Do Not Move, that copy doesn't ask again (a fresh download does). Download Update offers the move too, since the update needs it. Move to Applications can leave the copy you opened behind (macOS sometimes doesn't let Cutout remove it); Cutout then says so once, and you can delete that copy.
 
-On a Mac, the desktop app has a standard menu bar (Cutout, Edit, Window, Help), and Cut, Copy, Paste, Undo and Select All work from it too. Help has User Guide (this guide) and Privacy Policy.
+On a Mac, the desktop app has a standard menu bar (Cutout, Edit, Window, Help), and Cut, Copy, Paste, Undo and Select All work from it too. Help has User Guide (this guide) and Privacy Policy. Closing Cutout's window leaves Cutout running, as Mac apps do: to open the window again, choose Window → Cutout or click Cutout in the Dock.
 
 ## Keyboard shortcuts
 

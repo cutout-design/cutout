@@ -39,7 +39,7 @@ export default [
   { files: ['cutout/fill.js'], languageOptions: { globals: { cutoutPatchFill: 'off' } } }, // fill.js defines it
   // Electron's main process and preload, build configs and small scripts: CommonJS in Node.
   {
-    files: ['main.js', 'preload.js', 'electron-builder.*.js', 'tests/harness.js', 'tests/mas/*.js', 'scripts/*.js'],
+    files: ['main.js', 'preload.js', 'electron-builder.*.js', 'tests/harness.js', 'tests/window-menu-main.js', 'tests/mas/*.js', 'scripts/*.js'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
   // Node scripts and test runners (ES modules).

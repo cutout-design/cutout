@@ -199,6 +199,12 @@ try {
       report('load (the page comes up even when its first load goes wrong)', await load({ electron, here, wait }));
     } catch (e) { report('load', [`FAIL  the suite stopped: ${e.message}`]); }
   }
+  if (wanted('window-menu')) { // starts a Cutout of its own, run as if on a Mac
+    try {
+      const windowMenu = (await import('./window-menu.mjs')).default;
+      report('window-menu (Mac: Window → Cutout reopens a closed window)', await windowMenu({ electron, here }));
+    } catch (e) { report('window-menu', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
   if (wanted('updates')) { // starts a Cutout of its own, with a local update server
     try {
       const updates = (await import('./updates.mjs')).default;

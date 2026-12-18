@@ -192,6 +192,7 @@ function createWindow() {
     win.on('leave-full-screen', () => win.webContents.send('titlebar:fullscreen', false));
   }
   win.once('ready-to-show', () => win.show());
+  if (IS_MAC) setAppMenu(); // the window lists itself in the Window menu now: drop the Cutout item
 
   const wc = win.webContents;
   wc.setVisualZoomLevelLimits(1, 1); // no pinch zoom of the whole UI (Cutout zooms the canvas itself)
@@ -232,6 +233,7 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null; rendererReady = false;
+    if (IS_MAC) setAppMenu(); // the Window menu offers Cutout again
     if (installOnClose) installUpdate();
     else if (moveOnClose) moveToApplications();
   });
@@ -540,7 +542,19 @@ function buildMacMenu() {
         { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: toPage('selectAll') },
       ],
     },
-    { role: 'windowMenu' }, // Minimize, Zoom, Close…
+    {
+      // macOS lists open windows in this menu by itself. With the window closed (the app keeps running,
+      // as Mac apps do) the menu offers Cutout to bring it back: App Review asked for a menu item
+      // (Guideline 4, 2026-12-18); the Dock icon alone wasn't enough.
+      role: 'window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' },
+        ...(win ? [] : /** @type {Electron.MenuItemConstructorOptions[]} */ ([{ type: 'separator' }, { label: 'Cutout', click: reopenWindow }])),
+      ],
+    },
     {
       role: 'help', // macOS adds its menu search field here
       submenu: [
@@ -552,7 +566,8 @@ function buildMacMenu() {
     },
   ]);
 }
-Menu.setApplicationMenu(process.platform === 'darwin' ? buildMacMenu() : null);
+function setAppMenu() { Menu.setApplicationMenu(IS_MAC ? buildMacMenu() : null); }
+setAppMenu();
 app.whenReady().then(async () => {
   // Permissions: Electron says yes to every one unless told otherwise. Cutout needs only the clipboard:
   // writing an image (Copy, through the async clipboard API: refused, Copy fails) and reading it (refused,
@@ -645,4 +660,5 @@ async function moveToApplications() {
   return true;
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (!win && !askingMove) createWindow(); });
+function reopenWindow() { if (!win && !askingMove) createWindow(); }
+app.on('activate', reopenWindow); // Dock icon
