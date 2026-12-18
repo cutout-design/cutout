@@ -7,3 +7,6 @@ CLAUDE.local.md
 
 # Drawn on the Mac build machine by scripts/make-dmg-background.js
 installer/dmg-background*.png
+
+# Local folder that scripts/archive-release.ps1 copies releases into (one line, full path)
+.release-folder
