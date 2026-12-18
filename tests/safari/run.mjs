@@ -49,8 +49,6 @@ const server = http.createServer((req, res) => {
     req.on('end', () => { res.writeHead(204); res.end(); const j = jobs.get(+m[1]); jobs.delete(+m[1]); j.done(JSON.parse(data)); });
     return;
   }
-  const file = path.join(root, decodeURIComponent(url.pathname));
-  if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
     res.end("document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
@@ -58,6 +56,8 @@ const server = http.createServer((req, res) => {
       + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
     return;
   }
+  const file = path.join(root, decodeURIComponent(url.pathname));
+  if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   let body = fs.readFileSync(file);
   if (file.endsWith('.html')) {
     const first = url.searchParams.has('host') ? '<script src="/__errors.js"></script>\n<script src="../tests/host-stub.js"></script>\n' : '<script src="/__errors.js"></script>\n';
