@@ -344,6 +344,10 @@ handle('files:startup', () => {
     update.waiting = null;
     setTimeout(() => { if (win && rendererReady && !update.ready && !update.downloading) win.webContents.send('update:available', r); }, 0);
   }
+  if (checkOnOpen) { // Check for Updates chosen while the window was closed
+    checkOnOpen = false;
+    setTimeout(() => { if (win && rendererReady) win.webContents.send('menu:command', 'checkUpdates'); }, 0);
+  }
   const list = pendingFiles.map(readEntry).filter(Boolean);
   pendingFiles = [];
   return list;
@@ -520,7 +524,7 @@ function buildMacMenu() {
       label: 'Cutout',
       submenu: [
         { role: 'about' },
-        ...(updatesOn ? [{ label: 'Check for Updates', enabled: !!win, click: toPage('checkUpdates') }] : []), // the page asks GitHub
+        ...(updatesOn ? [{ label: 'Check for Updates', click: checkForUpdatesFromMenu }] : []),
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -661,5 +665,12 @@ async function moveToApplications() {
   return true;
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// The page runs the check and shows its dialogs: with the window closed, open it and check once it's up.
+let checkOnOpen = false;
+function checkForUpdatesFromMenu() {
+  if (win && rendererReady) { win.webContents.send('menu:command', 'checkUpdates'); return; }
+  checkOnOpen = true;
+  reopenWindow();
+}
 function reopenWindow() { if (!win && !askingMove) createWindow(); }
 app.on('activate', reopenWindow); // Dock icon
