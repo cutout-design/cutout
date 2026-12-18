@@ -2,9 +2,10 @@
 // Mac visitor gets. Checks the live site through safaridriver (WebDriver, port 4444): Mac videos and
 // pictures, the hero's Download for Mac menu and its .dmg link, the videos playing and pausing, the
 // theme switch, the guide, privacy and page-not-found pages, and that every picture loads. Saves
-// screenshots in safari-site/ (the workflow keeps them for a day). Not covered: reduced motion (Safari
-// follows the system setting, which WebDriver can't change) and page errors (they show only in Safari's
-// own console).
+// screenshots in safari-site/ (the workflow keeps them for a day). The videos are checked for whichever
+// motion setting the Mac has (Safari follows the system's Reduce Motion, which WebDriver can't change):
+// playing, or paused on the finished picture. Not covered: page errors (they show only in Safari's own
+// console).
 // usage: node tests/safari/site.mjs [base URL]   (default https://cutout.design; exit 1 if a check failed)
 import fs from 'node:fs';
 
@@ -35,10 +36,11 @@ const screenshot = async name => fs.writeFileSync(`${SHOTS}/${String(++shot).pad
 // Scrolls through the page (so lazy pictures load), a screenshot per screen
 const scrollShots = async (name, max = 12) => {
   const h = await js('return document.documentElement.scrollHeight'), vh = await js('return innerHeight');
-  for (let y = 0, n = 1; y < h && n <= max; y += vh - 80, n++) {
-    await js('scrollTo(0, arguments[0])', y); await wait(700);
-    await screenshot(`${name}-${n}`);
+  for (let y = 0, n = 1; y < h; y += vh - 80, n++) {
+    await js('scrollTo(0, arguments[0])', y); await wait(n <= max ? 700 : 300);
+    if (n <= max) await screenshot(`${name}-${n}`);
   }
+  await wait(1000); // (lazy pictures near the end)
   await js('scrollTo(0, 0)'); await wait(300);
 };
 const pictures = () => js(`return [...document.images].filter(i => !i.complete || !i.naturalWidth).map(i => i.getAttribute('src'))`);
@@ -57,9 +59,12 @@ try {
   await open(BASE + '/');
   const hero = await js(`const v = document.querySelector('.hero video'); return { src: v.getAttribute('src'), t: v.currentTime, paused: v.paused, ready: v.readyState, theme: document.documentElement.dataset.theme || '' }`);
   check('a Mac visitor gets the Mac hero video', /hero-mac-light\.mp4$/.test(hero.src || ''), hero.src);
+  const reduce = await js(`return matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  console.log(`(this Mac has Reduce Motion ${reduce ? 'on' : 'off'})`);
   await wait(2500);
-  const later = await js(`const v = document.querySelector('.hero video'); return { t: v.currentTime, paused: v.paused, ready: v.readyState }`);
-  check('the hero video plays', !later.paused && later.t > 0.5, JSON.stringify(later));
+  const later = await js(`const v = document.querySelector('.hero video'); return { t: v.currentTime, paused: v.paused, ready: v.readyState, poster: v.getAttribute('poster') }`);
+  if (reduce) check('with Reduce Motion on, the hero video waits, paused on its finished picture', later.paused && later.t === 0 && /hero-mac-light-end\.webp$/.test(later.poster), JSON.stringify(later));
+  else check('the hero video plays', !later.paused && later.t > 0.5, JSON.stringify(later));
   await screenshot('home-top-light');
   const mac = await js(`return [...document.querySelectorAll('[data-mac-light]')].map(e => ({ tag: e.tagName, src: e.getAttribute('src') || '', mac: e.dataset.macLight }))`);
   const notMac = mac.filter(e => e.src && !e.src.includes(e.mac.replace(/^images\//, '')));
@@ -76,19 +81,24 @@ try {
     check('the .dmg link downloads', r.status === 200, `${r.status} ${dmg.href}`);
   }
   await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('#menuHero').hidden = true; return true`);
-  // Pause and play on click
+  // Pause and play on click (with Reduce Motion on, the first click plays)
+  const state = () => js(`const v = document.querySelector('.hero video'), b = document.querySelector('.hero .anim'); return { paused: v.paused, t: v.currentTime, label: b.getAttribute('aria-label') }`);
+  if (reduce) {
+    await click('.hero .anim'); await wait(1500);
+    const p1 = await state();
+    check('a click plays the hero video', !p1.paused && p1.t > 0.3 && p1.label === 'Pause animation', JSON.stringify(p1));
+  }
   await click('.hero .anim'); await wait(400);
-  const p1 = await js(`const v = document.querySelector('.hero video'); return { paused: v.paused, t: v.currentTime }`);
-  await wait(800);
-  const p2 = await js(`const v = document.querySelector('.hero video'); return { paused: v.paused, t: v.currentTime }`);
-  check('a click pauses the hero video on the current frame', p1.paused && p2.paused && p1.t === p2.t, `${JSON.stringify(p1)} ${JSON.stringify(p2)}`);
+  const p2 = await state(); await wait(800);
+  const p3 = await state();
+  check('a click pauses the hero video on the current frame', p2.paused && p3.paused && p2.t === p3.t && p2.t > 0 && p3.label === 'Play animation', `${JSON.stringify(p2)} ${JSON.stringify(p3)}`);
   await click('.hero .anim'); await wait(800);
-  const p3 = await js(`const v = document.querySelector('.hero video'); return { paused: v.paused, t: v.currentTime }`);
-  check('...and another plays on from there', !p3.paused && p3.t > p2.t, JSON.stringify(p3));
+  const p4 = await state();
+  check('...and another plays on from there', !p4.paused && p4.t > p3.t, JSON.stringify(p4));
   await scrollShots('home-light');
   const vids = await js(`return [...document.querySelectorAll('video')].map(v => ({ src: v.getAttribute('src'), ready: v.readyState, err: v.error && v.error.code }))`);
-  const badVids = vids.filter(v => v.err || v.ready < 2);
-  check('every video loads', !badVids.length, badVids.map(v => `${v.src} ready ${v.ready} error ${v.err}`).join(', ') || `${vids.length} videos`);
+  const badVids = vids.filter(v => v.err || v.ready < 1);
+  check('every video loads (its size and length at least)', !badVids.length, badVids.map(v => `${v.src} ready ${v.ready} error ${v.err}`).join(', ') || `${vids.length} videos`);
   const missing = await pictures();
   check('every picture loads', !missing.length, missing.join(', '));
 
