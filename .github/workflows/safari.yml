@@ -39,6 +39,7 @@ jobs:
           SUITES: ${{ inputs.suites }}
         run: |
           set -o pipefail
+          set -f # no globbing in the suite names
           # shellcheck disable=SC2086 # the suite names are separate words
           node tests/safari/run.mjs $SUITES 2>&1 | tee safari.txt
       - name: Summary

@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
   if ((m = /^\/__result\/(\d+)$/.exec(url.pathname)) && req.method === 'POST' && jobs.has(+m[1])) {
     let data = '';
     req.on('data', d => { data += d; });
-    req.on('end', () => { res.writeHead(204); res.end(); const j = jobs.get(+m[1]); jobs.delete(+m[1]); j.done(JSON.parse(data)); });
+    req.on('end', () => { res.writeHead(204); res.end(); const j = jobs.get(+m[1]); if (!j) return; jobs.delete(+m[1]); let r; try { r = JSON.parse(data); } catch (_) { r = { e: 'unreadable answer from the page' }; } j.done(r); });
     return;
   }
   if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
@@ -63,18 +63,27 @@ const server = http.createServer((req, res) => {
     res.end(CPU_CANVASES + "{ const post = window.fetch.bind(window); Object.defineProperty(window, '__cutoutPost', { value: (id, body) => post('/__result/' + id, { method: 'POST', body }) }); }" // (tests replace fetch)
       + "document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
       // the bridge: a script element made here, by the page's own code, runs in the page's world
-      + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
+      + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; const id = document.documentElement.getAttribute('data-cutout-run'); s.onload = () => s.remove(); s.onerror = () => { s.remove(); window.__cutoutPost(id, JSON.stringify({ e: 'the test code did not load' })); }; window.__cutoutJob = id; document.head.appendChild(s); });"
+      // a syntax error in the test code shows only as an error event: answer for that job
+      + "addEventListener('error', e => { if (window.__cutoutJob && /\\/__run\\//.test(e.filename || '')) window.__cutoutPost(window.__cutoutJob, JSON.stringify({ e: 'SyntaxError in the test code: ' + e.message })); });");
     return;
   }
-  const file = path.join(root, decodeURIComponent(url.pathname));
-  if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+  let file;
+  try { file = path.join(root, decodeURIComponent(url.pathname)); } catch (_) { res.writeHead(400); res.end(); return; }
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   let body = fs.readFileSync(file);
   if (file.endsWith('.html')) {
     const first = url.searchParams.has('host') ? '<script src="/__errors.js"></script>\n<script src="../tests/host-stub.js"></script>\n' : '<script src="/__errors.js"></script>\n';
     body = body.toString().replace(/<script\b/, first + '<script');
     // The plugin's page allows only its own inline scripts and no connections: this test copy also allows
     // the local server, for the bridge and the results (the real plugin is unchanged)
-    if (file.includes('figma-plugin')) body = body.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'").replace('connect-src data: blob:', "connect-src 'self' data: blob:");
+    if (file.includes('figma-plugin')) {
+      const before = body;
+      body = body.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'");
+      const mid = body;
+      body = body.replace('connect-src data: blob:', "connect-src 'self' data: blob:");
+      if (mid === before || body === mid) { res.writeHead(500); res.end(); console.log("FAIL  the plugin page's security policy changed: update tests/safari/run.mjs"); return; }
+    }
   }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(body);
@@ -106,6 +115,7 @@ const run = (body, ms = 600000) => new Promise((done, fail) => {
 // value is returned, and may end with a comment (hence the line breaks). Node only checks the syntax here.
 const parses = code => { try { new Function(`return async () => { ${code}\n}`); return true; } catch (_) { return false; } };
 const asBody = expr => {
+  expr = expr.trim().replace(/;+$/, '');
   if (parses(`return (${expr}\n);`)) return `return (${expr}\n);`;
   for (let i = expr.lastIndexOf(';'); i > 0; i = expr.lastIndexOf(';', i - 1)) {
     const body = `${expr.slice(0, i + 1)}\nreturn (${expr.slice(i + 1)}\n);`;
@@ -158,8 +168,11 @@ const report = (name, out) => {
 const suite = async (name, file, fn) => {
   try {
     await run(fs.readFileSync(path.join(root, 'tests', 'page', file), 'utf8') + '\nreturn true;');
+    await ev('(window.__errors = []), true', 5000).catch(() => {});
     report(name, await ev(`${fn}()`));
   } catch (e) { report(name, [`FAIL  the suite stopped: ${e.message}`]); }
+  const errors = await ev('window.__errors || []', 5000).catch(() => []);
+  if (errors.length) console.log('   page errors: ' + [...new Set(errors)].slice(0, 5).join(' | ').slice(0, 1500));
 };
 
 try {
