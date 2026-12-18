@@ -1,0 +1,127 @@
+// Cutout's page tests in real Safari (macOS only), for .github/workflows/safari.yml. Safari is not a
+// supported browser: this shows how Cutout does on WebKit (Safari-based Figma running the plugin, a
+// possible Tauri app on the Mac). Drives Safari through safaridriver (WebDriver, port 4444; enable it
+// once with `sudo safaridriver --enable`) against this checkout served on a local port:
+//   the page suites in tests/page/ (not save-tests: it needs the desktop app's Save dialog),
+//   Figma paste (tests/figma.mjs), the host mode suite (the page with tests/host-stub.js loaded
+//   first) and the Figma plugin's window (figma-plugin/dist/ui.html; build it first).
+// Not covered: tests/a11y.mjs (real keys through Chromium's DevTools), the desktop app's own checks.
+// usage: node tests/safari/run.mjs [suite...]   (exit 1 if any check failed)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..', '..');
+const DRIVER = process.env.SAFARIDRIVER || 'http://127.0.0.1:4444';
+const SUITES = [
+  ['app-tests.js', 'appTests'], ['clip-tests.js', 'clipTests'], ['shrink-tests.js', 'shrinkTests'], ['scan-tests.js', 'scanTests'],
+  ['fill-tests.js', 'fillTests'], ['seam-tests.js', 'seamTests'], ['layer-sel-tests.js', 'layerSelTests'], ['review-tests.js', 'reviewTests'],
+  ['more-tests.js', 'moreTests'], ['autoscroll-tests.js', 'autoScrollTests'], ['pixels-tests.js', 'pixelsTests'], ['panel-tests.js', 'panelTests'],
+  ['wide-color-tests.js', 'wideColorTests'], ['hardening-tests.js', 'hardeningTests'], ['cancel-fill-tests.js', 'cancelFillTests'],
+  ['rows-tests.js', 'rowsTests'], ['command-tests.js', 'commandTests'], ['scan-core-tests.js', 'scanCoreTests'], ['snap-tests.js', 'snapTests'],
+  ['labels-tests.js', 'labelsTests'], ['scale-tests.js', 'scaleTests'],
+];
+const only = process.argv.slice(2);
+const wanted = name => !only.length || only.some(o => name.toLowerCase().includes(o.toLowerCase()));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// This checkout over http (Safari won't run the app's scripts from file:// pages). With ?host the app's
+// page gets the stand-in host first, the way the plugin's page sets window.cutoutHost before app.js.
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon' };
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const file = path.join(root, decodeURIComponent(url.pathname));
+  if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+  let body = fs.readFileSync(file);
+  if (url.searchParams.has('host') && file.endsWith(path.join('cutout', 'index.html'))) {
+    body = body.toString().replace('<script src="theme.js"></script>', '<script src="../tests/host-stub.js"></script>\n<script src="theme.js"></script>');
+  }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  res.end(body);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+// WebDriver
+let session;
+const wd = async (method, p, body) => {
+  const r = await fetch(`${DRIVER}/session${session ? '/' + session : ''}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json();
+  if (j.value && j.value.error) throw new Error(`${j.value.error}: ${String(j.value.message).slice(0, 500)}`);
+  return j.value;
+};
+// Runs page code as an async function body; returns its value (WebDriver scripts aren't page code, so
+// the app's content security policy, which forbids eval, doesn't apply to them)
+const run = body => wd('POST', '/execute/async', { args: [], script: `const done = arguments[arguments.length - 1];
+  (async () => { ${body} })().then(v => done({ v }), e => done({ e: String(e && e.stack || e) }));` }).then(r => {
+  if (r && r.e) throw new Error(r.e.split('\n')[0]);
+  return r && r.v;
+});
+const ev = expr => run(`return (${expr});`);
+const open = async (url, ready) => {
+  await ev('window.Cutout && (Cutout.state.layers.length = 0), true').catch(() => {}); // nothing unsaved: no prompt
+  await wd('POST', '/url', { url });
+  let ok = false;
+  for (let i = 0; i < 100 && !(ok = await ev(ready).catch(() => false)); i++) await wait(200);
+  if (!ok) throw new Error('the page did not open: ' + url);
+  await wait(1200); // the Smart fill worker warms up at idle after launch
+};
+
+let passed = 0, failed = 0;
+const report = (name, out) => {
+  const lines = Array.isArray(out) ? out : String(out ?? '').split('\n').filter(Boolean);
+  console.log(`\n== ${name}`);
+  for (const l of lines) {
+    if (l.startsWith('FAIL')) { failed++; console.log(l); } else if (l.startsWith('PASS')) { passed++; if (process.env.VERBOSE) console.log(l); } else console.log(l);
+  }
+  console.log(`   ${lines.filter(l => l.startsWith('PASS')).length} passed, ${lines.filter(l => l.startsWith('FAIL')).length} failed`);
+};
+const suite = async (name, file, fn) => {
+  try {
+    await run(fs.readFileSync(path.join(root, 'tests', 'page', file), 'utf8') + '\nreturn true;');
+    report(name, await ev(`${fn}()`));
+  } catch (e) { report(name, [`FAIL  the suite stopped: ${e.message}`]); }
+};
+
+try {
+  session = null;
+  const s = await wd('POST', '', { capabilities: { alwaysMatch: { browserName: 'safari' } } });
+  session = s.sessionId;
+  console.log(`Safari ${s.capabilities.browserVersion} on macOS ${s.capabilities.platformVersion || ''}`);
+  await wd('POST', '/timeouts', { script: 600000, pageLoad: 60000 });
+  await wd('POST', '/window/rect', { x: 0, y: 0, width: 1440, height: 900 });
+  const app = `${base}/cutout/index.html`;
+  await open(app, '!!window.Cutout && document.readyState === "complete"');
+  console.log('page:', JSON.stringify(await ev(`({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio,
+    filter: 'filter' in document.createElement('canvas').getContext('2d'),
+    p3: matchMedia('(color-gamut: p3)').matches, eyeDropper: 'EyeDropper' in window,
+    clipboardPng: !!(window.ClipboardItem && (!ClipboardItem.supports || ClipboardItem.supports('image/png'))),
+    savePicker: 'showSaveFilePicker' in window })`)));
+
+  for (const [file, fn] of SUITES) if (wanted(fn)) await suite(fn, file, fn);
+  if (wanted('figma')) {
+    try { report('figma paste (copies built from scratch)', await (await import('../figma.mjs')).default({ ev, wait })); } catch (e) { report('figma', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
+  if (wanted('host')) {
+    try {
+      await open(`${app}?host`, '!!(window.Cutout && window.__host && document.readyState === "complete")');
+      await suite('hostTests (inside a host, e.g. the Figma plugin)', 'host-tests.js', 'hostTests');
+    } catch (e) { report('hostTests', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
+  if (wanted('plugin')) {
+    try {
+      if (!fs.existsSync(path.join(root, 'figma-plugin', 'dist', 'ui.html'))) throw new Error('build the plugin first: node figma-plugin/build.mjs');
+      await open(`${base}/figma-plugin/dist/ui.html`, '!!(window.Cutout && window.cutoutHost && document.readyState === "complete")');
+      await suite('pluginTests (the Figma plugin window, Figma played by the suite)', 'plugin-tests.js', 'pluginTests');
+    } catch (e) { report('pluginTests', [`FAIL  the suite stopped: ${e.message}`]); }
+  }
+} catch (e) {
+  failed++; console.error(e.message);
+} finally {
+  if (session) await wd('DELETE', '').catch(() => {});
+  server.close();
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
