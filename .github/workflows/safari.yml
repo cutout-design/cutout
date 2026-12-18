@@ -5,8 +5,6 @@
 name: Safari check
 
 on:
-  push: # TEMPORARY: runs on this branch while the runner is tried out; removed before merging
-    branches: [claude/safari-check]
   workflow_dispatch:
     inputs:
       suites:
