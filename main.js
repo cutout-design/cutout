@@ -69,6 +69,7 @@ app.on('open-file', (e, p) => { e.preventDefault(); openPaths([p]); }); // macOS
 
 /* ---------- window */
 let win = null;
+let askingMove = false; // the Move to Applications question is up (no window yet)
 // Mac: no separate title strip with "Cutout" in it (Cutout ▾ already names the app); the window
 // buttons sit at the left of Cutout's top bar (as Figma and Sketch do). The owner chose this over a
 // see-through strip above the top bar ("Glass Strip", tried 2026-12-01).
@@ -519,7 +520,7 @@ function buildMacMenu() {
       label: 'Cutout',
       submenu: [
         { role: 'about' },
-        ...(updatesOn ? [{ label: 'Check for Updates', click: toPage('checkUpdates') }] : []),
+        ...(updatesOn ? [{ label: 'Check for Updates', enabled: !!win, click: toPage('checkUpdates') }] : []), // the page asks GitHub
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -552,7 +553,7 @@ function buildMacMenu() {
         { role: 'zoom' },
         { type: 'separator' },
         { role: 'front' },
-        ...(win ? [] : /** @type {Electron.MenuItemConstructorOptions[]} */ ([{ type: 'separator' }, { label: 'Cutout', click: reopenWindow }])),
+        ...(win ? [] : /** @type {Electron.MenuItemConstructorOptions[]} */ ([{ type: 'separator' }, { label: 'Cutout', enabled: !askingMove, click: reopenWindow }])),
       ],
     },
     {
@@ -610,13 +611,13 @@ function inApplications() {
   const b = macBundle();
   return ['/Applications', path.join(os.homedir(), 'Applications')].some(dir => b.startsWith(dir + '/'));
 }
-let askingMove = false;
 async function offerMoveToApplications() {
   if (settings.noMoveOffer !== undefined) { delete settings.noMoveOffer; saveSettings(); }
   if (!updatesOn || !app.isPackaged || pendingFiles.length) return false;
   if (settings.noMoveCopy && settings.noMoveCopy === macCopyId()) return false;
   if (inApplications()) return false;
   askingMove = true; // a Dock click meanwhile must not open a window behind the question
+  setAppMenu(); // nor Window → Cutout
   const r = await dialog.showMessageBox({
     type: 'question',
     message: 'Move Cutout to the Applications folder?',
@@ -624,7 +625,7 @@ async function offerMoveToApplications() {
     buttons: ['Move to Applications', 'Do Not Move'],
     defaultId: 0,
     cancelId: 1,
-  }).finally(() => { askingMove = false; });
+  }).finally(() => { askingMove = false; setAppMenu(); });
   if (r.response === 0) return moveToApplications();
   settings.noMoveCopy = macCopyId();
   saveSettings();

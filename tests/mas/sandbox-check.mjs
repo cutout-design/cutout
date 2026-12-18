@@ -53,6 +53,10 @@ function quitApp() {
 }
 async function launch(port, files = []) {
   execFileSync('open', ['-n', '-a', app, ...files, '--args', `--remote-debugging-port=${port}`]);
+  return connect(port);
+}
+// The app's page on that DevTools port (again after its window was closed and reopened)
+async function connect(port) {
   let page;
   for (let i = 0; i < 100 && !page; i++) {
     try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && /index\.html/.test(t.url)); } catch (_) { /* not yet */ }
@@ -210,6 +214,24 @@ try {
       await s.ev("document.documentElement.dataset.theme + ', system dark: ' + matchMedia('(prefers-color-scheme: dark)').matches"));
     check('settings are kept (preferences)', (await s.ev("localStorage.getItem('cutout.sandboxCheck')")) === 'kept');
     check('settings live in the container', fs.existsSync(container) && execFileSync('find', [container, '-name', 'window.json']).toString().trim() !== '');
+
+    // Window menu, as App Review uses it (Guideline 4, 2026-12-18: nothing reopened a closed window).
+    // macOS's own items (the window list) only show here, never in Menu.getApplicationMenu().
+    const windowMenu = () => osa('tell application "System Events" to tell process "Cutout" to get name of every menu item of menu "Window" of menu bar 1').stdout.trim().split(', ');
+    const named = (items, n) => items.filter(i => i === n).length;
+    const open = windowMenu();
+    check('Window menu lists the open window once', named(open, 'Cutout') === 1, open.join(' | '));
+    await s.ev('window.onbeforeunload = null; 1');
+    osa('tell application "System Events" to tell process "Cutout" to click (first button of window 1 whose subrole is "AXCloseButton")');
+    await wait(1500);
+    const closed = windowMenu();
+    check('with the window closed, Window menu offers Cutout once', named(closed, 'Cutout') === 1, closed.join(' | '));
+    try { s.ws.close(); } catch (_) { /* closed with its window */ }
+    osa('tell application "System Events" to tell process "Cutout" to click menu item "Cutout" of menu "Window" of menu bar 1');
+    s = await connect(port2);
+    check('Window → Cutout opens the window again', !!s);
+    const again = windowMenu();
+    check('...and the menu lists it once', named(again, 'Cutout') === 1, again.join(' | '));
   }
 } catch (e) {
   check('the check ran to the end', false, e.message);

@@ -19,6 +19,7 @@ export default async function windowMenuTests({ electron, here }) {
   let lines = [];
   try { lines = fs.readFileSync(out, 'utf8').split('\n').filter(Boolean); } catch (_) { /* none */ }
   if (!done) lines.push('FAIL  timed out');
-  if (!lines.length) lines.push('FAIL  no results');
+  if (!lines.length) lines.push('FAIL  no results (Cutout quit when its window closed?)');
+  fs.rmSync(path.dirname(out), { recursive: true, force: true });
   return lines;
 }

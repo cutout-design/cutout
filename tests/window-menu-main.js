@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
     BrowserWindow.getAllWindows()[0].close();
     await until(() => BrowserWindow.getAllWindows().length === 0);
     await wait(300);
-    check(BrowserWindow.getAllWindows().length === 0, 'window closed, app still running');
+    check(BrowserWindow.getAllWindows().length === 0, 'window closed (Cutout keeps running: a quit leaves no results)');
     const item = cutoutItem();
     check(!!item, 'Cutout item offered with no window', JSON.stringify(windowItems()));
     item.click();
@@ -48,5 +48,6 @@ app.whenReady().then(async () => {
     check(BrowserWindow.getAllWindows().length === 1, 'Dock click with the window open opens no second one');
   } catch (e) { out.push('FAIL  the check stopped: ' + (e && e.stack || e)); }
   fs.writeFileSync(process.env.CUTOUT_OUT, out.join('\n'));
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* still in use */ }
   app.exit(0);
 });
