@@ -34,9 +34,15 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const file = path.join(root, decodeURIComponent(url.pathname));
   if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+  if (url.pathname === '/__errors.js') { // records page errors from the first script on, for the diagnostics below
+    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
+    res.end("window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));");
+    return;
+  }
   let body = fs.readFileSync(file);
-  if (url.searchParams.has('host') && file.endsWith(path.join('cutout', 'index.html'))) {
-    body = body.toString().replace('<script src="theme.js"></script>', '<script src="../tests/host-stub.js"></script>\n<script src="theme.js"></script>');
+  if (file.endsWith('.html')) {
+    const first = url.searchParams.has('host') ? '<script src="/__errors.js"></script>\n<script src="../tests/host-stub.js"></script>\n' : '<script src="/__errors.js"></script>\n';
+    body = body.toString().replace(/<script\b/, first + '<script');
   }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(body);
@@ -63,9 +69,12 @@ const ev = expr => run(`return (${expr});`);
 const open = async (url, ready) => {
   await ev('window.Cutout && (Cutout.state.layers.length = 0), true').catch(() => {}); // nothing unsaved: no prompt
   await wd('POST', '/url', { url });
-  let ok = false;
-  for (let i = 0; i < 100 && !(ok = await ev(ready).catch(() => false)); i++) await wait(200);
-  if (!ok) throw new Error('the page did not open: ' + url);
+  let ok = false, last = '';
+  for (let i = 0; i < 100 && !(ok = await ev(ready).catch(e => { last = e.message; return false; })); i++) await wait(200);
+  if (!ok) {
+    const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors })`).catch(e => 'unreadable: ' + e.message);
+    throw new Error('the page did not open: ' + url + '\n  last check: ' + (last || 'false') + '\n  page: ' + JSON.stringify(info));
+  }
   await wait(1200); // the Smart fill worker warms up at idle after launch
 };
 
