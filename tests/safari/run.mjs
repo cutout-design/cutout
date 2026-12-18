@@ -33,6 +33,15 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 // Safari's automation runs its scripts in a world of its own, which can't see the page's variables
 // (window.Cutout), so test code reaches the page as a script file (/__run/<id>.js, allowed by the app's
 // script-src 'self') and the page posts its result back (/__result/<id>, allowed by connect-src 'self').
+// GitHub's Mac machines are virtual, with no real graphics chip: there Safari can't read back a canvas
+// drawn on the GPU (getImageData and createPattern throw InvalidStateError, so Cutout doesn't even start),
+// while canvases drawn on the CPU work. So every page here asks for CPU canvases (willReadFrequently),
+// unless code asks otherwise. Real Macs don't need this; it only changes where Safari draws.
+const CPU_CANVASES = `for (const C of [HTMLCanvasElement, window.OffscreenCanvas].filter(Boolean)) {
+  const get = C.prototype.getContext;
+  C.prototype.getContext = function (type, opts) { return get.call(this, type, type === '2d' ? { willReadFrequently: true, ...opts } : opts); };
+}
+`;
 const jobs = new Map();
 let nextJob = 1;
 const server = http.createServer((req, res) => {
@@ -51,7 +60,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/__errors.js') { // loaded first by every page: records page errors (for the diagnostics below) and is the bridge for run()
     res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
-    res.end("document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
+    res.end(CPU_CANVASES + "document.documentElement.setAttribute('data-bridge', 'loaded'); window.__errors = []; addEventListener('error', e => __errors.push(String(e.message) + ' @ ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => __errors.push('rejection: ' + String(e.reason && e.reason.stack || e.reason)));"
       // the bridge: a script element made here, by the page's own code, runs in the page's world
       + "document.addEventListener('cutout-run', () => { document.documentElement.setAttribute('data-bridge', 'event ' + document.documentElement.getAttribute('data-cutout-run')); const s = document.createElement('script'); s.src = '/__run/' + document.documentElement.getAttribute('data-cutout-run') + '.js'; s.onload = () => s.remove(); document.head.appendChild(s); });");
     return;

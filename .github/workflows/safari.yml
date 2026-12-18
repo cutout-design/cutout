@@ -32,13 +32,6 @@ jobs:
         run: node figma-plugin/build.mjs
       - name: Turn on Safari automation
         run: |
-          # GitHub's Mac machines are virtual, with no real graphics chip: there Safari can't read back a
-          # canvas drawn on the GPU (getImageData and createPattern throw InvalidStateError), so canvases
-          # are drawn on the CPU instead, as on a Mac whose Safari has GPU canvas drawing off
-          for key in WebKitCanvasUsesAcceleratedDrawing com.apple.Safari.ContentPageGroupIdentifier.WebKit2CanvasUsesAcceleratedDrawing; do
-            defaults write com.apple.Safari "$key" -bool false || true
-            defaults write ~/Library/Containers/com.apple.Safari/Data/Library/Preferences/com.apple.Safari "$key" -bool false || true
-          done
           sudo safaridriver --enable
           safaridriver -p 4444 &
           for i in $(seq 30); do curl -s http://127.0.0.1:4444/status >/dev/null && break; sleep 1; done
