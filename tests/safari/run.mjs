@@ -72,7 +72,7 @@ const open = async (url, ready) => {
   let ok = false, last = '';
   for (let i = 0; i < 100 && !(ok = await ev(ready).catch(e => { last = e.message; return false; })); i++) await wait(200);
   if (!ok) {
-    const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors })`).catch(e => 'unreadable: ' + e.message);
+    const info = await ev(`({ url: location.href, title: document.title, state: document.readyState, cutout: typeof window.Cutout, scripts: document.scripts.length, errors: window.__errors, html: [...document.documentElement.attributes].map(a => a.name + '=' + a.value).join(' '), loaded: performance.getEntriesByType('resource').map(r => r.name.split('/').pop() + ':' + (r.responseStatus || '') + ':' + Math.round(r.duration)).join(' '), csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content })`).catch(e => 'unreadable: ' + e.message);
     throw new Error('the page did not open: ' + url + '\n  last check: ' + (last || 'false') + '\n  page: ' + JSON.stringify(info));
   }
   await wait(1200); // the Smart fill worker warms up at idle after launch
