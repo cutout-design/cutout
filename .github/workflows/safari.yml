@@ -5,6 +5,8 @@
 name: Safari check
 
 on:
+  push: # TEMPORARY: one check run of the auditor fixes; removed in the next commit
+    branches: [claude/safari-check]
   workflow_dispatch:
     inputs:
       suites:
