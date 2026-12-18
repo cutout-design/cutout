@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Built on Electron 45.8.1, with a newer Chromium and its latest fixes.
+
 ## 2.3.4 (2026-12-15)
 
 - Built on Electron 45.7.0, with Chromium's latest fixes.
