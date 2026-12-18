@@ -8,6 +8,7 @@
 // console).
 // usage: node tests/safari/site.mjs [base URL]   (default https://cutout.design; exit 1 if a check failed)
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const BASE = (process.argv[2] || 'https://cutout.design').replace(/\/$/, '');
 const DRIVER = process.env.SAFARIDRIVER || 'http://127.0.0.1:4444';
@@ -32,7 +33,12 @@ const open = async url => {
   await wait(1500);
 };
 let shot = 0;
-const screenshot = async name => fs.writeFileSync(`${SHOTS}/${String(++shot).padStart(2, '0')}-${name}.png`, Buffer.from(await wd('GET', '/screenshot'), 'base64'));
+// The screen as macOS shows it (screencapture): on GitHub's virtual Mac, Safari's own WebDriver
+// screenshot shows only the video layer, without the page's text and pictures (no graphics chip)
+const screenshot = async name => {
+  const file = `${SHOTS}/${String(++shot).padStart(2, '0')}-${name}.png`;
+  try { execFileSync('screencapture', ['-x', '-o', file]); } catch (_) { fs.writeFileSync(file, Buffer.from(await wd('GET', '/screenshot'), 'base64')); }
+};
 // Scrolls through the page (so lazy pictures load), a screenshot per screen
 const scrollShots = async (name, max = 12) => {
   const h = await js('return document.documentElement.scrollHeight'), vh = await js('return innerHeight');
