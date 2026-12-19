@@ -87,9 +87,9 @@ marked.use({
       if (/.(gif|webp)$/.test(name) && fs.existsSync(imgSrc(vid + '.mp4'))) {
         for (const b of [vid, darkVid, ...(macVid || [])].filter(Boolean)) for (const f of ['.mp4', '-start.webp', '-end.webp']) copyImg(b + f);
         const id = 'anim' + ++animId, alt = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-        return `<div class="doc-anim"><div class="anim" role="button" tabindex="0" aria-label="Pause animation" aria-describedby="${id}">` +
-          `<video src="images/${vid}.mp4" poster="images/${vid}-start.webp" data-light="images/${vid}" data-dark="images/${darkVid || vid}"${macVid ? ` data-mac-light="images/${macVid[0]}" data-mac-dark="images/${macVid[1]}"` : ''} width="1280" height="800" muted loop playsinline preload="metadata"></video>` +
-          `<span class="anim-ic" aria-hidden="true"></span><span class="sr-only" id="${id}">${alt}</span></div></div>`;
+        return `<div class="doc-anim"><div class="anim">` +
+          `<video aria-hidden="true" src="images/${vid}.mp4" poster="images/${vid}-start.webp" data-light="images/${vid}" data-dark="images/${darkVid || vid}"${macVid ? ` data-mac-light="images/${macVid[0]}" data-mac-dark="images/${macVid[1]}"` : ''} width="1280" height="800" muted loop playsinline preload="metadata"></video>` +
+          `<button class="anim-ic" type="button" aria-label="Pause animation" aria-describedby="${id}"></button><span class="sr-only" id="${id}">${alt}</span></div></div>`;
       }
       fs.copyFileSync(imgSrc(name), path.join(out, 'guide/images', name));
       const dark = darkOf[name], mac = macOf[name] && macOf[name].every(has) ? macOf[name] : null;

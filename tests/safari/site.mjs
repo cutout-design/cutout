@@ -74,7 +74,7 @@ try {
   }
   await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('#menuHero').hidden = true; return true`);
   // Pause and play on click (with Reduce Motion on, the first click plays)
-  const state = () => js(`const v = document.querySelector('.hero video'), b = document.querySelector('.hero .anim'); return { paused: v.paused, t: v.currentTime, label: b.getAttribute('aria-label') }`);
+  const state = () => js(`const v = document.querySelector('.hero video'), b = document.querySelector('.hero .anim-ic'); return { paused: v.paused, t: v.currentTime, label: b.getAttribute('aria-label') }`);
   if (reduce) {
     await click('.hero .anim'); await wait(1500);
     const p1 = await state();
