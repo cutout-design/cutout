@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Cutout window with an app screenshot pasted in and a selection around a notification">
 <meta name="twitter:card" content="summary_large_image">
-<script>try { const t = localStorage.getItem('cutout-site-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) {}</script>
+<script>try { if (/mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '')) document.documentElement.classList.add('apple'); const t = localStorage.getItem('cutout-site-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <style>
   :root {
     --bg: #ffffff; --bg-soft: #f6f7f9; --card: #ffffff; --line: #e6e8ec;
@@ -98,7 +98,9 @@
   /* sections */
   section { padding: 96px 0; }
   section.soft { background: var(--bg-soft); border-block: 1px solid var(--line); }
+  :root.apple h1:not(.doc h1) { letter-spacing: -.02em; } /* San Francisco tightens large sizes itself; -.035em (tuned for Segoe UI) made it crowded */
   h2 { font-size: clamp(28px, 3.6vw, 40px); letter-spacing: -.025em; line-height: 1.12; margin: 0 0 14px; font-weight: 720; }
+  :root.apple h2:not(.doc h2) { letter-spacing: -.015em; } /* the guide pages keep their own, lighter spacing */
   .sub { color: var(--muted); font-size: 18px; max-width: 60ch; margin: 0 0 48px; }
   .center { text-align: center; } .center .sub { margin-inline: auto; }
 
