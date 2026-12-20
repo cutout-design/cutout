@@ -14,7 +14,10 @@ import { pathToFileURL } from 'node:url';
 const out = process.argv[2];
 if (!out) { console.error('usage: node scripts/build-guide.mjs <site output folder>'); process.exit(1); }
 const markedDir = process.env.MARKED || 'node_modules/marked';
-const { Marked } = await import(pathToFileURL(path.join(markedDir, 'lib/marked.esm.js')).href);
+const { Marked, TextRenderer } = await import(pathToFileURL(path.join(markedDir, 'lib/marked.esm.js')).href);
+// A heading's plain text for its id: inline HTML tags and images left out, as GitHub does (<kbd>Ctrl</kbd> gives "Ctrl")
+class PlainText extends TextRenderer { html() { return ''; } image() { return ''; } }
+const plainText = new PlainText();
 
 const root = path.resolve(import.meta.dirname, '..');
 const site = fs.readFileSync(path.join(root, 'site/index.html'), 'utf8');
@@ -48,7 +51,7 @@ const preTheme = between(site, '<script>try {', '</script>');
 // Headings get the same ids as on GitHub, so the guide's own links (#keyboard-shortcuts) work
 const used = new Map();
 const slug = text => {
-  const base = text.toLowerCase().trim().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
+  const base = text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
   const n = used.get(base) || 0; used.set(base, n + 1);
   return n ? `${base}-${n}` : base;
 };
@@ -73,7 +76,7 @@ const marked = new Marked({ gfm: true });
 marked.use({
   renderer: {
     heading({ tokens, depth }) {
-      const text = this.parser.parseInline(tokens), id = slug(text);
+      const text = this.parser.parseInline(tokens), id = slug(this.parser.parseInline(tokens, plainText));
       if (depth === 2 && id !== 'contents') toc.push({ id, text });
       return `<h${depth} id="${id}">${text}</h${depth}>\n`;
     },
@@ -166,7 +169,7 @@ ${theme}
   // Contents: mark the section being read
   (() => {
     const links = [...document.querySelectorAll('nav.toc a')], heads = links.map(a => document.getElementById(a.hash.slice(1)));
-    const mark = () => { let i = 0; heads.forEach((h, k) => { if (h && h.getBoundingClientRect().top < 120) i = k; }); links.forEach((a, k) => a.classList.toggle('here', k === i)); };
+    const mark = () => { let i = 0; heads.forEach((h, k) => { if (h && h.getBoundingClientRect().top < 120) i = k; }); if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { /* at the bottom the last sections can't reach the top: mark the one clicked if it shows, else the last */ const k = links.findIndex(a => a.hash === location.hash), r = heads[k]?.getBoundingClientRect(); i = r && r.top >= 0 && r.top < innerHeight ? k : links.length - 1; } links.forEach((a, k) => a.classList.toggle('here', k === i)); };
     addEventListener('scroll', mark, { passive: true }); mark();
   })();
 </script>
@@ -185,7 +188,7 @@ function docPage(name, title, desc) {
     renderer: {
       heading({ tokens, depth }) {
         const text = this.parser.parseInline(tokens);
-        const base = text.toLowerCase().trim().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
+        const base = this.parser.parseInline(tokens, plainText).toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
         const n = ids.get(base) || 0; ids.set(base, n + 1);
         return `<h${depth} id="${n ? `${base}-${n}` : base}">${text}</h${depth}>\n`;
       },
