@@ -82,6 +82,7 @@
   @media (hover: none) and (pointer: coarse) { .desktop-only { display: none; } }
   .btn.small { height: 34px; padding: 0 14px; font-size: 14px; }
   .btn svg { width: 17px; height: 17px; }
+  .btn > span { text-box: trim-both cap alphabetic; } /* centers the capitals, not the font box (Segoe UI's sit low); browsers without it keep the box centering */
 
   /* hero */
   .hero { padding: 88px 0 40px; text-align: center; position: relative; overflow: hidden; }
@@ -220,7 +221,7 @@
       <a href="https://github.com/cutout-design/cutout">GitHub</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to dark theme"></button>
-    <a class="btn primary small" href="#download">Download</a>
+    <a class="btn primary small" href="#download"><span>Download</span></a>
   </div>
 </header>
 
@@ -235,7 +236,7 @@
           <button class="btn primary" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuHero" id="heroGet" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12"/></svg><span>Download</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
           <div class="menu" role="menu" id="menuHero" aria-labelledby="heroGet" hidden></div>
         </div>
-        <a class="btn ghost desktop-only" href="https://app.cutout.design/">Use It in Your Browser</a>
+        <a class="btn ghost desktop-only" href="https://app.cutout.design/"><span>Use It in Your Browser</span></a>
       </div>
       <div class="cmd-box" id="cmdHero" hidden><div class="cmd"><code></code><button class="copy" type="button" aria-label="Copy the command" title="Copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2A1.8 1.8 0 0 0 8.8 2H4a2 2 0 0 0-2 2v4.8a1.8 1.8 0 0 0 1.2 1.7"/></svg></button></div><p class="cmd-note">Copied. Paste it into Terminal.</p></div>
       <p class="fine">Free for Windows and Mac</p>
@@ -344,7 +345,7 @@
         <div class="card" data-os="win">
           <h3><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 4.2 8.5 3.3v6.2H2zM9.5 3.2 18 2v7.5H9.5zM2 10.5h6.5v6.2L2 15.8zM9.5 10.5H18V18l-8.5-1.2z"/></svg>Windows</h3>
           <p>Installs for your user account, without administrator rights.</p>
-          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuWin" id="getWin">Download<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuWin" id="getWin"><span>Download</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
             <div class="menu" role="menu" id="menuWin" aria-labelledby="getWin" hidden>
               <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.exe">Download for x64<small>Most Windows PCs</small></a>
               <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__-arm64.exe">Download for ARM64<small>Windows on ARM, such as Snapdragon</small></a>
@@ -358,7 +359,7 @@
         <div class="card" data-os="mac">
           <h3><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M13.6 10.6c0-2 1.6-2.9 1.7-3a3.7 3.7 0 0 0-2.9-1.6c-1.2-.1-2.4.7-3 .7s-1.6-.7-2.6-.7A3.9 3.9 0 0 0 3.5 8c-1.4 2.4-.4 6 1 8 .7 1 1.4 2 2.4 2s1.3-.6 2.5-.6 1.5.6 2.5.6 1.7-1 2.3-2a8 8 0 0 0 1-2.2 3.4 3.4 0 0 1-1.6-3.2zM11.7 4.6A3.4 3.4 0 0 0 12.5 2a3.5 3.5 0 0 0-2.3 1.2 3.2 3.2 0 0 0-.8 2.4 2.9 2.9 0 0 0 2.3-1z"/></svg>Mac</h3>
           <p>Open the download and drag Cutout to your Applications folder.</p>
-          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuMac" id="getMac">Download<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+          <div class="get"><button class="btn primary small" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menuMac" id="getMac"><span>Download</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
             <div class="menu" role="menu" id="menuMac" aria-labelledby="getMac" hidden>
               <a role="menuitem" href="https://github.com/cutout-design/cutout/releases/download/v__VERSION__/Cutout-__VERSION__.dmg">Download for Apple Silicon<small>Macs with M1 or later</small></a>
               <div class="group" role="none">
@@ -371,7 +372,7 @@
         <div class="card" data-os="web">
           <h3><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.2 2.2 2.2 12.8 0 15M10 2.5c-2.2 2.2-2.2 12.8 0 15"/></svg>Browser</h3>
           <p>Works in Chrome, Edge, and other Chromium browsers. Desktop only.</p>
-          <div class="links"><a class="btn primary small" href="https://app.cutout.design/">Open</a></div>
+          <div class="links"><a class="btn primary small" href="https://app.cutout.design/"><span>Open</span></a></div>
         </div>
       </div>
       <p class="sr-only" id="dlAnnounce" aria-live="polite"></p>
