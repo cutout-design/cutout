@@ -170,7 +170,7 @@ ${theme}
   (() => {
     const links = [...document.querySelectorAll('nav.toc a')], heads = links.map(a => document.getElementById(a.hash.slice(1)));
     const mark = () => { let i = 0; heads.forEach((h, k) => { if (h && h.getBoundingClientRect().top < 120) i = k; }); if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { /* at the bottom the last sections can't reach the top: mark the one clicked if it shows, else the last */ const k = links.findIndex(a => a.hash === location.hash), r = heads[k]?.getBoundingClientRect(); i = r && r.top >= 0 && r.top < innerHeight ? k : links.length - 1; } links.forEach((a, k) => a.classList.toggle('here', k === i)); };
-    addEventListener('scroll', mark, { passive: true }); mark();
+    addEventListener('scroll', mark, { passive: true }); addEventListener('hashchange', mark); /* a click near the bottom may not scroll */ mark();
   })();
 </script>
 </body>
