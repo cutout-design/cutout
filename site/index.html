@@ -44,7 +44,7 @@
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-  button { font-family: inherit; } /* buttons keep the browser's own font otherwise (Arial on Windows) */
+  button { font-family: inherit; line-height: inherit; } /* buttons keep the browser's own font (Arial on Windows) and line height otherwise */
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
   /* Links in running text are underlined (thin, tinted; solid on hover), so they don't rely on color alone
