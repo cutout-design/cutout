@@ -1,4 +1,4 @@
-# Cutout user guide
+# Cutout User Guide
 
 Cutout is a small raster editor for the quick bitmap fixes that come up while designing in Figma: cut out a background, copy part of an image to its own layer, fill, erase, scale, line things up, and send the result back to Figma or save it as PNG or JPEG.
 

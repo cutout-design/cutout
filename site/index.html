@@ -32,11 +32,11 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) { --bg: #111317; --bg-soft: #171a1f; --card: #1b1e24; --line: #2a2e36;
-      --text: #f2f4f7; --muted: #a3aab5; --faint: #7b828d; --accent: #0073e7; --link: #6cb4ff; --icon: #6cb4ff;
+      --text: #f2f4f7; --muted: #a3aab5; --faint: #8f96a1; --accent: #0073e7; --link: #6cb4ff; --icon: #6cb4ff;
       --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px -10px rgba(0,0,0,.6); color-scheme: dark; --hover: #333944; --btn-bg: #262a32; --btn-line: #3c424d; --btn-shadow: none; }
   }
   :root[data-theme="dark"] { --bg: #111317; --bg-soft: #171a1f; --card: #1b1e24; --line: #2a2e36;
-      --text: #f2f4f7; --muted: #a3aab5; --faint: #7b828d; --accent: #0073e7; --link: #6cb4ff; --icon: #6cb4ff;
+      --text: #f2f4f7; --muted: #a3aab5; --faint: #8f96a1; --accent: #0073e7; --link: #6cb4ff; --icon: #6cb4ff;
       --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 40px -10px rgba(0,0,0,.6); color-scheme: dark; --hover: #333944; --btn-bg: #262a32; --btn-line: #3c424d; --btn-shadow: none; }
   .theme-btn { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--btn-line); background: var(--btn-bg); color: var(--text); cursor: pointer; padding: 0; box-shadow: var(--btn-shadow, none); }
   .theme-btn:hover { background: var(--hover); }
@@ -118,6 +118,7 @@
   .anim-ic { position: absolute; right: 14px; bottom: 14px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(17,19,23,.62); backdrop-filter: blur(6px); display: grid; place-items: center; opacity: 0; transition: opacity .15s; pointer-events: none; cursor: pointer; }
   .anim-ic svg { width: 16px; height: 16px; fill: #fff; }
   .anim:hover .anim-ic, .anim-ic:focus-visible, .anim.paused .anim-ic { opacity: 1; }
+  @media (hover: none) { .anim-ic { opacity: 1; } } /* touch screens: no hover, so the button always shows */
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .demo .cap { padding: 20px 22px 24px; }
   .demo h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
@@ -208,6 +209,9 @@
     .grid, .dl, .privacy { grid-template-columns: 1fr; }
     section { padding: 64px 0; } .hero { padding-top: 56px; }
     .wrap { padding: 0 16px; }
+    .anim-ic { right: 8px; bottom: 8px; width: 30px; height: 30px; } .anim-ic svg { width: 12px; height: 12px; }
+    footer { padding: 32px 0 calc(28px + env(safe-area-inset-bottom)); }
+    footer .wrap { row-gap: 12px; } footer nav { margin-left: 0; } /* left-aligned like the rest of the footer */
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .anim-ic { transition: none; } }
 </style>
@@ -242,7 +246,7 @@
         <a class="btn ghost desktop-only" href="https://app.cutout.design/"><span>Use It in Your Browser</span></a>
       </div>
       <div class="cmd-box" id="cmdHero" hidden><div class="cmd"><code></code><button class="copy" type="button" aria-label="Copy the command" title="Copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2A1.8 1.8 0 0 0 8.8 2H4a2 2 0 0 0-2 2v4.8a1.8 1.8 0 0 0 1.2 1.7"/></svg></button></div><p class="cmd-note">Copied. Paste it into Terminal.</p></div>
-      <p class="fine">Free for Windows and Mac</p>
+      <p class="fine">Free for Windows and Mac · Version __VERSION__ · <a href="https://github.com/cutout-design/cutout/releases">Release notes</a></p>
       <div class="shot">
         <div class="anim">
           <video aria-hidden="true" poster="images/hero-light-start.webp" data-light="images/hero-light" data-dark="images/hero-dark" data-mac-light="images/hero-mac-light" data-mac-dark="images/hero-mac-dark" width="1280" height="800" muted loop playsinline preload="auto"></video>

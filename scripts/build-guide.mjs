@@ -132,7 +132,7 @@ ${style.replace('</style>', `
   .guide nav.toc { position: sticky; top: 88px; max-height: calc(100vh - 112px); overflow-y: auto; font-size: 14px; }
   .guide nav.toc p { margin: 0 0 10px; font-weight: 600; color: var(--text); }
   .guide nav.toc ol { list-style: none; margin: 0; padding: 0; }
-  .guide nav.toc a { display: block; padding: 4px 0; color: var(--muted); }
+  .guide nav.toc a { display: block; padding: 4px 0; color: var(--muted); text-decoration: none; }
   .guide nav.toc a:hover { color: var(--text); text-decoration: none; }
   .guide nav.toc a.here { color: var(--link); }
 ${docStyle}
