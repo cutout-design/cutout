@@ -18,6 +18,13 @@
   document.documentElement.classList.toggle('mac', IS_MAC); // dialog button order (styles.css .actions)
   /** Shortcut labels are written Windows-style ("Ctrl+Shift+S"); on a Mac show them the Mac way ("⇧⌘S"). */
   const MAC_KEYS = { Backspace: '⌫', Delete: '⌦', Enter: '↩', Escape: '⎋' };
+  /** Screen readers read a tooltip after the name. Where it repeats the name ("Copy", "Copy (Ctrl+C)"), they get
+   *  only the shortcut, or nothing; the tooltip you see stays the same. */
+  function tipOnce(el) {
+    const m = /^(.*?)(?: \((.+)\))?$/.exec(el.title), name = el.getAttribute('aria-label') || el.textContent.trim();
+    if (name && m[1].toLowerCase() === name.toLowerCase()) el.setAttribute('aria-description', m[2] || '');
+    else el.removeAttribute('aria-description');
+  }
   function fmtKeys(text) {
     if (!IS_MAC || !text) return text;
     return text
@@ -1645,11 +1652,17 @@
   function toDoc(p) { return { x: (p.x - Math.round(view.ox)) / view.s, y: (p.y - Math.round(view.oy)) / view.s }; }
 
   let colors = {};
+  const contrastMq = window.matchMedia('(forced-colors: active)');
+  contrastMq.addEventListener('change', () => { readColors(); requestRender(); });
   let checker = null;
   function readColors() {
     const cs = getComputedStyle(document.documentElement);
     const v = n => cs.getPropertyValue(n).trim();
     colors = { stage: v('--stage'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), label: v('--stage-label') };
+    if (contrastMq.matches) { // a Windows contrast theme: its own background and text around the artboard
+      const st = getComputedStyle($('.stage'));
+      colors.stage = st.backgroundColor; colors.label = st.color;
+    }
     const sz = Math.round(8 * dpr), p = makeCanvas(sz * 2, sz * 2), g = p.getContext('2d');
     g.fillStyle = colors.ca; g.fillRect(0, 0, sz * 2, sz * 2);
     g.fillStyle = colors.cb; g.fillRect(sz, 0, sz, sz); g.fillRect(0, sz, sz, sz);
@@ -3635,6 +3648,7 @@
     $('.optionsbar').dataset.fillWith = state.opts.fillWith;
     $('.optionsbar').dataset.bucketFill = state.opts.bucketFill;
     $('#btnFill').title = fmtKeys(fillMode() === 'smart' ? 'Smart fill (Shift+Backspace)' : 'Fill (Alt+Backspace)');
+    tipOnce($('#btnFill'));
     $('.optionsbar').dataset.activeTool = state.tool;
     updateLayerFields();
     // Align / distribute: Pointer tool with layers selected (distribute needs 3+).
@@ -3914,7 +3928,7 @@
     set('selected', String(sel), v => r.li.setAttribute('aria-selected', v));
     set('label', l.name + (l.visible ? '' : ', hidden'), v => r.li.setAttribute('aria-label', v));
     set('name', l.name, v => { r.name.textContent = v; });
-    set('eye', l.visible ? 'Hide' : 'Show', v => { r.eye.title = v; r.eye.innerHTML = l.visible ? EYE_ON : EYE_OFF; });
+    set('eye', l.visible ? 'Hide' : 'Show', v => { r.eye.title = v; r.eye.setAttribute('aria-description', ''); r.eye.innerHTML = l.visible ? EYE_ON : EYE_OFF; });
     set('eyeLabel', `${l.visible ? 'Hide' : 'Show'} ${l.name}`, v => r.eye.setAttribute('aria-label', v));
     r.li.draggable = true; // (rename turns it off while the field is open)
     // The preview: redrawn when its cached picture changes (new pixels, a theme change, an eraser stroke)
@@ -4226,6 +4240,7 @@
   if (Platform.canReadClipboard) $('#btnPaste').hidden = false;
   if (TAKEN_KEYS.size) $$('[title]').forEach(el => { for (const k of TAKEN_KEYS) el.title = el.title.replace(` (${k})`, ''); });
   if (IS_MAC) $$('[title]').forEach(el => { el.title = fmtKeys(el.title); }); // ⌘ / ⌥ / ⇧ in tooltips
+  $$('[title]').forEach(tipOnce);
   $$('svg').forEach(el => el.setAttribute('aria-hidden', 'true')); // icons are decoration: each control has a name
 
   // Mac menu bar (desktop app): Undo, Redo and Select all arrive here when picked from the menu,

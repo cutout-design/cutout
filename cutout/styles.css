@@ -577,4 +577,7 @@ button:focus-visible, select:focus-visible, input[type="range"]:focus-visible, .
   .panel-resize::after { background: Highlight; }
   input[type="checkbox"], input[type="radio"] { appearance: auto; -webkit-appearance: auto; } /* the system's own marks */
   button:disabled { opacity: 1; color: GrayText; }
+  /* Nothing see-through: the window's material would show behind the theme's colors */
+  :root[data-theme] :is(body, #app, .stage, .topbar, .optionsbar, .statusbar, .toolbar, .panel) { background: Canvas !important; }
+  .stage { color: CanvasText; }
 }

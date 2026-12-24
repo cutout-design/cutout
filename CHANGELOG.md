@@ -12,6 +12,8 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - In the Layers panel, the arrow keys move between rows you reached with Tab. Press Esc to go back to nudging the layer.
 - After you delete a layer with the keyboard, focus stays in the Layers panel, and after the last undo it goes to the canvas, instead of back to the top.
 - Hide and Show now treat all the selected layers alike.
+- Screen readers say Width and Height for those fields, and no longer read a button's name twice.
+- In Windows contrast themes, the bars and the area around the artboard are solid.
 - A stray Space or Enter no longer accepts an update. <!-- download -->
 - In the browser at 400% zoom, every button can be reached.
 

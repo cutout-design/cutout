@@ -398,13 +398,31 @@ export default async function a11yTests({ send, ev, wait }) {
       out[t] = { label: ratio('var(--muted)', bar), artboard: Math.min(ratio('var(--stage-label)', stage), t === 'light' ? ratio('var(--stage-label)', '#e6e6e6') : 21), edge: ratio('var(--control-border)', t === 'light' ? '#ffffff' : bar) }; }
     root.dataset.theme = was; p.remove(); return JSON.stringify(out); })()`); o = JSON.parse(st);
   check('labels and the artboard name are 4.5:1, field and checkbox edges 3:1, in both themes', ['light', 'dark'].every(t => o[t].label >= 4.5 && o[t].artboard >= 4.5 && o[t].edge >= 3), st);
+  // A tooltip that repeats the name is not read as well: only its shortcut is (what the accessibility tree says)
+  const nodes = (await send('Accessibility.getFullAXTree')).result.nodes.filter(n => !n.ignored).map(n => ({ role: n.role?.value, name: String(n.name?.value || ''), desc: String(n.description?.value || '') }));
+  const twice = nodes.filter(n => n.desc && n.name && n.name.toLowerCase().startsWith(n.desc.replace(/ \(.+\)$/, '').toLowerCase())).map(n => n.name + ' / ' + n.desc);
+  const copyDesc = (nodes.find(n => n.role === 'button' && n.name === 'Copy') || {}).desc;
+  check('no name is read twice, and Copy keeps its shortcut', twice.length === 0 && /^(Ctrl\+|⌘)C$/.test(copyDesc), JSON.stringify(twice) + ' ' + copyDesc);
+  check('the size fields are called Width and Height', nodes.some(n => n.role === 'textbox' && n.name === 'Width') && nodes.some(n => n.role === 'textbox' && n.name === 'Height') && !nodes.some(n => n.role === 'textbox' && /^[WH]$/.test(n.name)), nodes.filter(n => n.role === 'textbox').map(n => n.name).join());
   // 9h. Contrast themes: what is on has another background than what isn't
   for (const scheme of ['light', 'dark']) {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: scheme }] }); await wait(100);
     st = await ev(`(() => { const C = window.Cutout, bg = s => getComputedStyle(document.querySelector(s)).backgroundColor, out = {}; C.setTool('wand');
       out.tool = bg('#tools .active') !== bg('#tools button:not(.active)'); out.mode = bg('#selModeSeg .on') !== bg('#selModeSeg button:not(.on)');
       C.setTool('pointer'); C.changed(); out.row = bg('.layer.selected') !== bg('.panel'); out.check = getComputedStyle(document.querySelector('#wandContig')).appearance; return JSON.stringify(out); })()`); o = JSON.parse(st);
-    check(`contrast theme (${scheme}): the tool, the mode and the layer that are on stand out`, o.tool && o.mode && o.row && o.check === 'auto', st);
+    // ...and nothing is see-through, on Windows and the Mac, in either look (the canvas is read where it is empty)
+    st = await ev(`(async () => { const d = document.documentElement.dataset, was = { ...d }, out = [];
+      for (const [bar, mat] of [['windows', 'mica'], ['inline', 'under-window'], ['windows', 'flat']]) for (const theme of ['light', 'dark']) {
+        d.titlebar = bar; d.material = mat; d.theme = theme; await new Promise(r => setTimeout(r, 30));
+        for (const s of ['body', '.stage', '.topbar', '.optionsbar', '.toolbar', '.panel', '.statusbar']) { const c = getComputedStyle(document.querySelector(s)).backgroundColor; if (/^rgba/.test(c)) out.push([bar, mat, theme, s, c].join(' ')); }
+      }
+      for (const k of ['titlebar', 'material', 'theme']) if (was[k] === undefined) delete d[k]; else d[k] = was[k];
+      window.Cutout.changed(); await new Promise(r => setTimeout(r, 150));
+      const v = document.querySelector('#view'), px = [...v.getContext('2d').getImageData(3, 3, 1, 1).data], stage = getComputedStyle(document.querySelector('.stage')).backgroundColor;
+      if ('rgb(' + px.slice(0, 3).join(', ') + ')' !== stage || px[3] !== 255) out.push('canvas ' + px + ' stage ' + stage);
+      return JSON.stringify(out); })()`);
+    check(`contrast theme (${scheme}): nothing is see-through`, st === '[]', st);
+    check(`contrast theme (${scheme}): the tool, the mode and the layer that are on stand out`, o.tool && o.mode && o.row && o.check === 'auto', JSON.stringify(o));
   }
   await send('Emulation.setEmulatedMedia', { features: [] });
   // 9i. 400% zoom (320 × 256): nothing is cut off. Only the browser version gets this narrow (the app's window
