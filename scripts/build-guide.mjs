@@ -107,6 +107,8 @@ let body = marked.parse(md);
 // The guide's own Contents list is kept for phones; wide screens get the sidebar instead
 body = body.replace(/<h2 id="contents">Contents<\/h2>\s*<ol>/, '<h2 id="contents" class="inline-toc">Contents</h2>\n<ol class="inline-toc">');
 
+body = body.replace(/<table>[\s\S]*?<\/table>/g, t => `<div class="table">${t}</div>`);
+
 const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -139,13 +141,15 @@ ${docStyle}
   .doc img, .doc .doc-anim { border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); margin: 8px 0; }
   .doc .doc-anim { overflow: hidden; }
   .doc code { font: 13.5px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
-  .doc table { border-collapse: collapse; width: 100%; margin: 12px 0 20px; font-size: 15px; }
+  .doc .table { margin: 12px 0 20px; overflow-x: auto; } /* a table too wide for the screen scrolls by itself, not the page */
+  .doc table { border-collapse: collapse; width: 100%; font-size: 15px; }
   .doc th, .doc td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .doc th { font-weight: 600; background: var(--bg-soft); }
   .doc td:first-child { white-space: nowrap; }
   .doc th:first-child { width: 34%; } /* the same column widths in every shortcut table */
   @media (min-width: 901px) { .doc .inline-toc { display: none; } }
-  @media (max-width: 900px) { .guide { grid-template-columns: 1fr; gap: 0; padding-top: 32px; } .guide nav.toc { display: none; } .doc td:first-child { white-space: normal; } }
+  @media (max-width: 900px) { .guide { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 32px; } .guide nav.toc { display: none; } .doc td:first-child { white-space: normal; } }
+  @media (max-width: 360px) { .doc th, .doc td { padding: 8px; } }
 </style>`)}
 </head>
 <body>
