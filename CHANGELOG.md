@@ -2,7 +2,7 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
-## Unreleased
+## 2.3.7 (2026-12-24)
 
 - Sliders, lists, and checkboxes reached with Tab keep focus when you change them. Before, a second arrow press moved the layer.
 - Screen readers now hear results you could only see: a finished Smart fill, deleted layers and pixels, undo and redo, where the arrow keys moved a layer, and commands such as Align left.
@@ -13,9 +13,9 @@ What's new in each version of Cutout. The section for a version becomes its rele
 - After you delete a layer with the keyboard, focus stays in the Layers panel, and after the last undo it goes to the canvas, instead of back to the top.
 - Hide and Show now treat all the selected layers alike.
 - Screen readers say Width and Height for those fields, and no longer read a button's name twice.
-- In Windows contrast themes, the bars and the area around the artboard are solid.
+- Windows: in contrast themes, the bars and the area around the artboard are solid.
 - A stray Space or Enter no longer accepts an update. <!-- download -->
-- In the browser at 400% zoom, every button can be reached.
+- In the browser at 400% zoom, every button can be reached. <!-- download -->
 
 ## 2.3.6 (2026-12-18)
 
