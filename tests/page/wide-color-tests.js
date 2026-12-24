@@ -71,7 +71,7 @@ window.wideColorTests = async () => {
   const srgbRef = [...sg.getImageData(0, 0, W, 1).data];
 
   // the Cutout menu's entries, opened by a click (close it with a window blur)
-  const appMenuItems = () => { $('#appMenu').click(); const m = $('#menu'), out = [...m.children].map(e => ({ text: e.getAttribute('aria-label') || e.textContent, checked: e.getAttribute('aria-checked'), el: e })); return out; };
+  const appMenuItems = () => { $('#appMenu').click(); const m = $('#menu'), out = [...m.querySelectorAll('.menu-sep, .menu-heading, .menu-item')].map(e => ({ text: e.getAttribute('aria-label') || e.textContent, checked: e.getAttribute('aria-checked'), el: e })); return out; };
   const P3RED = '255,0,0', P3GREEN = '0,255,0';
   if (!P.canP3) { // Firefox, WebKit: everything stays sRGB, and adding, undo, redo and New still work
     try {

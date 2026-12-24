@@ -263,7 +263,16 @@ window.pluginTests = async () => {
     $('.topbar button[title="Close without changes"]').click(); await wait(50);
     const q2 = $('dialog[open]');
     check('Cancel after an edit asks first', !!q2 && /Discard your changes\?/.test(q2.textContent) && !last('cancel'));
+    check('...and the question has a name', !!q2 && document.getElementById(q2.getAttribute('aria-labelledby')).textContent === 'Discard your changes?');
     if (q2) { q2.close('no'); await wait(50); }
+
+    // The window's size from the keyboard: the corner takes focus, arrows and Enter
+    const grip = $('.edge.se'), x0 = S.layers.map(l => l.x).join(), press = async k => { sent.length = 0; grip.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await wait(50); };
+    await press('ArrowRight'); const wider = last('resize');
+    await press('ArrowDown'); const taller = last('resize');
+    await press('Enter');
+    check('the corner resizes with the arrow keys, and Enter maximizes', grip.tabIndex === 0 && /Window size/.test(grip.getAttribute('aria-label')) && wider && wider.w === Math.max(640, innerWidth + 20) && wider.end
+      && taller && taller.h === Math.max(420, innerHeight + 20) && !!last('maximize') && S.layers.map(l => l.x).join() === x0, JSON.stringify([wider, taller]));
   } catch (e) {
     check('the suite ran to the end', false, e.message);
   }

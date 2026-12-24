@@ -405,22 +405,24 @@
     edits++;
   }
   function undo() {
-    if (!undoStack.length) return;
+    if (!undoStack.length) { say('Nothing to undo'); return; }
     redoStack.push(snapshot());
     restore(undoStack.pop());
     lastNudge.key = '';
     dirty = true;
     edits++;
     changed();
+    say('Undone');
   }
   function redo() {
-    if (!redoStack.length) return;
+    if (!redoStack.length) { say('Nothing to redo'); return; }
     undoStack.push(snapshot());
     restore(redoStack.pop());
     lastNudge.key = '';
     dirty = true;
     edits++;
     changed();
+    say('Redone');
   }
 
   /* ======================================================================
@@ -562,12 +564,22 @@
    * ==================================================================== */
   // An image past the browser's canvas limit (pixels.js tooLarge): refused, the document unchanged
   const TOO_LARGE = 'Too large to open';
+  let sayTimer = /** @type {any} */ (0);
+  /** A message for screen readers only: results you can see (a deleted layer, a finished Smart fill)
+   *  but wouldn't hear. The live region is emptied first, so the same message ("Copied") is read again. */
+  function say(msg, delay = 50) {
+    const a = $('#announce');
+    if (!a) return;
+    say.count++;
+    a.textContent = '';
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { a.textContent = msg; }, delay);
+  }
+  say.count = 0;
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg;
-    // Screen readers: a separate live region, emptied first so the same message ("Copied") is read again
-    const a = $('#announce');
-    if (a) { a.textContent = ''; clearTimeout(toast.say); toast.say = setTimeout(() => { a.textContent = msg; }, 50); }
+    say(msg);
     t.classList.add('show');
     clearTimeout(toast.timer);
     // Longer messages stay longer: ~2.5 s for "Copied", ~5 s for a full sentence.
@@ -1035,8 +1047,10 @@
   function deleteSelectedLayers() {
     if (!state.selected.size) { toast('No layer selected'); return; }
     pushHistory();
-    for (const id of [...state.selected]) removeLayer(id);
+    const ids = [...state.selected], one = ids.length === 1 && getLayer(ids[0]);
+    for (const id of ids) removeLayer(id);
     changed();
+    say(one ? `Deleted ${one.name}` : `Deleted ${ids.length} layers`);
   }
 
   /** Pixel commands leave a hidden layer alone (you couldn't see what they did); says so. */
@@ -1054,6 +1068,7 @@
     pushHistory();
     if (clearInLayer(l, sel) === 'empty') removeLayer(l.id);
     changed();
+    say('Pixels deleted');
   }
 
   function selToLayer(cut) {
@@ -1094,6 +1109,7 @@
     }
     paintSelection(l, sel, rgb);
     changed();
+    say('Filled');
   }
 
   /* ---------- Smart fill: fill from the surroundings (content-aware fill, cutout/fill.js)
@@ -1139,6 +1155,7 @@
     prepareLayerFor(l, c);
     ctx2d(l.canvas).putImageData(imageData(res.data, c.w, c.h), c.x - l.x, c.y - l.y);
     changed();
+    say('Smart fill done');
   }
 
   function bucketAt(x, y) {
@@ -1443,11 +1460,14 @@
     changed();
   }
 
+  /** Where the arrow keys moved it to, read out once they rest. */
+  const sayPlace = r => say(`X ${r.x}, Y ${r.y}`, 500);
   const lastNudge = { key: '', t: 0 };
   function nudge(dx, dy) {
     if (state.sel && (state.tool === 'marquee' || state.tool === 'wand' || !state.selected.size)) {
       state.sel = { ...state.sel, x: state.sel.x + dx, y: state.sel.y + dy };
       changed();
+      sayPlace(state.sel);
       return;
     }
     if (!state.selected.size) return;
@@ -1459,6 +1479,7 @@
     lastNudge.t = now;
     for (const l of state.layers) if (state.selected.has(l.id)) { l.x += dx; l.y += dy; }
     changed();
+    sayPlace(unionRect(state.layers.filter(l => state.selected.has(l.id))));
   }
 
   /* ======================================================================
@@ -1628,7 +1649,7 @@
   function readColors() {
     const cs = getComputedStyle(document.documentElement);
     const v = n => cs.getPropertyValue(n).trim();
-    colors = { stage: v('--stage'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), muted: v('--muted') };
+    colors = { stage: v('--stage'), edge: v('--artboard-edge'), accent: v('--accent-line'), fill: v('--accent'), grid: v('--grid'), ca: v('--checker-a'), cb: v('--checker-b'), label: v('--stage-label') };
     const sz = Math.round(8 * dpr), p = makeCanvas(sz * 2, sz * 2), g = p.getContext('2d');
     g.fillStyle = colors.ca; g.fillRect(0, 0, sz * 2, sz * 2);
     g.fillStyle = colors.cb; g.fillRect(sz, 0, sz, sz); g.fillRect(0, sz, sz, sz);
@@ -1966,7 +1987,7 @@
       g.textBaseline = 'bottom';
       const label = `Artboard  ${A.w} × ${A.h}`, tw = g.measureText(label).width;
       labelRect = { x: ax, y: ay - Math.round(20 * dpr), w: tw, h: Math.round(18 * dpr) };
-      g.fillStyle = abSelected ? colors.accent : colors.muted;
+      g.fillStyle = abSelected ? colors.accent : colors.label;
       g.fillText(label, ax, ay - Math.round(5 * dpr));
       if (abSelected) {
         g.strokeStyle = colors.accent;
@@ -2197,9 +2218,26 @@
     menuOpener = opts.opener || null;
     if (menuOpener) menuOpener.setAttribute('aria-expanded', 'true');
     const hasChecks = items.some(it => it && it.checked !== undefined);
+    let group = null; // the choices under a heading sit in a group with its name ("Appearance, Solid")
     for (const it of items) {
-      if (it === '-') { menuEl.appendChild(Object.assign(document.createElement('div'), { className: 'menu-sep' })); continue; }
-      if (it.heading) { menuEl.appendChild(Object.assign(document.createElement('div'), { className: 'menu-heading', textContent: it.heading })); continue; }
+      if (it === '-') {
+        const sep = Object.assign(document.createElement('div'), { className: 'menu-sep' });
+        sep.setAttribute('role', 'separator');
+        menuEl.appendChild(sep);
+        group = null;
+        continue;
+      }
+      if (it.heading) {
+        group = document.createElement('div');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', it.heading);
+        const h = Object.assign(document.createElement('div'), { className: 'menu-heading', textContent: it.heading });
+        h.setAttribute('aria-hidden', 'true'); // (the group carries the name)
+        group.appendChild(h);
+        menuEl.appendChild(group);
+        continue;
+      }
+      if (it.checked === undefined || it.checkbox) group = null; // (a command after the choices isn't one of them)
       const b = document.createElement('button');
       b.className = 'menu-item';
       b.disabled = !!it.disabled;
@@ -2214,7 +2252,7 @@
       b.setAttribute('aria-label', it.label);
       if (itKey && /^(Ctrl|Alt|Shift|Del|F\d)/.test(itKey)) b.setAttribute('aria-keyshortcuts', itKey.replace(/Ctrl/g, IS_MAC ? 'Meta' : 'Control').replace(/^Del$/, 'Delete'));
       b.addEventListener('click', () => { closeMenu(); it.run(); });
-      menuEl.appendChild(b);
+      (group || menuEl).appendChild(b);
     }
     // (a menu from a button opens below it and scrolls if it runs out of room there)
     menuEl.style.maxHeight = menuOpener ? `${Math.max(120, innerHeight - cy - 6)}px` : '';
@@ -2405,8 +2443,8 @@
   numField($('#gapNum'), () => { const r = selectionRun(); return r ? r.gaps[0] : 0; }, v => setSpacing(Math.max(0, v)));
   $('#alignProps').addEventListener('click', e => {
     const a = e.target.closest('[data-align]'), dist = e.target.closest('[data-distribute]');
-    if (a) alignLayers(a.dataset.align);
-    else if (dist && !dist.disabled) distributeLayers(dist.dataset.distribute);
+    if (a) runCommand(CMDS[`align-${a.dataset.align}`]);
+    else if (dist && !dist.disabled) runCommand(CMDS[`distribute-${dist.dataset.distribute}`]);
   });
 
   /* ---------- options bar overflow: what doesn't fit goes into More
@@ -2527,6 +2565,7 @@
     const folded = foldedItems();
     showMenu([...folded, ...(folded.length ? ['-'] : []), ...menuOf([...SEL_MORE, ...SEL_OUT, '-', 'deselect'])], r.left, r.bottom + 4, kb);
   });
+  if (IS_MAC) vc.setAttribute('aria-label', 'Canvas. Press Control+Return for commands.'); // (no Menu key there)
   /** The canvas's right-click menu without a pointer (Menu key, Shift+F10, Control+Return): the menu
    *  for the pixel selection, else the selected layer, else the artboard, in the middle of the canvas. */
   function keyboardCanvasMenu() {
@@ -3156,6 +3195,10 @@
   document.addEventListener('pointerdown', () => { lastInput = 'pointer'; }, true);
   document.addEventListener('keydown', () => { lastInput = 'keyboard'; }, true);
   document.addEventListener('focusin', e => { if (e.target.classList) e.target.classList.toggle('pointer-focus', lastInput === 'pointer'); });
+  /** A setting was changed: a control clicked with the mouse gives focus back to the canvas (so the arrows
+   *  nudge and Space pans again); one reached with the keyboard keeps it, or its next arrow press would
+   *  move the layer. */
+  const letGo = el => { if (!(byKeyboard(el) && lastInput === 'keyboard')) el.blur(); };
   const byKeyboard = t => !!(t && t.classList && !t.classList.contains('pointer-focus'));
   function keyForControl(t, key) {
     if (!t || !t.matches || t === vc || !byKeyboard(t)) return false;
@@ -3228,7 +3271,7 @@
     }
     // Every named command's shortcut is in the command table (CMDS)
     const cmd = commandForKey({ ctrl, alt, shift, key: key.length === 1 ? key.toUpperCase() : e.key, code });
-    if (cmd) { e.preventDefault(); cmd.run(); return; }
+    if (cmd) { e.preventDefault(); runCommand(cmd); return; }
     if (ctrl) return;
     if (e.key === 'Escape') {
       if (closeMenu()) return;
@@ -3363,7 +3406,7 @@
     const range = $(rangeId), num = $(numId);
     range.value = num.value = state.opts[key];
     range.addEventListener('input', () => { num.value = range.value; state.opts[key] = +range.value; if (onChange) onChange(); });
-    range.addEventListener('change', () => { savePrefs(); range.blur(); });
+    range.addEventListener('change', () => { savePrefs(); letGo(range); });
     // Same behaviour as the size fields: math, ↑/↓ nudging, select-on-focus.
     numField(num, () => state.opts[key], v => {
       v = clamp(v, 0, 255);
@@ -3378,7 +3421,7 @@
   $('#wandContig').checked = state.opts.wandContig;
   $('#fillContig').checked = state.opts.fillContig;
   $('#defringe').value = String(state.opts.defringe);
-  $('#defringe').addEventListener('change', e => { state.opts.defringe = +e.target.value; savePrefs(); e.target.blur(); });
+  $('#defringe').addEventListener('change', e => { state.opts.defringe = +e.target.value; savePrefs(); letGo(e.target); });
   /* Color profile of what goes out (Copy, Save, drag-out): a setting, set once to match your Figma files.
    * In the Cutout menu under Theme, on every platform; only where canvases can be Display P3, and not
    * in a host (it has no Cutout menu). */
@@ -3392,12 +3435,12 @@
   }
   $('#eraserSize').value = $('#eraserSizeNum').value = state.opts.eraserSize;
   $('#eraserSize').addEventListener('input', e => setEraserSize(+e.target.value));
-  $('#eraserSize').addEventListener('change', e => e.target.blur());
+  $('#eraserSize').addEventListener('change', e => letGo(e.target));
   numField($('#eraserSizeNum'), () => state.opts.eraserSize, v => setEraserSize(v));
-  $('#wandContig').addEventListener('change', e => { state.opts.wandContig = e.target.checked; savePrefs(); e.target.blur(); refreshWand(); });
-  $('#fillContig').addEventListener('change', e => { state.opts.fillContig = e.target.checked; savePrefs(); e.target.blur(); });
+  $('#wandContig').addEventListener('change', e => { state.opts.wandContig = e.target.checked; savePrefs(); letGo(e.target); refreshWand(); });
+  $('#fillContig').addEventListener('change', e => { state.opts.fillContig = e.target.checked; savePrefs(); letGo(e.target); });
   for (const [id, key] of [['#selFill', 'fillWith'], ['#bucketFill', 'bucketFill']])
-    $(id).addEventListener('change', e => { state.opts[key] = e.target.value; savePrefs(); e.target.blur(); updateChrome(); });
+    $(id).addEventListener('change', e => { state.opts[key] = e.target.value; savePrefs(); letGo(e.target); updateChrome(); });
   // Fill color appears in two places (Bucket options, next to Fill) — keep them in sync.
   function setFillColor(hex) {
     state.opts.color = hex;
@@ -3406,7 +3449,7 @@
   $$('.fill-color').forEach(i => {
     i.value = state.opts.color;
     i.addEventListener('input', e => setFillColor(e.target.value));
-    i.addEventListener('change', e => { setFillColor(e.target.value); savePrefs(); e.target.blur(); });
+    i.addEventListener('change', e => { setFillColor(e.target.value); savePrefs(); letGo(e.target); });
   });
 
   /* ======================================================================
@@ -3429,6 +3472,8 @@
    *             command itself says why it can't run ("Select two or more layers")
    *   inMenus   left out of menus when this says no (Paste where the clipboard can't be read,
    *             saving to a file inside a host)
+   *   saysLater its message comes a moment after it ran (Cut, once the clipboard has it), so
+   *             runCommand doesn't read out its name too
    *   run       what it does
    * Tooltips are written in index.html; tests/page/command-tests.js checks they name the same
    * shortcut. A host's taken keys (TAKEN_KEYS) are dropped before this table is asked.
@@ -3443,8 +3488,8 @@
     open: { label: 'Open…', key: 'Ctrl+O', anyShift: true, run: () => openFiles() },
     paste: { label: 'Paste', keyLabel: 'Ctrl+V', inMenus: () => Platform.canReadClipboard, run: () => pasteFromButton() },
     copy: { label: 'Copy', key: 'Ctrl+C', anyShift: true, run: () => copy(false) },
-    cut: { label: 'Cut', key: 'Ctrl+X', anyShift: true, run: () => copy(true) },
-    copyArtboard: { label: 'Copy artboard', keyLabel: 'Ctrl+C', run: () => { state.selected.clear(); state.active = null; state.sel = null; changed(); copy(false); } },
+    cut: { label: 'Cut', key: 'Ctrl+X', anyShift: true, saysLater: true, run: () => copy(true) },
+    copyArtboard: { label: 'Copy artboard', keyLabel: 'Ctrl+C', saysLater: true, run: () => { state.selected.clear(); state.active = null; state.sel = null; changed(); copy(false); } },
     // (in a host, the host's own button (the plugin's Done) ends the session; Ctrl+S still does)
     save: { label: 'Save', key: 'Ctrl+S', inMenus: () => !Host, run: () => save(false) },
     saveAs: { label: 'Save as…', key: 'Ctrl+Shift+S', inMenus: () => !Host, run: () => save(true) },
@@ -3470,7 +3515,7 @@
     toggleVisible: {
       label: () => { const l = activeLayer(); return l && !l.visible ? 'Show' : 'Hide'; },
       enabled: () => !!activeLayer(),
-      run: () => { const l = activeLayer(); pushHistory(); for (const id of state.selected) { const x = getLayer(id); if (x) x.visible = !l.visible; } changed(); },
+      run: () => { const l = activeLayer(); const to = !l.visible; pushHistory(); for (const id of state.selected) { const x = getLayer(id); if (x) x.visible = to; } changed(); say(to ? 'Shown' : 'Hidden'); },
     },
     // Pixel selections. Delete with a selection deletes its pixels, otherwise the selected layers.
     selDelete: { label: 'Delete pixels', key: 'Del', keyIf: () => !!state.sel, run: deleteSelectionPixels },
@@ -3536,6 +3581,14 @@
     };
     return find(shift, false) || (shift ? find(false, true) : null);
   }
+  /** Runs a command. One that changed something without a message of its own (Flip horizontal, Align left)
+   *  has its name read out by screen readers. */
+  function runCommand(c) {
+    const look = () => [edits, state.tool, [...state.selected].join()].join('|');
+    const label = typeof c.label === 'function' ? c.label() : c.label, n = say.count, was = look(), sel = state.sel;
+    c.run();
+    if (!c.saysLater && say.count === n && (look() !== was || state.sel !== sel)) say(label);
+  }
   /** Menu items for showMenu from a list of command ids ('-' is a divider; dividers left at an
    *  end or doubled by a command that isn't offered here are dropped). */
   function menuOf(ids) {
@@ -3544,14 +3597,14 @@
       if (id === '-') { if (items.length && items[items.length - 1] !== '-') items.push('-'); continue; }
       const c = CMDS[id];
       if (c.inMenus && !c.inMenus()) continue;
-      items.push({ label: typeof c.label === 'function' ? c.label() : c.label, key: c.keyLabel || c.key, disabled: !!c.enabled && !c.enabled(), run: c.run });
+      items.push({ label: typeof c.label === 'function' ? c.label() : c.label, key: c.keyLabel || c.key, disabled: !!c.enabled && !c.enabled(), run: () => runCommand(c) });
     }
     if (items[items.length - 1] === '-') items.pop();
     return items;
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-cmd]');
-    if (b && !b.disabled && Object.hasOwn(CMDS, b.dataset.cmd)) { CMDS[b.dataset.cmd].run(); return; }
+    if (b && !b.disabled && Object.hasOwn(CMDS, b.dataset.cmd)) { runCommand(CMDS[b.dataset.cmd]); return; }
     const t = e.target.closest('#tools [data-tool]');
     if (t) setTool(t.dataset.tool);
   });
@@ -3563,6 +3616,7 @@
     scheduleCompact(); // shrink undo memory shortly after edits settle
   }
   function updateChrome() {
+    const held = /** @type {any} */ (document.activeElement); // (see keepFocus)
     $('#btnUndo').disabled = !undoStack.length;
     $('#btnRedo').disabled = !redoStack.length;
     $$('#tools [data-tool]').forEach(b => { const on = b.dataset.tool === state.tool; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
@@ -3599,6 +3653,16 @@
     }
     if (state.sel) $('#selSize').textContent = `${state.sel.w} × ${state.sel.h}`;
     fitOptionsBar(); // after everything above has shown or hidden its controls
+    keepFocus(held);
+  }
+  /** A button that switches itself off or goes away (Undo at the last step, Cut to layer) would drop
+   *  keyboard focus to the top of the page: the canvas takes it. (Not Redo when Undo runs out: one Enter
+   *  too many would redo.) */
+  function keepFocus(held) {
+    if (!held || held === document.body || layersEl.contains(held) || !$('#app').contains(held) || !byKeyboard(held)) return;
+    if (document.activeElement !== held && document.activeElement !== document.body) return; // (already moved on)
+    if (!held.disabled && rendered(held)) return;
+    vc.focus();
   }
 
   /* ---------- number fields with Sketch-style math
@@ -3639,7 +3703,7 @@
     if (e.target.value === 'ratio' && (state.opts.mqW > 100 || state.opts.mqH > 100)) { state.opts.mqW = 16; state.opts.mqH = 9; }
     if (e.target.value === 'size' && state.opts.mqW <= 100 && state.opts.mqH <= 100) { state.opts.mqW = 1200; state.opts.mqH = 630; }
     savePrefs();
-    e.target.blur();
+    letGo(e.target);
     updateChrome();
   });
   for (const k of ['mqW', 'mqH']) {
@@ -3687,7 +3751,7 @@
   $('#abTransparent').addEventListener('change', e => {
     pushHistory();
     state.artboard.bg = e.target.checked ? null : $('#abBg').value;
-    e.target.blur();
+    letGo(e.target);
     changed();
   });
   // Live preview while picking; one undo step when the picker closes.
@@ -3704,7 +3768,7 @@
     state.artboard.bg = bgBefore === undefined ? state.artboard.bg : bgBefore;
     bgBefore = undefined;
     if (state.artboard.bg !== v) { pushHistory(); state.artboard.bg = v; }
-    e.target.blur();
+    letGo(e.target);
     changed();
   });
 
@@ -3789,6 +3853,7 @@
   function thumbFor(canvas) {
     const master = thumbMaster(canvas), t = makeCanvas(master.width, master.height);
     t.className = 'thumb';
+    t.setAttribute('aria-hidden', 'true');
     t.getContext('2d').drawImage(master, 0, 0);
     return t;
   }
@@ -3820,16 +3885,23 @@
   function layerRow(l) {
     let r = rowsById.get(l.id);
     if (!r) {
-      const li = document.createElement('li');
+      const li = document.createElement('div');
       li.dataset.id = l.id;
       li.draggable = true;
       li.tabIndex = 0;
+      // A grid of selectable rows, so screen readers say "selected" and that a row can be picked
+      li.setAttribute('role', 'row');
       const name = document.createElement('span');
       name.className = 'name';
+      name.setAttribute('role', 'gridcell');
+      const eyeCell = document.createElement('span');
+      eyeCell.className = 'eye-cell';
+      eyeCell.setAttribute('role', 'gridcell');
       const eye = document.createElement('button');
       eye.className = 'eye';
       r = { li, name, eye, thumb: null, master: null, text: {} };
-      li.append(name, eye);
+      eyeCell.append(eye);
+      li.append(name, eyeCell);
       rowsById.set(l.id, r);
     }
     const sel = state.selected.has(l.id), set = (k, v, fn) => { if (r.text[k] !== v) { r.text[k] = v; fn(v); } };
@@ -3839,7 +3911,8 @@
     r.li.classList.toggle('active', l.id === state.active);
     r.li.classList.toggle('off', !l.visible);
     set('title', `${l.canvas.width} × ${l.canvas.height} at ${l.x}, ${l.y}`, v => { r.li.title = v; });
-    set('label', l.name + (sel ? ', selected' : '') + (l.visible ? '' : ', hidden'), v => r.li.setAttribute('aria-label', v));
+    set('selected', String(sel), v => r.li.setAttribute('aria-selected', v));
+    set('label', l.name + (l.visible ? '' : ', hidden'), v => r.li.setAttribute('aria-label', v));
     set('name', l.name, v => { r.name.textContent = v; });
     set('eye', l.visible ? 'Hide' : 'Show', v => { r.eye.title = v; r.eye.innerHTML = l.visible ? EYE_ON : EYE_OFF; });
     set('eyeLabel', `${l.visible ? 'Hide' : 'Show'} ${l.name}`, v => r.eye.setAttribute('aria-label', v));
@@ -3859,17 +3932,23 @@
     const fa = document.activeElement, fRow = fa && layersEl.contains(fa) ? fa.closest('.layer') : null;
     const focusId = fRow ? fRow.dataset.id : null, focusEye = !!(fa && fa.classList && fa.classList.contains('eye'));
     const focusByPointer = !!(fa && fa.classList && fa.classList.contains('pointer-focus'));
+    const focusAt = fRow ? [...layersEl.children].indexOf(fRow) : -1;
     if (!state.layers.length) {
       rowsById.clear();
       if (!layersEl.querySelector('.none')) {
         layersEl.textContent = '';
-        const li = document.createElement('li');
+        const li = document.createElement('div');
         li.className = 'none';
         li.textContent = 'No layers yet';
         layersEl.appendChild(li);
+        layersEl.setAttribute('role', 'group'); // (no rows yet; they make it a grid)
+        layersEl.removeAttribute('aria-multiselectable');
       }
+      if (fRow && !focusByPointer) vc.focus();
       return;
     }
+    layersEl.setAttribute('role', 'grid');
+    layersEl.setAttribute('aria-multiselectable', 'true');
     const want = [];
     for (let i = state.layers.length - 1; i >= 0; i--) want.push(layerRow(state.layers[i])); // top first
     const live = new Set(state.layers.map(l => l.id));
@@ -3883,9 +3962,26 @@
       const row = rowsById.get(+focusId), target = row && (focusEye ? row.eye : row.li);
       // (the row keeps how it got focus: a clicked row stays "clicked" after a nudge)
       if (target) { target.focus(); target.classList.toggle('pointer-focus', focusByPointer); }
+      // Its layer is gone (Delete): the row that took its place, so Tab goes on from there
+      else if (!row && !focusByPointer) /** @type {HTMLElement} */ (want[Math.min(focusAt, want.length - 1)]).focus();
     }
   }
   layersEl.setAttribute('aria-label', 'Layers');
+  // On a row or eye button reached with the keyboard, the arrows move between them, as in any grid (screen
+  // readers pass them on there): Up / Down / Home / End to another row, Right to its eye button, Left back.
+  // They don't nudge the layer; Esc leaves the list, and then they do.
+  layersEl.addEventListener('keydown', e => {
+    const t = e.target, row = t.closest && t.closest('.layer');
+    if (!row || renaming || !byKeyboard(t) || e.ctrlKey || e.metaKey || e.altKey || !/^(Arrow|Home$|End$)/.test(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const rows = /** @type {HTMLElement[]} */ ([...layersEl.querySelectorAll('.layer')]), i = rows.indexOf(row), eye = t.classList.contains('eye');
+    const part = (r, onEye) => (onEye ? r.querySelector('.eye') : r);
+    const to = e.key === 'ArrowDown' ? part(rows[Math.min(i + 1, rows.length - 1)], eye)
+      : e.key === 'ArrowUp' ? part(rows[Math.max(i - 1, 0)], eye)
+        : e.key === 'Home' ? part(rows[0], eye) : e.key === 'End' ? part(rows[rows.length - 1], eye)
+          : part(row, e.key === 'ArrowRight');
+    to.focus();
+  });
   layersEl.addEventListener('keydown', e => {
     const li = e.target.classList && e.target.classList.contains('layer') ? e.target : null;
     if (!li || !byKeyboard(li) || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -3938,6 +4034,7 @@
     const input = document.createElement('input');
     input.type = 'text';
     input.value = l.name;
+    input.setAttribute('aria-label', 'Layer name');
     nameEl.textContent = '';
     nameEl.appendChild(input);
     li.draggable = false; // so selecting text in the field doesn't start a row drag

@@ -17,10 +17,10 @@ window.rowsTests = async () => {
     check('rows top first', names() === 'Green Blue Red', names());
     const red = row('Red'), blue = row('Blue');
     pick(layer('Red'));
-    check('selecting a layer keeps its row element, marked selected', row('Red') === red && red.classList.contains('selected') && red.classList.contains('active') && red.getAttribute('aria-label') === 'Red, selected');
-    check('...and the others lose the mark', !blue.classList.contains('selected') && blue.getAttribute('aria-label') === 'Blue');
+    check('selecting a layer keeps its row element, marked selected', row('Red') === red && red.classList.contains('selected') && red.classList.contains('active') && red.getAttribute('aria-label') === 'Red' && red.getAttribute('aria-selected') === 'true');
+    check('...and the others lose the mark', !blue.classList.contains('selected') && blue.getAttribute('aria-label') === 'Blue' && blue.getAttribute('aria-selected') === 'false');
     layer('Red').visible = false; C.changed();
-    check('hiding: same row, eye says Show, label says hidden', row('Red') === red && red.classList.contains('off') && red.querySelector('.eye').getAttribute('aria-label') === 'Show Red' && red.getAttribute('aria-label') === 'Red, selected, hidden');
+    check('hiding: same row, eye says Show, label says hidden', row('Red') === red && red.classList.contains('off') && red.querySelector('.eye').getAttribute('aria-label') === 'Show Red' && red.getAttribute('aria-label') === 'Red, hidden');
     layer('Red').visible = true; C.changed();
     red.querySelector('.eye').click(); await wait(10);
     check('the eye button hides through the same row', !layer('Red').visible && row('Red') === red && red.querySelector('.eye').title === 'Show');
@@ -45,7 +45,7 @@ window.rowsTests = async () => {
     key('F2'); await wait(10);
     input = blue.querySelector('.name input'); input.value = 'Sky';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await wait(10);
-    check('a new name shows in the same row, its labels too', row('Sky') === blue && blue.getAttribute('aria-label') === 'Sky, selected' && blue.querySelector('.eye').getAttribute('aria-label') === 'Hide Sky');
+    check('a new name shows in the same row, its labels too', row('Sky') === blue && blue.getAttribute('aria-label') === 'Sky' && blue.querySelector('.eye').getAttribute('aria-label') === 'Hide Sky');
     key('Delete'); await wait(10);
     check('deleting a layer removes its row only', names() === 'Red Green' && row('Red') === red && !list.contains(blue), names());
     C.undo(); await wait(10);

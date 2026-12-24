@@ -28,7 +28,9 @@
   /** A question in Cutout's dialog style (plugin windows can't show the browser's confirm()). */
   function ask(title, note, yes, no, safeDefault = false) {
     const d = document.createElement('dialog');
-    d.innerHTML = '<form method="dialog" class="dlg"><h2></h2><p class="note"></p><div class="actions"><button value="yes" class="primary"></button><button value="no"></button></div></form>';
+    d.innerHTML = '<form method="dialog" class="dlg"><h2 id="askTitle"></h2><p class="note" id="askNote"></p><div class="actions"><button value="yes" class="primary"></button><button value="no"></button></div></form>';
+    d.setAttribute('aria-labelledby', 'askTitle');
+    d.setAttribute('aria-describedby', 'askNote');
     d.querySelector('h2').textContent = title;
     d.querySelector('.note').textContent = note;
     d.querySelector('[value=yes]').textContent = yes;
@@ -45,10 +47,10 @@
   // Double-clicking Cutout's top bar fills the Figma window, and again puts the window back
   // (Figma's own title bar above it isn't the plugin's, so it can't take the double-click)
   $('.topbar').addEventListener('dblclick', e => {
-    if (e.target.closest('button, input, select')) return;
-    // (outerWidth/outerHeight: the whole Figma window, which the plugin window may cover)
-    send({ type: 'maximize', w: innerWidth, h: innerHeight, ow: outerWidth, oh: outerHeight });
+    if (!e.target.closest('button, input, select')) maximize();
   });
+  // (outerWidth/outerHeight: the whole Figma window, which the plugin window may cover)
+  function maximize() { send({ type: 'maximize', w: innerWidth, h: innerHeight, ow: outerWidth, oh: outerHeight }); }
 
   /* Colors follow the Figma file's color profile (File → Color profile): Figma uses an image's
    * pixel numbers as they are, in the file's space, and never its embedded profile. So images are read
@@ -385,11 +387,36 @@
   /* ---------- resizing the window from any edge or corner (Figma's plugin windows have none);
    * moves the window too when the left or top edge is dragged (code.js). Same minimum there. */
   const MIN_W = 640, MIN_H = 420;
+  /** The corner from the keyboard (Tab): arrows change the size, Shift in bigger steps, Enter fills the
+   *  Figma window or goes back, as a double-click on the top bar does. */
+  function keySize(el) {
+    el.removeAttribute('aria-hidden');
+    el.tabIndex = 0;
+    el.setAttribute('role', 'slider'); // (the role whose arrow keys screen readers pass on)
+    el.setAttribute('aria-label', 'Window size. Arrow keys resize, Enter maximizes');
+    const tell = () => {
+      el.setAttribute('aria-valuemin', String(MIN_W));
+      el.setAttribute('aria-valuemax', String(Math.max(MIN_W, outerWidth, innerWidth)));
+      el.setAttribute('aria-valuenow', String(innerWidth));
+      el.setAttribute('aria-valuetext', `${innerWidth} × ${innerHeight}`);
+    };
+    tell();
+    window.addEventListener('resize', tell);
+    el.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const n = e.shiftKey ? 100 : 20;
+      const by = { ArrowRight: [n, 0], ArrowLeft: [-n, 0], ArrowDown: [0, n], ArrowUp: [0, -n] }[e.key];
+      if (!by && e.key !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation(); // (not a nudge for the layer)
+      if (by) send({ type: 'resize', w: Math.max(MIN_W, innerWidth + by[0]), h: Math.max(MIN_H, innerHeight + by[1]), begin: true, end: true });
+      else maximize();
+    });
+  }
   for (const edge of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
     const el = document.createElement('div');
     el.className = 'edge ' + edge;
     el.setAttribute('aria-hidden', 'true');
-    if (edge === 'se') el.title = 'Drag to resize';
+    if (edge === 'se') { el.title = 'Drag to resize'; keySize(el); }
     document.body.appendChild(el);
     let d = null, queued = null;
     const size = e => {

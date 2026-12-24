@@ -2,9 +2,10 @@
   --bg: #f5f5f5;
   --panel: #ffffff;
   --border: #e3e3e3;
-  --control-border: #c4c4c4;
+  --control-border: #868686; /* fields and checkboxes: 3:1 on the bars */
   --text: #1e1e1e;
-  --muted: #737373;
+  --muted: #6a6a6a; /* 4.5:1 also on Windows' and the Mac's translucent bars */
+  --stage-label: #555555; /* the artboard's name, on the gray around it */
   --hover: #f0f0f0;
   --pressed: #e4e4e4;
   /* --accent: fills with white text (Save, dialog buttons, menu highlight, active tool): 4.6:1.
@@ -29,9 +30,10 @@
   --bg: #1e1e1e;
   --panel: #2b2b2b;
   --border: #3b3b3b;
-  --control-border: #5c5c5c;
+  --control-border: #7d7d7d;
   --text: #ececec;
   --muted: #9a9a9a;
+  --stage-label: #9a9a9a;
   --hover: #363636;
   --pressed: #424242;
   --accent-line: #6cb4ff;
@@ -57,6 +59,7 @@ body {
 
 #app {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the window, whatever the top bar holds */
   grid-template-rows: 44px 36px 1fr var(--status-h);
   height: 100vh;
 }
@@ -83,7 +86,7 @@ button:hover:not(:disabled) { background: var(--hover); }
 button:active:not(:disabled) { background: var(--pressed); }
 button:disabled { opacity: 0.35; }
 button.primary { background: var(--accent); color: var(--accent-text); }
-button.primary:hover:not(:disabled) { background: #0b8ae6; }
+button.primary:hover:not(:disabled) { background: #0065cb; } /* darker: white text stays 5.6:1 */
 button.icon { width: 28px; padding: 0; display: inline-grid; place-items: center; }
 button.small { height: 22px; padding: 0 6px; }
 button.icon.small { width: 22px; padding: 0; } /* .small's side padding was pushing icons off-center */
@@ -94,7 +97,7 @@ input[type="number"], input[type="text"] {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   height: 24px;
   padding: 0 6px;
@@ -106,7 +109,7 @@ select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   height: 24px;
   padding: 0 4px;
@@ -292,6 +295,8 @@ label.check input { margin: 0; }
 /* Segmented control (selection mode). */
 .seg { display: inline-flex; gap: 1px; padding: 1px; border: 1px solid var(--border); border-radius: 6px; }
 .optionsbar .seg button { width: 28px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 4px; color: var(--muted); }
+/* "On" is an outline as well as a tint, so it doesn't rest on color alone */
+.optionsbar .seg button.on, .lock.on { box-shadow: inset 0 0 0 1px var(--accent-line); }
 .optionsbar .seg button.on { background: var(--accent-soft); color: var(--accent-line); }
 .seg svg { width: 15px; height: 15px; stroke-width: 1.2; }
 .lock { color: var(--muted); }
@@ -399,7 +404,7 @@ body.panel-resizing, body.panel-resizing * { cursor: ew-resize !important; user-
   background: var(--panel);
   border-left: 1px solid var(--border);
 }
-.layers { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; }
+.layers { padding: 4px; overflow: auto; flex: 1; }
 .layer {
   display: flex;
   align-items: center;
@@ -412,12 +417,14 @@ body.panel-resizing, body.panel-resizing * { cursor: ew-resize !important; user-
 .layer:hover { background: var(--hover); }
 .layer.selected { background: var(--accent-soft); }
 .layer.active { border-color: var(--accent-line); }
-.layer.off .thumb, .layer.off .name { opacity: 0.4; }
+.layer.off .thumb { opacity: 0.4; }
+.layer.off .name { color: var(--muted); }
 .layer.drop-above { box-shadow: inset 0 2px 0 var(--accent-line); }
 .layer.drop-below { box-shadow: inset 0 -2px 0 var(--accent-line); }
 .layer .thumb { width: 30px; height: 30px; border-radius: 3px; border: 1px solid var(--border); flex: none; }
 .layer .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer .name input { width: 100%; }
+.eye-cell { flex: none; }
 .layer .eye { width: 24px; height: 24px; padding: 0; display: grid; place-items: center; color: var(--muted); opacity: 0; }
 .layer:hover .eye, .layer.off .eye { opacity: 1; }
 .layers .none { color: var(--muted); padding: 16px 8px; text-align: center; }
@@ -519,6 +526,7 @@ button:focus-visible, select:focus-visible, input[type="range"]:focus-visible, .
 }
 #view:focus-visible { outline-offset: -2px; }
 .swatch:focus-within { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.dlg h2:focus { outline: none; } /* an update dialog's title takes focus so no button does; it isn't a control */
 .menu-item:focus-visible { outline: none; background: var(--accent); color: var(--accent-text); }
 .menu-item:focus-visible .menu-key { color: var(--accent-text); }
 .layer .eye:focus-visible, .layer:focus-within .eye { opacity: 1; }
@@ -531,3 +539,42 @@ button:focus-visible, select:focus-visible, input[type="range"]:focus-visible, .
 /* a control focused by a click keeps no ring, even after a key press (app.js marks it) */
 .pointer-focus:focus-visible { outline: none; }
 #view.pointer-focus:focus-visible { outline: none; }
+
+/* ---------- small windows (the browser at 400% zoom: 320 × 256) */
+@media (max-width: 480px) {
+  .topbar { gap: 0; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+  .topbar button { padding: 0 6px; flex: none; }
+  .topbar button.icon { width: 26px; padding: 0; }
+  .topbar .sep { margin: 0 3px; flex: none; }
+  .brand { margin-right: 0; }
+  .main { grid-template-columns: 44px minmax(0, 1fr) min(var(--layers-w, 232px), 40vw); }
+  .panel-resize { display: none; } /* (the width follows the window here) */
+  .dlg { min-width: 0; }
+}
+@media (max-height: 419px) { /* (under the Figma plugin window's smallest height) */
+  .toolbar { gap: 2px; padding: 4px 0; overflow-y: auto; scrollbar-width: none; }
+  .toolbar button { width: 32px; height: 32px; flex: none; }
+}
+
+/* ---------- contrast themes (Windows) and forced colors
+ * The system replaces every background, so what's on, selected or focused is drawn with its own highlight pair. */
+@media (forced-colors: active) {
+  .toolbar button.active, .optionsbar .seg button.on, .lock.on, .layer.selected,
+  .menu-item:hover:not(:disabled), [data-titlebar] .menu-item:hover:not(:disabled),
+  .menu-item:focus-visible, [data-titlebar] .menu-item:focus-visible {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .layer.selected .name, .layer.selected .eye, .menu-item:hover:not(:disabled) :is(.check, .menu-key), .menu-item:focus-visible :is(.check, .menu-key) { color: HighlightText !important; }
+  .layer.selected .eye { background: transparent; border-color: transparent; }
+  .layer.selected .name input { color: FieldText; background: Field; }
+  .layer.active { border-color: ButtonText; }
+  .layer.selected.active { outline: 1px dashed HighlightText; outline-offset: -3px; }
+  .layer:focus-visible { outline: 2px solid ButtonText; outline-offset: 1px; }
+  .layer.drop-above { border-top: 2px solid Highlight; }
+  .layer.drop-below { border-bottom: 2px solid Highlight; }
+  .panel-resize::after { background: Highlight; }
+  input[type="checkbox"], input[type="radio"] { appearance: auto; -webkit-appearance: auto; } /* the system's own marks */
+  button:disabled { opacity: 1; color: GrayText; }
+}

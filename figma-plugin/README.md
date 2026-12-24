@@ -20,7 +20,8 @@ It isn't published yet. To try it, build it and load it in Figma desktop as a de
   its own pixels, so edits keep them all. Cutout's **Original size** then marks it, and Done puts it
   back to 100% in Figma, one image pixel per Figma pixel (its image isn't uploaded again unless edited).
 - `src/host-pre.js` (before `app.js`) and `src/host.js`, `src/host.css` (after it) connect Cutout's
-  window to Figma: Done and Cancel, resizing and maximizing the window, colors in the file's color
+  window to Figma: Done and Cancel, resizing and maximizing the window (from the keyboard: Tab to the
+  bottom right corner, arrow keys resize, Enter maximizes or goes back), colors in the file's color
   profile (sRGB or Display P3, with an image's numbers kept exactly), and the question before scaling
   anything down to Figma's 4096 px limit.
 - It runs in FigJam too, by the same rule (fix a pasted screenshot on a board: hide details with Smart

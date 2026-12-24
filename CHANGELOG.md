@@ -2,6 +2,19 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Sliders, lists, and checkboxes reached with Tab keep focus when you change them. Before, a second arrow press moved the layer.
+- Screen readers now hear results you could only see: a finished Smart fill, deleted layers and pixels, undo and redo, where the arrow keys moved a layer, and commands such as Align left.
+- Screen readers also hear the group a menu choice belongs to, the names of all dialogs and the layer name field, and that layers can be selected.
+- Windows: with a contrast theme on, the tool, layer, and selection mode in use are now clearly marked.
+- Easier to see: hidden layers' names, gray labels, field and checkbox edges, and which selection mode and proportions lock are on. Blue buttons get darker, not lighter, under the mouse.
+- In the Layers panel, the arrow keys move between rows you reached with Tab. Press Esc to go back to nudging the layer.
+- After you delete a layer with the keyboard, focus stays in the Layers panel, and after the last undo it goes to the canvas, instead of back to the top.
+- Hide and Show now treat all the selected layers alike.
+- A stray Space or Enter no longer accepts an update. <!-- download -->
+- In the browser at 400% zoom, every button can be reached.
+
 ## 2.3.6 (2026-12-18)
 
 - Mac: after you close Cutout's window, Window → Cutout opens it again.

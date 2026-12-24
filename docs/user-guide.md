@@ -430,10 +430,11 @@ The canvas needs a pointer for drawing selections and moving things by hand, but
 
 - **Tab** moves through the top bar, the options bar, the canvas and the Layers panel; a blue ring shows where you are. Space or Enter presses a button; the arrow keys change a list or a slider; Esc leaves the control.
 - **Menus** (the Cutout menu, More, and the right-click menus) work with the arrow keys, Enter and Esc. **Control+Return** opens the canvas's right-click menu for what is selected: the pixel selection, the selected layer, or the artboard. On Windows the **Menu key** or **Shift+F10** does the same with the canvas focused.
-- **Layers panel**: Tab to a row and press Enter or Space to select it (Shift+Enter adds it to the selection). Each row has its eye button right after it. Before the rows, Tab reaches the panel's edge: the Left and Right arrows make the panel wider or narrower (Shift for bigger steps), Home and End go to the narrowest and widest, and Enter goes back to the default width.
+- **Layers panel**: Tab to a row and press Enter or Space to select it (Shift+Enter adds it to the selection). Up and Down move between the rows, Right goes to a row's eye button, and Left goes back. Esc leaves the list; then the arrow keys nudge the selected layer. Before the rows, Tab reaches the panel's edge: the Left and Right arrows make the panel wider or narrower (Shift for bigger steps), Home and End go to the narrowest and widest, and Enter goes back to the default width.
 - **All the shortcuts** in this guide work as before, including the arrow keys for nudging and Ctrl+arrow for growing a selection.
 - **Scaling without a mouse**: the handles need a pointer, but typing in W or H scales the selected layer, or several selected layers together.
-- **Screen readers** hear each control's name and state (which tool is chosen, whether a lock is on, which layers are selected) and every message Cutout shows, such as "Copied" or "Selection is empty".
+- **Screen readers** hear each control's name and state (which tool is chosen, whether a lock is on, which layers are selected) and every message Cutout shows, such as "Copied" or "Selection is empty". They also hear results you would otherwise only see, such as "Smart fill done", "Deleted Layer 2", "Undone", or where the arrow keys moved a layer.
+- **Contrast themes** (Windows): the tool, layer, and selection mode in use are filled with the theme's highlight color.
 - **Reduce motion**: when your system asks for less motion, the selection's marching ants stand still and the panels don't animate.
 
 Clicking with the mouse works as it always has: a clicked layer row doesn't change what Space, the arrow keys or Esc do.

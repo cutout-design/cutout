@@ -59,8 +59,8 @@ export default async function a11yTests({ send, ev, wait }) {
   await key('Tab', 0); await key('Tab', 8); // nudge focus-visible on via the keyboard, back to the row
   const rowF = await focused();
   await key('Enter');
-  st = await ev(`JSON.stringify({ sel: [...window.Cutout.state.selected].length, active: window.Cutout.state.active, f: document.activeElement.className, label: document.activeElement.getAttribute('aria-label') })`); o = JSON.parse(st);
-  check('Enter on a focused layer row selects it, focus stays on the row', o.sel === 1 && /layer/.test(o.f) && /selected/.test(o.label), rowF + ' ' + st);
+  st = await ev(`JSON.stringify({ sel: [...window.Cutout.state.selected].length, active: window.Cutout.state.active, f: document.activeElement.className, label: document.activeElement.getAttribute('aria-selected') })`); o = JSON.parse(st);
+  check('Enter on a focused layer row selects it, focus stays on the row', o.sel === 1 && /layer/.test(o.f) && o.label === 'true', rowF + ' ' + st);
   await key('Tab'); await key('Tab'); await key('Enter', 8);
   st = await ev(`JSON.stringify({ sel: [...window.Cutout.state.selected].length })`);
   check('Shift+Enter on another row adds it', JSON.parse(st).sel === 2, st);
@@ -292,7 +292,7 @@ export default async function a11yTests({ send, ev, wait }) {
   const wandMore = await ev(`!!document.querySelector('#selMore').getClientRects().length && !document.querySelector('#barMore').getClientRects().length`);
   check('720 px, Wand with a selection: every control fits, with one More', wandBar.fold && wandBar.over <= 0 && !wandBar.cut.length && wandMore, JSON.stringify(wandBar));
   await ev(`document.querySelector('#selMore').focus()`); await key('Enter'); await wait(60);
-  st = await ev(`JSON.stringify([...document.querySelectorAll('#menu > *')].map(e => e.classList.contains('menu-sep') ? '-' : e.classList.contains('menu-heading') ? '[' + e.textContent + ']' : e.getAttribute('role') + ':' + e.getAttribute('aria-label') + (e.getAttribute('aria-checked') === 'true' ? ' ✓' : '')))`);
+  st = await ev(`JSON.stringify([...document.querySelectorAll('#menu :is(.menu-sep, .menu-heading, .menu-item)')].map(e => e.classList.contains('menu-sep') ? '-' : e.classList.contains('menu-heading') ? '[' + e.textContent + ']' : e.getAttribute('role') + ':' + e.getAttribute('aria-label') + (e.getAttribute('aria-checked') === 'true' ? ' ✓' : '')))`);
   const wm = JSON.parse(st), d0 = await ev(`window.Cutout.state.opts.defringe`);
   check('...its More starts with Edge cleanup as choices, then the selection actions, then its usual commands',
     wm[0] === '[Edge cleanup]' && wm.filter(s => s.startsWith('menuitemradio:')).length >= 5 && wm.some(s => /Copy to new layer/.test(s)) && wm.indexOf('-') > 0 && wm.some(s => /Invert selection/.test(s)) && wm[wm.length - 1].includes('Deselect'), st);
@@ -304,6 +304,109 @@ export default async function a11yTests({ send, ev, wait }) {
   await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
   await ev(`(() => { const C = window.Cutout, S = C.state, o = window.__optsSaved; S.layers.length = 0; S.layers.push(...o.layers); S.opts.theme = o.theme; C.applyTheme();
     S.selected.clear(); S.active = null; C.changed(); document.activeElement.blur(); delete window.__optsSaved; })()`);
+  // 9e. Settings reached with Tab keep focus, so a second arrow press changes them again and never moves the layer
+  await ev(`(() => { const C = window.Cutout, S = C.state; window.__optsSaved = JSON.stringify(S.opts); window.__layersSaved = [...S.layers]; S.layers.length = 0;
+    const k = C.makeCanvas(60, 60), g = C.ctx2d(k); g.fillStyle = '#c00'; g.fillRect(0, 0, 60, 60);
+    C.addImageLayer(k, 'One', { x: 10, y: 10 }); C.addImageLayer(k, 'Two', { x: 90, y: 10 }); C.addImageLayer(k, 'Three', { x: 170, y: 10 }); })()`);
+  const spoken = () => ev(`document.querySelector('#announce').textContent`);
+  for (const [tool, id] of [['wand', 'wandTol'], ['wand', 'defringe'], ['wand', 'wandContig'], ['bucket', 'bucketFill'], ['bucket', 'fillTol'], ['bucket', 'fillContig'], ['eraser', 'eraserSize'], ['marquee', 'mqStyle'], ['marquee', 'selFill']]) {
+    await ev(`(() => { const C = window.Cutout, S = C.state; S.sel = '${id}' === 'selFill' ? { x: 0, y: 0, w: 20, h: 20, mask: new Uint8Array(400).fill(1) } : null; C.setTool('${tool}'); C.changed(); const el = document.querySelector('#${id}'); if (el.tagName === 'SELECT') { el.selectedIndex = 0; el.dispatchEvent(new Event('change', { bubbles: true })); } el.focus(); el.classList.remove('pointer-focus'); })()`);
+    const look = () => ev(`(() => { const el = document.querySelector('#${id}'), l = window.Cutout.state.layers; return JSON.stringify({ v: el.type === 'checkbox' ? el.checked : el.value, x: l.map(q => q.x + ',' + q.y).join(' '), f: document.activeElement === el }); })()`).then(JSON.parse);
+    const k = /Contig/.test(id) ? ' ' : id === 'defringe' || id === 'mqStyle' || /Fill$/.test(id) ? 'ArrowDown' : 'ArrowRight';
+    const was = await look(); await key(k); const one = await look(); await key(id === 'bucketFill' || id === 'selFill' ? 'ArrowUp' : k); const two = await look();
+    check(`${id}: two key presses change it twice, focus stays, the layers don't move`, one.v !== was.v && two.v !== one.v && two.f && two.x === was.x, JSON.stringify([was, one, two]));
+  }
+  // ...and one changed with the mouse gives the arrows back to the layer
+  await ev(`(() => { const C = window.Cutout; C.state.sel = null; C.setTool('wand'); C.changed(); document.activeElement.blur(); })()`);
+  o = JSON.parse(await ev(`JSON.stringify((r => ({ x: r.left + r.width * 0.7, y: r.top + r.height / 2 }))(document.querySelector('#wandTol').getBoundingClientRect()))`));
+  await click(o.x, o.y);
+  check('a slider moved with the mouse gives focus back to the canvas', (await focused()) === 'body', await focused());
+  // 9f. Results you can see are also said: nudge, delete, undo, a command without a message of its own
+  await ev(`(() => { const C = window.Cutout; C.setTool('pointer'); C.state.selected = new Set([C.state.layers[2].id]); C.state.active = C.state.layers[2].id; C.changed(); })()`);
+  await key('ArrowRight'); await wait(600);
+  check('the arrow keys say where the layer is', /^X \d+, Y \d+$/.test(await spoken()), await spoken());
+  await ev(`document.querySelector('[data-align=left]').click()`); await wait(120);
+  check('Align left is said', (await spoken()) === 'Align left', await spoken());
+  // Delete from a row: said, and focus goes to the row that took its place
+  await ev(`(() => { const li = document.querySelector('#layers .layer'); li.focus(); li.classList.remove('pointer-focus'); })()`);
+  await key('Delete'); await wait(100);
+  st = await ev(`document.activeElement.getAttribute('aria-label')`);
+  check('deleting a layer from its row says so and keeps focus in the list', (await spoken()) === 'Deleted Three' && st === 'Two', (await spoken()) + ' / focus ' + st);
+  // Arrows on a row reached with the keyboard move between rows and eye buttons, never the layer
+  const spots = () => ev(`window.Cutout.state.layers.map(l => l.x + ',' + l.y).join(' ')`), at = () => ev(`document.activeElement.getAttribute('aria-label')`);
+  const s0 = await spots(), went = [];
+  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'End', 'Home']) { await key(k); went.push(await at()); }
+  check('arrows on a row go to other rows and eye buttons, and move no layer', went.join() === 'One,One,Hide One,Hide Two,Two,One,Two' && (await spots()) === s0, went.join() + ' ' + await spots());
+  await ev(`(() => { const S = window.Cutout.state; S.selected = new Set([S.layers[0].id]); S.active = S.layers[0].id; window.Cutout.changed(); })()`);
+  await key('Escape'); await key('ArrowRight');
+  check('...and after Esc they nudge the selected layer again', (await spots()) !== s0 && (await focused()) === 'body', await spots());
+  // Hide with the active layer first of several: all of them hide
+  st = await ev(`(() => { const C = window.Cutout, S = C.state; S.selected = new Set(S.layers.map(l => l.id)); S.active = S.layers[0].id; C.changed();
+    document.querySelector('#view').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: -1 })); [...document.querySelectorAll('#menu .menu-item')].find(b => b.getAttribute('aria-label') === 'Hide').click();
+    const v = S.layers.map(l => l.visible).join(); document.querySelector('#btnUndo').click(); return v; })()`);
+  check('Hide hides every selected layer', st === 'false,false', st);
+  // Undo until it switches itself off: the canvas gets focus
+  // (earlier suites leave a long history: undo it all, then bring three steps back)
+  await ev(`(() => { const u = document.querySelector('#btnUndo'), r = document.querySelector('#btnRedo'); for (let i = 0; i < 2000 && !u.disabled; i++) u.click(); for (let i = 0; i < 3; i++) r.click(); u.focus(); })()`);
+  let undos = 0; while (undos < 60 && !(await ev(`document.querySelector('#btnUndo').disabled`))) { await key('Enter'); undos++; }
+  await wait(100);
+  check('Undo says so, and hands focus to the canvas when it runs out (not to Redo)', (await spoken()) === 'Undone' && /^#view/.test(await focused()), undos + ' undos, ' + (await spoken()) + ', ' + await focused());
+  // Smart fill and Delete on a selection
+  await ev(`(() => { const C = window.Cutout, S = C.state; S.layers.length = 0; const k = C.makeCanvas(100, 100), g = C.ctx2d(k); g.fillStyle = '#0a0'; g.fillRect(0, 0, 100, 100); C.addImageLayer(k, 'Green'); S.artboard.w = S.artboard.h = 100; S.sel = { x: 40, y: 40, w: 20, h: 20, mask: new Uint8Array(400).fill(1) }; C.changed(); document.activeElement.blur(); C.fillSelection ? C.fillSelection('smart') : document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', shiftKey: true, bubbles: true })); })()`);
+  for (let i = 0; i < 50 && (await spoken()) !== 'Smart fill done'; i++) await wait(100);
+  check('Smart fill says when it is done', (await spoken()) === 'Smart fill done', await spoken());
+  await key('Delete'); await wait(100);
+  check('deleting pixels is said', (await spoken()) === 'Pixels deleted', await spoken());
+  // Cut's own message comes once the clipboard has it: its name isn't said first as well
+  st = await ev(`(async () => { const C = window.Cutout, S = C.state, a = document.querySelector('#announce'), seen = []; S.sel = null; S.selected = new Set([S.layers[0].id]); S.active = S.layers[0].id; C.changed();
+    const mo = new MutationObserver(() => { if (a.textContent) seen.push(a.textContent); }); mo.observe(a, { childList: true, characterData: true, subtree: true });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', ctrlKey: true, bubbles: true, cancelable: true }));
+    for (let i = 0; i < 60 && !seen.length; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 200)); mo.disconnect(); document.querySelector('#btnUndo').click(); return JSON.stringify(seen); })()`);
+  check('Cut is said once, by its own message', JSON.parse(st).length === 1 && /^Cut ./.test(JSON.parse(st)[0]), st);
+  // 9g. Names: menu headings group their choices, dialogs, the rename field, rows
+  await ev(`document.querySelector('#appMenu').click()`);
+  st = await ev(`JSON.stringify([...document.querySelectorAll('#menu [role=group]')].map(q => q.getAttribute('aria-label') + ':' + [...q.querySelectorAll('.menu-item')].map(b => b.getAttribute('aria-label'))))`);
+  check('menu choices sit in a group named by their heading, commands outside it', /"Theme:System,Light,Dark"/.test(st) && !/About/.test(st), st);
+  await ev(`document.querySelector('#appMenu').click()`);
+  st = await ev(`JSON.stringify([...document.querySelectorAll('dialog')].filter(d => !document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim()).map(d => d.id))`);
+  check('every dialog has a name', st === '[]', st);
+  for (const id of ['dlgUpdate', 'dlgUpdateReady']) {
+    await ev(`document.querySelector('#${id}').showModal()`); await key(' '); await key('Enter');
+    st = await ev(`document.querySelector('#${id}').open + ' ' + document.activeElement.tagName`);
+    await key('Tab'); const first = await ev(`document.activeElement.className`);
+    await ev(`document.querySelector('#${id}').close()`);
+    check(`${id}: a stray Space or Enter presses nothing, Tab reaches the main button`, st === 'true H2' && first === 'primary', st + ', ' + first);
+  }
+  await ev(`(() => { const C = window.Cutout; C.state.sel = null; C.state.selected = new Set([C.state.layers[0].id]); C.state.active = C.state.layers[0].id; C.changed(); document.activeElement.blur(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', code: 'F2', bubbles: true })); })()`);
+  st = await ev(`document.activeElement.getAttribute('aria-label')`); await key('Escape');
+  check('the rename field has a name', st === 'Layer name', st);
+  st = await ev(`(() => { const u = document.querySelector('#layers'), li = u.querySelector('.layer'); return [u.getAttribute('role'), li.getAttribute('role'), li.getAttribute('aria-selected'), [...li.querySelectorAll('[role=gridcell]')].length].join(); })()`);
+  check('layers are a grid of rows that say selected', st === 'grid,row,true,2', st);
+  // 9g2. Contrast of the quieter parts: labels, hidden layers, the artboard's name, field and checkbox edges, blue on hover
+  st = await ev(`(() => { const C = window.Cutout, root = document.documentElement, was = root.dataset.theme, out = {};
+    const lum = c => { const [r, g, b] = c.match(/[\\d.]+/g).map(Number).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const p = document.body.appendChild(document.createElement('i')), rgb = v => { p.style.color = v; return getComputedStyle(p).color; };
+    const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2); };
+    for (const t of ['light', 'dark']) { root.dataset.theme = t; const stage = t === 'light' ? '#d2dcea' : '#181818', bar = t === 'light' ? '#f0f3f5' : '#2b2b2b'; // (light: as measured on Mica)
+      out[t] = { label: ratio('var(--muted)', bar), artboard: Math.min(ratio('var(--stage-label)', stage), t === 'light' ? ratio('var(--stage-label)', '#e6e6e6') : 21), edge: ratio('var(--control-border)', t === 'light' ? '#ffffff' : bar) }; }
+    root.dataset.theme = was; p.remove(); return JSON.stringify(out); })()`); o = JSON.parse(st);
+  check('labels and the artboard name are 4.5:1, field and checkbox edges 3:1, in both themes', ['light', 'dark'].every(t => o[t].label >= 4.5 && o[t].artboard >= 4.5 && o[t].edge >= 3), st);
+  // 9h. Contrast themes: what is on has another background than what isn't
+  for (const scheme of ['light', 'dark']) {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: scheme }] }); await wait(100);
+    st = await ev(`(() => { const C = window.Cutout, bg = s => getComputedStyle(document.querySelector(s)).backgroundColor, out = {}; C.setTool('wand');
+      out.tool = bg('#tools .active') !== bg('#tools button:not(.active)'); out.mode = bg('#selModeSeg .on') !== bg('#selModeSeg button:not(.on)');
+      C.setTool('pointer'); C.changed(); out.row = bg('.layer.selected') !== bg('.panel'); out.check = getComputedStyle(document.querySelector('#wandContig')).appearance; return JSON.stringify(out); })()`); o = JSON.parse(st);
+    check(`contrast theme (${scheme}): the tool, the mode and the layer that are on stand out`, o.tool && o.mode && o.row && o.check === 'auto', st);
+  }
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  // 9i. 400% zoom (320 × 256): nothing is cut off
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 256, deviceScaleFactor: 1, mobile: false }); await wait(300);
+  st = await ev(`JSON.stringify([...document.querySelectorAll('.topbar button, .layer .eye, .statusbar button, #menu')].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5); }).map(b => b.id || b.title || b.textContent.trim()))`);
+  const eraser = await ev(`(() => { const b = document.querySelector('[data-tool=eraser]'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), t = document.querySelector('.toolbar').getBoundingClientRect(); return r.bottom <= t.bottom + 0.5 && r.top >= t.top - 0.5 && innerWidth === 320; })()`);
+  check('320 × 256: the top bar, the eye buttons and the zoom fit; Eraser can be reached', st === '[]' && eraser, st + ' eraser ' + eraser);
+  await send('Emulation.clearDeviceMetricsOverride'); await wait(250);
+  await ev(`(() => { const C = window.Cutout, S = C.state; Object.assign(S.opts, JSON.parse(window.__optsSaved)); S.layers.length = 0; S.layers.push(...window.__layersSaved); S.sel = null; S.selected.clear(); S.active = null; C.setTool('pointer'); C.changed(); document.activeElement.blur(); delete window.__optsSaved; delete window.__layersSaved; })()`);
   // 10. Reduced motion
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await wait(100);
   const td = await ev(`getComputedStyle(document.querySelector('#toast')).transitionDuration`);

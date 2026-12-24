@@ -10,4 +10,5 @@
 .edge.sw { left: 0; bottom: 0; cursor: nesw-resize; }
 .edge.se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0.6;
   background: linear-gradient(135deg, transparent 0 55%, var(--muted) 55% 60%, transparent 60% 72%, var(--muted) 72% 77%, transparent 77%); }
-.edge.se:hover { opacity: 1; }
+.edge.se:hover, .edge.se:focus-visible { opacity: 1; }
+.edge.se:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
