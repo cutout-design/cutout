@@ -39,8 +39,8 @@ const theme = between(site, '  // Light / dark switch', '  })();');
 // Text styles shared by the guide, the privacy page and the support page
 const docStyle = `  .doc { max-width: 72ch; }
   .doc h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 20px; }
-  .doc h2 { font-size: 26px; letter-spacing: -.01em; margin: 56px 0 14px; scroll-margin-top: 88px; }
-  .doc h3 { font-size: 19px; margin: 32px 0 10px; scroll-margin-top: 88px; }
+  .doc h2 { font-size: 26px; letter-spacing: -.01em; margin: 56px 0 14px; }
+  .doc h3 { font-size: 19px; margin: 32px 0 10px; }
   .doc p, .doc li { color: var(--text); }
   .doc a { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
   .doc a:hover { text-decoration-color: currentColor; }
@@ -134,7 +134,7 @@ ${style.replace('</style>', `
   .guide nav.toc ol { list-style: none; margin: 0; padding: 0; }
   .guide nav.toc a { display: block; padding: 4px 0; color: var(--muted); text-decoration: none; }
   .guide nav.toc a:hover { color: var(--text); text-decoration: none; }
-  .guide nav.toc a.here { color: var(--link); }
+  .guide nav.toc a[aria-current] { color: var(--link); font-weight: 600; }
 ${docStyle}
   .doc img, .doc .doc-anim { border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); margin: 8px 0; }
   .doc .doc-anim { overflow: hidden; }
@@ -169,7 +169,7 @@ ${theme}
   // Contents: mark the section being read
   (() => {
     const links = [...document.querySelectorAll('nav.toc a')], heads = links.map(a => document.getElementById(a.hash.slice(1)));
-    const mark = () => { let i = 0; heads.forEach((h, k) => { if (h && h.getBoundingClientRect().top < 120) i = k; }); if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { /* at the bottom the last sections can't reach the top: mark the one clicked if it shows, else the last */ const k = links.findIndex(a => a.hash === location.hash), r = heads[k]?.getBoundingClientRect(); i = r && r.top >= 0 && r.top < innerHeight ? k : links.length - 1; } links.forEach((a, k) => a.classList.toggle('here', k === i)); };
+    const mark = () => { let i = 0; heads.forEach((h, k) => { if (h && h.getBoundingClientRect().top < 120) i = k; }); if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { /* at the bottom the last sections can't reach the top: mark the one clicked if it shows, else the last */ const k = links.findIndex(a => a.hash === location.hash), r = heads[k]?.getBoundingClientRect(); i = r && r.top >= 0 && r.top < innerHeight ? k : links.length - 1; } links.forEach((a, k) => { if (k === i) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); }); };
     addEventListener('scroll', mark, { passive: true }); addEventListener('hashchange', mark); /* a click near the bottom may not scroll */ mark();
   })();
 </script>

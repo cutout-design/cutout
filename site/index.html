@@ -44,7 +44,7 @@
   .theme-btn svg { width: 18px; height: 18px; }
   .nav .wrap > .theme-btn { margin-right: -16px; } /* 8 px from Download: the two buttons are one pair */
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; } /* the sticky header plus a gap, so it never covers the focused control */
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
   button { font-family: inherit; line-height: inherit; } /* buttons keep the browser's own font (Arial on Windows) and line height otherwise */
   a { color: var(--link); text-decoration: none; }
@@ -127,7 +127,7 @@
   .demo p { margin: 0; color: var(--muted); font-size: 15px; }
   .steps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .steps span { font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--bg-soft); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; }
-  section[id] { scroll-margin-top: 68px; }
+  section[id] { scroll-margin-top: -20px; } /* sections have their own top padding: start right at the header */
 
   /* features */
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
@@ -146,6 +146,7 @@
      doesn't, which left the digit up to a pixel low at 150 % scaling. y 18.5: center 14 + half the cap height (10 px), raised half a pixel to look centered (checked at 150 %). */
   .flow .n svg { display: block; width: 28px; height: 28px; }
   .flow .n text { fill: #fff; font: 700 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-anchor: middle; }
+  @media (forced-colors: active) { .flow .n text { fill: CanvasText; } } /* contrast themes drop the blue circle */
   .flow b { display: block; margin-bottom: 2px; }
   .flow span { color: var(--muted); font-size: 14.5px; }
   kbd { font: 600 12.5px/1 ui-monospace, "SF Mono", Consolas, monospace; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--bg-soft); color: var(--text); }
@@ -312,7 +313,7 @@
         <div class="feat"><div class="ic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10h10M10 5v10"/><circle cx="10" cy="10" r="7"/></svg></div>
           <h3>Math in every field</h3><p>Type <kbd>60/2</kbd>, <kbd>*2</kbd>, or <kbd>50%</kbd> in any number field. Arrow keys change a value by 1, or by 10 with Shift.</p></div>
         <div class="feat"><div class="ic"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8h1M8.5 8h1M11.5 8h1M14.5 8h0M6 12h8"/></svg></div>
-          <h3>Keyboard first</h3><p>Every command has a shortcut, and the whole app works with a keyboard or a screen reader.</p></div>
+          <h3>Keyboard friendly</h3><p>Shortcuts for the common commands, and menus and panels that work from the keyboard.</p></div>
       </div>
     </div>
   </section>
@@ -449,7 +450,7 @@
     for (const box of boxes) {
       const v = box.querySelector('video'), ic = box.querySelector('.anim-ic');
       if (ic.tagName !== 'BUTTON') console.error('Animation control must be a <button class="anim-ic">', box);
-      let paused = reduce.matches;
+      let paused = reduce.matches, byMotion = paused; // byMotion: the setting paused it, not the visitor
       box._onScreen = !seen;
       const show = () => { box.classList.toggle('paused', paused); ic.innerHTML = paused ? PLAY : PAUSE; ic.setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation'); };
       // Only here does a video start. The browser may refuse (a phone's low power mode): then it shows paused.
@@ -457,11 +458,14 @@
         if (!paused && box._onScreen && !document.hidden && !v._swapping) { if (v.paused) v.play().catch(e => { if (e.name === 'NotAllowedError') { paused = true; show(); } }); }
         else if (!v.paused) v.pause();
       };
-      box.addEventListener('click', () => { paused = !paused; show(); box._sync(); });
+      box.addEventListener('click', () => { paused = !paused; byMotion = false; show(); box._sync(); });
+      box._motion = () => { if (reduce.matches ? paused : !byMotion) return; paused = byMotion = reduce.matches; show(); box._sync(); };
       show();
       if (seen) seen.observe(box); else box._sync();
     }
     document.addEventListener('visibilitychange', () => { for (const box of boxes) box._sync(); });
+    // Reduced motion switched while the page is open: pause, or play on what the setting had paused
+    reduce.addEventListener('change', () => { apply(); for (const box of boxes) box._motion(); });
   })();
 
   // Download menus on the Windows and Mac cards and the hero (menu button pattern: arrow keys, Home, End, Esc, Tab).
@@ -471,7 +475,7 @@
     const say = t => { announce.textContent = ''; setTimeout(() => { announce.textContent = t; }, 50); };
     const copy = async (text, note) => {
       try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Paste it into Terminal.'; say('Command copied'); }
-      catch { note.textContent = 'Copy the command and paste it into Terminal.'; }
+      catch { note.textContent = 'Copy the command and paste it into Terminal.'; say('Not copied. ' + note.textContent); }
     };
     for (const btn of document.querySelectorAll('.get > button[aria-haspopup]')) {
       const menu = document.getElementById(btn.getAttribute('aria-controls'));
