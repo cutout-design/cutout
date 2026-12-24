@@ -30,8 +30,9 @@ export default function versions({ root }) {
   check('package-lock.json pins marked (website.yml installs that version)', !!lock.packages['node_modules/marked']?.version);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cutout-guide-'));
   try {
+    fs.cpSync(path.join(root, 'site'), dir, { recursive: true }); // the whole site, so the build's link check runs here too, before a release
     const r = spawnSync(process.execPath, [path.join(root, 'scripts/build-guide.mjs'), dir], { cwd: root, encoding: 'utf8' });
-    check(`the guide builds with marked ${installed('marked')}`, r.status === 0, (r.stderr || '').trim().slice(-300));
+    check(`the website's pages build with marked ${installed('marked')}, with no broken links`, r.status === 0, (r.stderr || '').trim().slice(-300));
     const guide = r.status === 0 ? fs.readFileSync(path.join(dir, 'guide/index.html'), 'utf8') : '';
     check('the guide page has its headings with ids', /<h2 id="[a-z0-9-]+"/.test(guide) && /<h1[ >]/.test(guide));
     check('the guide page has its pictures', /<img [^>]*src="/.test(guide));

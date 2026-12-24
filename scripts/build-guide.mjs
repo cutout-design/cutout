@@ -288,3 +288,36 @@ ${theme}
   fs.writeFileSync(path.join(out, '404.html'), page);
   console.log(`404: -> ${path.join(out, '404.html')}`);
 }
+
+// Link check: every link, picture, video and section link between the site's own pages must lead somewhere, or
+// the build (and so the deploy) fails. Links to other sites are not checked. Needs the whole site in the output
+// folder (website.yml and tests/versions.mjs copy site/ there first).
+if (fs.existsSync(path.join(out, 'index.html'))) {
+  const own = 'https://cutout.design/', pages = new Map(), broken = new Set();
+  for (const f of fs.readdirSync(out, { recursive: true })) if (f.endsWith('.html')) {
+    // Tags only: the text inside scripts and styles is not page content
+    const html = fs.readFileSync(path.join(out, f), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2>/g, '$1');
+    pages.set(path.resolve(out, f), { name: f.replaceAll('\\', '/'), html, ids: new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])) });
+  }
+  let count = 0;
+  for (const { name, html } of pages.values()) {
+    const base = own + (name === '404.html' ? '' : name.replace(/index\.html$/, ''));
+    const check = (ref, shown = ref) => {
+      const url = new URL(ref.replaceAll('&amp;', '&'), base);
+      if (!url.href.startsWith(own)) return;
+      count++;
+      let file = path.resolve(out, '.' + decodeURIComponent(url.pathname));
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+      const id = decodeURIComponent(url.hash.slice(1));
+      if (!fs.existsSync(file)) broken.add(`${name}: ${shown} (no such file)`);
+      else if (id && pages.has(file) && !pages.get(file).ids.has(id)) broken.add(`${name}: ${shown} (no such section)`);
+    };
+    for (const [tag] of html.matchAll(/<[a-z][^>]*>/gi)) for (const [, attr, value] of tag.matchAll(/\s([a-z-]+)="([^"]*)"/g)) {
+      if (['href', 'src', 'poster'].includes(attr) || (attr === 'content' && value.startsWith(own))) check(value);
+      // The theme script's light, dark and Mac versions; a video's name stands for its film and two stills
+      else if (/^data-(mac-)?(light|dark)$/.test(attr)) for (const end of /^<video/.test(tag) ? ['.mp4', '-start.webp', '-end.webp'] : ['']) check(value + end);
+    }
+  }
+  if (broken.size) { console.error(`Broken links on the site:\n  ${[...broken].join('\n  ')}`); process.exit(1); }
+  console.log(`links: ${count} checked on ${pages.size} pages`);
+}
