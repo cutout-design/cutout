@@ -156,7 +156,8 @@ jobs:
           if [ -n "$(gh pr list -R microsoft/winget-pkgs --state open --search "\"$title\" in:title" --json number -q '.[].number')" ]; then
             echo "A pull request for $VERSION is already open"; exit 0; fi
           if [ "$DRY" = true ]; then echo "Dry run: would open \"$title\""; exit 0; fi
-          gh api -X POST repos/ggolcher/winget-pkgs/merge-upstream -f branch=master --silent # fork up to date
+          # The fork is not synced first: its branch only adds a folder, and syncing fails whenever Microsoft changed
+          # its own workflow files (the token has no workflow scope, on purpose).
           branch="CutoutDesign.Cutout-$VERSION"
           git clone -q --depth 1 --filter=blob:none --sparse "https://x-access-token:$GH_TOKEN@github.com/ggolcher/winget-pkgs.git" wp
           cd wp
