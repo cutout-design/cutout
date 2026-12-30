@@ -156,13 +156,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
     "fzstd": "0.1.1",
     "globals": "^17.15.1",
     "kiwi-schema": "0.5.0",
-    "marked": "^18.4.4",
+    "marked": "^18.4.5",
     "typescript": "^7.1.2"
   },
   "allowScripts": {

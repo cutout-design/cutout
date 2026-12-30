@@ -2,6 +2,10 @@
 
 What's new in each version of Cutout. The section for a version becomes its release notes on GitHub.
 
+## Unreleased
+
+- Built on Electron 45.8.3, with Chromium's latest fixes.
+
 ## 2.3.7 (2026-12-24)
 
 - Sliders, lists, and checkboxes reached with Tab keep focus when you change them. Before, a second arrow press moved the layer.
