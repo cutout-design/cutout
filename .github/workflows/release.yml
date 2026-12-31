@@ -4,6 +4,8 @@
 # updates) and runs by hand (Actions tab) only build, to check that everything still builds; they don't release.
 # Runs by hand also sign the Windows builds and sign + notarize the Mac app, to test signing without a
 # release (the files stay a one-day build artifact).
+# After the builds, the release job waits for an approval (the "release" environment); the stores, Homebrew,
+# winget, the website and the browser version all come after it, so one approval covers everything.
 name: Release
 
 on:
@@ -190,8 +192,10 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
+    environment: release # waits here for the approval; it takes only v* tags
     runs-on: ubuntu-latest
     permissions:
+      actions: read # reads the environment's rules (scripts/check-approval.sh)
       contents: write
       id-token: write # build provenance (below)
       attestations: write
@@ -199,6 +203,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, for CHANGELOG.md
         with:
           persist-credentials: false
+      - name: Check that this release needed an approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-approval.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
@@ -257,3 +265,13 @@ jobs:
       contents: read
     with:
       tag: ${{ github.ref_name }}
+
+  # And cutout.design plus the browser version (app.cutout.design), once the downloads are there.
+  website:
+    needs: release
+    uses: ./.github/workflows/website.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

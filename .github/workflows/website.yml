@@ -11,15 +11,15 @@
 # It pushes with a deploy key (secret APP_DEPLOY_KEY; the public half is the app repo's only deploy key,
 # and its ruleset lets only that key and organization admins change it).
 #
-# Runs when the site changes on main, when a version tag is pushed (the release workflow builds the
-# downloads at the same time; the links work once it finishes), and by hand from the Actions tab.
+# Runs when the site changes on main, after a release is published (called by release.yml, so it waits for
+# the release's approval), and by hand from the Actions tab.
 name: Website
 
 on:
   push:
     branches: [main]
     paths: ['site/**', 'docs/privacy.md', 'docs/support.md', 'docs/images/**', 'scripts/build-guide.mjs', '.github/workflows/website.yml']
-    tags: ['v*']
+  workflow_call: # from release.yml, once the release is published
   workflow_dispatch:
 
 permissions:
@@ -43,10 +43,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The newest version tag, not the latest published release: a release pushes main and its tag together,
-          # and this main run must not deploy the previous version over the tag's run (it did for 2.0.0 and 2.0.2).
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(git tag -l 'v*' --sort=-v:refname | head -1); fi
-          if [ -z "$tag" ]; then echo "No version tag found" >&2; exit 1; fi
+          # The latest published release, never just the newest tag: a tag can still be waiting for its approval.
+          # release.yml calls this only after publishing, and runs wait for each other (concurrency above), so a
+          # run from main can't put the previous version back over a release's (it did for 2.0.0 and 2.0.2).
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ -z "$tag" ]; then echo "No published release found" >&2; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$tag" != "$GITHUB_REF_NAME" ]; then echo "Started for $GITHUB_REF_NAME, but the latest release is $tag" >&2; exit 1; fi
           version="${tag#v}"
           echo "Site for $tag"
           mkdir -p _site
@@ -86,10 +88,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_KEY: ${{ secrets.APP_DEPLOY_KEY }}
         run: |
-          # The newest version tag, not the latest published release: a release pushes main and its tag together,
-          # and this main run must not deploy the previous version over the tag's run (it did for 2.0.0 and 2.0.2).
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag=$(git tag -l 'v*' --sort=-v:refname | head -1); fi
-          if [ -z "$tag" ]; then echo "No version tag found" >&2; exit 1; fi
+          # The latest published release, never just the newest tag: a tag can still be waiting for its approval.
+          # release.yml calls this only after publishing, and runs wait for each other (concurrency above), so a
+          # run from main can't put the previous version back over a release's (it did for 2.0.0 and 2.0.2).
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ -z "$tag" ]; then echo "No published release found" >&2; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$tag" != "$GITHUB_REF_NAME" ]; then echo "Started for $GITHUB_REF_NAME, but the latest release is $tag" >&2; exit 1; fi
           version="${tag#v}"
           if [ -z "$DEPLOY_KEY" ]; then echo "APP_DEPLOY_KEY secret missing" && exit 1; fi
           mkdir -p ~/.ssh

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+// Also: nothing is published before a release's approval (the "release" environment in release.yml).
 export default function versions({ root }) {
   const out = [], check = (name, ok, info = '') => out.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`);
   const installed = name => JSON.parse(fs.readFileSync(path.join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
@@ -38,5 +39,11 @@ export default function versions({ root }) {
     check('the guide page has its pictures', /<img [^>]*src="/.test(guide));
     check('the privacy and page-not-found pages are built', fs.existsSync(path.join(dir, 'privacy/index.html')) && fs.existsSync(path.join(dir, '404.html')));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  const flow = name => fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8').replace(/\r\n/g, '\n');
+  const job = name => (flow('release.yml').match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z#]|$)`)) || [])[1] || '';
+  check('the release job waits for the approval, and checks that it did', /^ {4}environment: release\b/m.test(job('release')) && job('release').includes('scripts/check-approval.sh'));
+  check('the stores and the website come after the release job', ['channels', 'website'].every(n => /^ {4}needs: release$/m.test(job(n))));
+  check('the website is not published by a version tag alone', !/^ {4}tags:/m.test(flow('website.yml')));
   return out;
 }
