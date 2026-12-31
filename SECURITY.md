@@ -8,7 +8,7 @@ Include what you found, how to reproduce it (a file, a clipboard content or step
 
 ## What counts
 
-Cutout is a small image editor that works on your own computer. These would be security problems:
+Cutout is a lightweight image editor that works on your own computer. These would be security problems:
 
 - Something you open, paste or drop in (an image, an SVG, a Figma copy) makes Cutout run code, read or write files you didn't choose, or send data anywhere.
 - Cutout writes a file anywhere other than where you chose to save it (apart from its own settings and the temporary file for dragging a layer out, which it deletes).

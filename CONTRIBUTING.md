@@ -16,7 +16,7 @@ Security problems are the exception: report them privately, as [SECURITY.md](SEC
 
 Open an issue that describes the problem you ran into, not just the feature you'd like. That makes it easier to find the simplest fix.
 
-Cutout is deliberately small: a scratchpad for quick bitmap fixes next to a design tool, not a full image editor. So some things are out of scope on purpose:
+Cutout is deliberately lightweight: a scratchpad for quick bitmap fixes next to a design tool, not a full image editor. So some things are out of scope on purpose:
 
 - Project files or a document format of its own. You paste, fix, and copy or save the result.
 - Photoshop-style complexity: adjustment layers, masks, brushes, filters.

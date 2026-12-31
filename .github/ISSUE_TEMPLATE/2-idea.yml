@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Cutout is deliberately small: a scratchpad for quick bitmap fixes next to a design tool. [CONTRIBUTING.md](https://github.com/cutout-design/cutout/blob/main/CONTRIBUTING.md) says what's out of scope, and how an agreed idea can become a pull request.
+        Cutout is deliberately lightweight: a scratchpad for quick bitmap fixes next to a design tool. [CONTRIBUTING.md](https://github.com/cutout-design/cutout/blob/main/CONTRIBUTING.md) says what's out of scope, and how an agreed idea can become a pull request.
   - type: textarea
     id: problem
     attributes:
