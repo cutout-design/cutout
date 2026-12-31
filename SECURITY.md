@@ -23,7 +23,7 @@ Only the latest release gets fixes. Updating to it is the way to get them.
 Starting with 2.0.0, the Windows installers and the app inside them are code-signed (Azure Artifact Signing), and the Mac app is signed with an Apple Developer ID and notarized by Apple, so macOS checks it when it opens.
 
 - Windows (PowerShell): `(Get-AuthenticodeSignature Cutout-2.0.2.exe).Status` should say `Valid`. Or right-click the file, then Properties → Digital Signatures.
-- Mac (Terminal): `spctl -a -vv /Applications/Cutout.app` should say `accepted` and `source=Notarized Developer ID`.
+- Mac (Terminal): `spctl -a -v /Applications/Cutout.app` should say `accepted` and `source=Notarized Developer ID`.
 
 From that release on, there are also two ways to check that any download is the file the release workflow built.
 
