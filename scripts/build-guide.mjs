@@ -115,14 +115,14 @@ const page = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cutout User Guide</title>
-<meta name="description" content="Every tool, command and shortcut in Cutout, the small image editor for quick bitmap fixes.">
+<meta name="description" content="Every tool, command and shortcut in Cutout, the lightweight image editor for quick bitmap fixes.">
 <link rel="icon" type="image/png" sizes="32x32" href="../images/icon-32.png">
 <link rel="canonical" href="https://cutout.design/guide/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Cutout">
 <meta property="og:url" content="https://cutout.design/guide/">
 <meta property="og:title" content="Cutout User Guide">
-<meta property="og:description" content="Every tool, command and shortcut in Cutout, the small image editor for quick bitmap fixes.">
+<meta property="og:description" content="Every tool, command and shortcut in Cutout, the lightweight image editor for quick bitmap fixes.">
 <meta property="og:image" content="https://cutout.design/images/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
